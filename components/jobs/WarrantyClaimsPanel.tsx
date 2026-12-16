@@ -13,6 +13,7 @@ import {
   resolveWarrantyClaimAction,
   linkWarrantyRepairAction,
 } from "@/app/(app)/jobs/[id]/warranty-actions";
+import { docNo } from "@/lib/document-number-display";
 
 export type WarrantyClaimRow = {
   id: string;
@@ -115,7 +116,7 @@ export function WarrantyClaimsPanel({
                 <p className="mt-1 text-[0.8125rem]">
                   <span className="text-[var(--ink-muted)]">Repaired under warranty on </span>
                   <Link href={`/jobs/${linkRef(claim.warrantyJob.jobNumber, claim.warrantyJob.id)}`} className="font-semibold text-[var(--accent)] underline">
-                    {claim.warrantyJob.jobNumber}
+                    {docNo(claim.warrantyJob.jobNumber)}
                   </Link>
                 </p>
               ) : null}
@@ -134,7 +135,7 @@ export function WarrantyClaimsPanel({
                         <select name="warrantyJobId" required className={field} defaultValue="">
                           <option value="" disabled>Choose the follow-up repair…</option>
                           {linkableJobs.map((j) => (
-                            <option key={j.id} value={j.id}>{j.jobNumber}</option>
+                            <option key={j.id} value={j.id}>{docNo(j.jobNumber)}</option>
                           ))}
                         </select>
                       </label>

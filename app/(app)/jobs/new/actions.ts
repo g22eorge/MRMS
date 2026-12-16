@@ -102,7 +102,7 @@ function parseDevices(devicesJson: string) {
 // Not exported: every export of a "use server" file is callable from a browser
 // with any arguments (finding 89).
 async function generateJobNumber(orgId: string) {
-  // Universal numbering: TAG/JOB/YYYY/MM/NNN, monthly atomic counter.
+  // Universal numbering: TAG-JOB-YYMM-NNN, monthly atomic counter.
   // Legacy numbers stay grandfathered; the taken check only guards the
   // shared-tag edge where two orgs could compose the same string.
   return nextUniversalNumber(orgId, "JOB", {

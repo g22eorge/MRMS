@@ -47,6 +47,7 @@ import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { moveStock } from "@/lib/inventory/stock";
 import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
+import { docNo } from "@/lib/document-number-display";
 function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
@@ -490,7 +491,7 @@ export default async function PosPage({
                   <p className="line-clamp-2 font-bold text-[var(--ink)]">{saleCustomerName(s)}</p>
                   {/* The number has a line to itself: sharing one with the
                       date and cashier broke it over three lines. */}
-                  <p className="mono mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{s.saleNumber}</p>
+                  <p className="mono mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{docNo(s.saleNumber)}</p>
                   <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">
                     {formatEATDate(s.createdAt)}
                     {s.createdBy ? <>, {s.createdBy.name}</> : null}
@@ -527,7 +528,7 @@ export default async function PosPage({
                     {saleCustomerName(s)}
                   </span>
                   <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={s.saleNumber}>
-                    {s.saleNumber}
+                    {docNo(s.saleNumber)}
                   </span>
                 </Link>
                 {s.client?.phone ? <PhoneLinks phone={s.client.phone} /> : null}

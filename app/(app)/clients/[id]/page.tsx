@@ -45,6 +45,7 @@ import { enumLabel } from "@/lib/labels";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -433,7 +434,7 @@ export default async function ClientDetailPage({
               header: "Job",
               className: "whitespace-nowrap",
               cell: (job) => (
-                <Link href={jobHref(job)} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                <Link href={jobHref(job)} className="mono font-semibold text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
               ),
             },
             {
@@ -457,7 +458,7 @@ export default async function ClientDetailPage({
           renderMobileCard={(job) => (
             <div className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
-                <Link href={jobHref(job)} className="mono min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)]">{job.jobNumber}</Link>
+                <Link href={jobHref(job)} className="mono min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)]">{docNo(job.jobNumber)}</Link>
                 <span className="shrink-0"><JobStatusBadge status={job.status} /></span>
               </div>
               <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">

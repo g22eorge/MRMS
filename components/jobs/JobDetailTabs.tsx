@@ -37,6 +37,7 @@ import { jobAttentionItems } from "@/lib/jobs/attention";
 import { openWorkSections } from "@/lib/jobs/work-sections";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 type Segment = "work" | "money" | "photos" | "messages" | "history" | "assessment";
 
 /** Slides the row along to the chosen tab, where a small phone cuts it off. */
@@ -1188,7 +1189,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <JobStatusBadge status={job.status} />
-              <span className="mono text-[0.8125rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+              <span className="mono text-[0.8125rem] text-[var(--ink-muted)]">{docNo(job.jobNumber)}</span>
             </div>
             <h1 className="text-[1.375rem] font-black leading-tight tracking-tight text-[var(--ink)]">
               {shownDeviceName(job.brand, job.model) || job.deviceType}

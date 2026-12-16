@@ -54,7 +54,7 @@ export default async function TrackRepairPage({
               id="jobNumber"
               name="jobNumber"
               defaultValue={job}
-              placeholder="ABC/JOB/2026/11/0005"
+              placeholder="ABC-JOB-2612-0005"
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}

@@ -14,6 +14,7 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 
 import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type BranchScope, type PeriodFilters } from "./data";
 import { DashboardHero, DashboardPeriodBar, statusLabel } from "./shared";
+import { docNo } from "@/lib/document-number-display";
 
 export async function ExternalTechDashboard({
   userId,
@@ -150,7 +151,7 @@ export async function ExternalTechDashboard({
                   <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-[var(--panel-strong)]/50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.875rem] font-semibold text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || job.jobNumber}</span>
-                      <span className="mono block truncate text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+                      <span className="mono block truncate text-[0.75rem] text-[var(--ink-muted)]">{docNo(job.jobNumber)}</span>
                       <span className="block truncate text-[0.75rem] text-[var(--ink-muted)] sm:hidden">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>
                     </span>
                     <span className="shrink-0 text-[0.75rem] text-[var(--ink-muted)] max-sm:hidden">{statusLabel[job.status as keyof typeof statusLabel] ?? job.status}</span>

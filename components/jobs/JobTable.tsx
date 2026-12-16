@@ -41,6 +41,7 @@ import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { QuickStatusButton } from "@/components/jobs/QuickStatusButton";
 import { quickMoveFor } from "@/lib/jobs/quick-status";
 import { canGenerateQuotationForStatus } from "@/lib/documents";
+import { docNo } from "@/lib/document-number-display";
 export type JobRow = {
   id: string;
   jobNumber: string;
@@ -347,7 +348,7 @@ export function JobTable({
       sortFirst: "desc",
       cell: (job) => (
         <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]">
-          {job.jobNumber}
+          {docNo(job.jobNumber)}
         </Link>
       ),
     },
@@ -569,7 +570,7 @@ export function JobTable({
                     <p className="min-w-0 text-[0.8125rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                       {metaClient ? `${metaClient}, ` : null}
                       {/* Whole or not at all: "EIS-" alone on a line read as a fragment. */}
-                      <span className="whitespace-nowrap">{job.jobNumber}</span>
+                      <span className="whitespace-nowrap">{docNo(job.jobNumber)}</span>
                       {showStale && (
                         <span className="ml-1 text-amber-600 dark:text-amber-400">· no update {formatElapsedHours(updatedAgo)}</span>
                       )}

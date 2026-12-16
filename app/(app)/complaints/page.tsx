@@ -35,6 +35,7 @@ import { formatEATDate } from "@/lib/date-eat";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { docNo } from "@/lib/document-number-display";
 export const dynamic = "force-dynamic";
 
 const STATUSES = COMPLAINT_STATUSES as unknown as ComplaintStatus[];
@@ -205,7 +206,7 @@ export default async function ComplaintsPage({
       <MenuSection label="Next step" />
       <div className="py-1 text-left">
         <MenuActionLink href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} icon="open" tone="accent">Update or resolve</MenuActionLink>
-        {c.job ? <MenuActionLink href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} icon="job">Open job {c.job.jobNumber}</MenuActionLink> : null}
+        {c.job ? <MenuActionLink href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} icon="job">Open job {docNo(c.job.jobNumber)}</MenuActionLink> : null}
         {c.clientId ? <MenuActionLink href={`/clients/${shortId(c.clientId)}`} icon="person">Open client</MenuActionLink> : null}
       </div>
     </RowActionsMenu>
@@ -333,7 +334,7 @@ export default async function ComplaintsPage({
                 </StatusBadge>
               </div>
               <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
-                <span className="mono">{c.complaintNumber}</span>
+                <span className="mono">{docNo(c.complaintNumber)}</span>
                 <span>{COMPLAINT_CATEGORY_LABELS[c.category]}</span>
                 {sla === "overdue-ack" ? <span className="font-semibold text-red-600 dark:text-red-400">Not acknowledged in time</span> : null}
                 {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</span> : null}
@@ -356,7 +357,7 @@ export default async function ComplaintsPage({
               <>
                 <Link href={`/complaints?edit=${c.id}${branchQuery(branchView)}`} className="font-semibold text-[var(--ink)] hover:underline">{c.clientName}</Link>
                 <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className="mono">{c.complaintNumber}</span>
+                  <span className="mono">{docNo(c.complaintNumber)}</span>
                   <span>{formatEATDate(c.createdAt)}</span>
                 </p>
                 {c.clientPhone ? <PhoneLinks phone={c.clientPhone} /> : null}
@@ -403,7 +404,7 @@ export default async function ComplaintsPage({
             header: "Job",
             cell: (c) =>
               c.job
-                ? <Link href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} className="mono text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline">{c.job.jobNumber}</Link>
+                ? <Link href={`/jobs/${linkRef(c.job.jobNumber, c.job.id)}`} className="mono text-[var(--ink-muted)] hover:text-[var(--ink)] hover:underline">{docNo(c.job.jobNumber)}</Link>
                 : <span className="text-[var(--ink-muted)]">—</span>,
           },
         ]}

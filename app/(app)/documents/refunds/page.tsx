@@ -43,6 +43,7 @@ import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 export const dynamic = "force-dynamic";
 
 export default async function RefundsPage({
@@ -709,7 +710,7 @@ export default async function RefundsPage({
                   )}
                   {r.creditNote && (
                     <span className="text-[0.75rem] text-[var(--ink-muted)]">
-                      CN: {r.creditNote.creditNoteNumber}
+                      CN: {docNo(r.creditNote.creditNoteNumber)}
                     </span>
                   )}
                   <StatusBadge tone={r.invoiceId ? "info" : "violet"} className="w-fit">

@@ -152,7 +152,9 @@ export function invalidateOrgNumberConfig(orgId?: string) {
 }
 
 /**
- * Universal document number: TAG/TYPE/YYYY/MM/NNN (e.g. "EIS/INV/2026/09/001").
+ * Universal document number: TAG-TYPE-YYMM-NNN (e.g. "EIS-INV-2612-0036").
+ * Numbers issued before 2026-12 kept the longer TAG/TYPE/YYYY/MM/NNN and stay
+ * as they are; the two never collide (one has slashes, the other none).
  *
  * TAG is the org's branding code (varies per company), TYPE is the document
  * kind (JOB, EST, INV, RCT, DN, CN, CMP, EXP, PR, PO, GRN, BILL, STC, XFR,
@@ -162,9 +164,9 @@ export function invalidateOrgNumberConfig(orgId?: string) {
 export const UNIVERSAL_NUMBER_PAD = 3;
 
 export function composeUniversalNumber(tag: string, type: string, at: Date, seq: number, pad = UNIVERSAL_NUMBER_PAD) {
-  const yyyy = at.getFullYear();
+  const yy = String(at.getFullYear() % 100).padStart(2, "0");
   const mm = String(at.getMonth() + 1).padStart(2, "0");
-  return `${tag}/${type}/${yyyy}/${mm}/${String(seq).padStart(Math.max(UNIVERSAL_NUMBER_PAD, pad), "0")}`;
+  return `${tag}-${type}-${yy}${mm}-${String(seq).padStart(Math.max(UNIVERSAL_NUMBER_PAD, pad), "0")}`;
 }
 
 function isUniqueViolation(error: unknown) {
@@ -172,14 +174,15 @@ function isUniqueViolation(error: unknown) {
 }
 
 /**
- * Next universal number for an org+type+month, e.g. "EIS/INV/2026/09/001".
+ * Next universal number for an org+type+month, e.g. "EIS-INV-2609-001".
  *
  * The sequence lives on DocumentSequence(orgId, type, year, month) and is
  * advanced inside its own short transaction, so concurrent creators can never
  * compute the same value — this replaces every read-max generator. Monthly
- * counters start at zero: new-format strings carry a /MM/ segment (and new
- * codes like EST), so they can never equal a legacy number and need no
- * seeding from history. Old numbers are grandfathered untouched.
+ * counters start at zero: these strings carry the month (and new codes like
+ * EST), so they can never equal a legacy number and need no seeding from
+ * history. The counter carried on from the slashed form to the compact one, so
+ * a month never repeats a sequence. Old numbers are grandfathered untouched.
  *
  * `taken` is an exact-match check against the model's globally-@unique
  * column. It only ever fires when two orgs share a branding tag; the loop
@@ -220,7 +223,7 @@ export async function nextUniversalNumber(
 }
 
 /**
- * Next expense number for an org: TAG/EXP/YYYY/MM/NNN (e.g. EIS/EXP/2026/09/001).
+ * Next expense number for an org: TAG-EXP-YYMM-NNN (e.g. EIS-EXP-2609-001).
  * Monthly atomic counter — the sequence restarts at 001 every month.
  * Legacy Exp/… numbers stay grandfathered; manual overrides bypass this.
  */

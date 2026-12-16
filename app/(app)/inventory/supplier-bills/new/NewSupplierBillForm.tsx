@@ -14,6 +14,7 @@ import { quickCreateSupplierAction } from "@/app/(app)/inventory/purchase-orders
 
 type Supplier = { id: string; name: string };
 import { eatDateKey } from "@/lib/date-eat";
+import { docNo } from "@/lib/document-number-display";
 type PurchaseOrder = {
   id: string;
   supplierId: string;
@@ -257,7 +258,7 @@ export function NewSupplierBillForm({
                 <option value="">No delivery</option>
                 {supplierGRNs.map((grn) => (
                   <option key={grn.id} value={grn.id}>
-                    {grn.grnNumber}, {grn.items.length} item{grn.items.length === 1 ? "" : "s"}
+                    {docNo(grn.grnNumber)}, {grn.items.length} item{grn.items.length === 1 ? "" : "s"}
                   </option>
                 ))}
               </select>

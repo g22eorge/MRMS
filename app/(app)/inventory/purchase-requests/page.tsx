@@ -17,6 +17,7 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "./actions";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -256,7 +257,7 @@ export default async function PurchaseRequestsPage({
             header: "Request",
             cell: (request) => (
               <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="group/link block min-w-0">
-                <span className="mono block whitespace-nowrap font-semibold text-[var(--ink)] group-hover/link:underline">{request.requestNumber}</span>
+                <span className="mono block whitespace-nowrap font-semibold text-[var(--ink)] group-hover/link:underline">{docNo(request.requestNumber)}</span>
                 <span className="block text-[0.75rem] text-[var(--ink-muted)]">{fmt(request.createdAt)}</span>
               </Link>
             ),
@@ -299,7 +300,7 @@ export default async function PurchaseRequestsPage({
           <div className="relative">
             <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{request.requestNumber}</p>
+                <p className="mono text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{docNo(request.requestNumber)}</p>
                 <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{request._count.items} item{request._count.items === 1 ? "" : "s"}</p>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">

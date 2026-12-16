@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
+import { docNo } from "@/lib/document-number-display";
 
 /**
  * RecordActionBar — the single top action bar for any record detail page
@@ -42,7 +43,7 @@ export function RecordActionBar({
           ←
         </Link>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <h1 className="min-w-0 text-[1rem] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate">{title}</h1>
+          <h1 className="min-w-0 text-[1rem] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate">{docNo(title)}</h1>
           {status ? (
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           ) : null}

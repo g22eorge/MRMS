@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { COMPLAINT_STATUS_LABELS } from "@/lib/complaints";
+import { docNo } from "@/lib/document-number-display";
 
 /**
  * What the client said about a job, above its tabs: the rating they gave
@@ -27,7 +28,7 @@ export function JobClientVoice({
         ) : null}
         {complaints.map((c) => (
           <Link key={c.id} href={`/complaints?edit=${c.id}`} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
-            Complaint {c.complaintNumber} · {COMPLAINT_STATUS_LABELS[c.status] ?? c.status}
+            Complaint {docNo(c.complaintNumber)} · {COMPLAINT_STATUS_LABELS[c.status] ?? c.status}
             {c.satisfactionRating ? ` · client ${c.satisfactionRating} out of 5` : ""}
           </Link>
         ))}

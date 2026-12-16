@@ -23,6 +23,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { icontains } from "@/lib/db/search";
 import { OVERDUE_FACTS_SELECT, OVERDUE_FALLBACK_DAYS, isJobOverdue } from "@/lib/jobs/overdue";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 function deviceName(brand?: string | null, model?: string | null) {
   return shownDeviceName(brand, model) || null;
@@ -475,7 +476,7 @@ export default async function TechniciansPage({
                   <JobStatusBadge status={job.status} />
                 </div>
                 <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
-                  <span className="mono">{job.jobNumber}</span>
+                  <span className="mono">{docNo(job.jobNumber)}</span>
                   <span>{job.assignedTo?.name ?? "Unassigned"}</span>
                   <span className="tabular-nums">{days(job.ageDays)}</span>
                   {job.overdue ? <span className="font-semibold text-red-600 dark:text-red-400">Overdue</span> : null}
@@ -511,7 +512,7 @@ export default async function TechniciansPage({
                   </Link>
                   <p className="flex items-center gap-1 text-[0.75rem] text-[var(--ink-muted)]">
                     {spotlightJobIds.has(job.id) && <svg viewBox="0 0 24 24" fill="currentColor" className="h-2.5 w-2.5 shrink-0 text-[var(--accent)]" aria-label="Priority" role="img"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
-                    <span className="mono">{job.jobNumber}</span>
+                    <span className="mono">{docNo(job.jobNumber)}</span>
                   </p>
                 </div>
               ),

@@ -21,6 +21,7 @@ import { ServiceHubNav } from "@/components/service/ServiceHubNav";
 import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, sizeHrefBuilder } from "@/lib/pagination";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -216,7 +217,7 @@ export default async function FieldPage({
     <RowActionsMenu label="Visit actions">
       <MenuActionLink href={`/field/${shortId(visit.id)}`}>Open</MenuActionLink>
       {visit.job ? (
-        <MenuActionLink href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`}>Open job {visit.job.jobNumber}</MenuActionLink>
+        <MenuActionLink href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`}>Open job {docNo(visit.job.jobNumber)}</MenuActionLink>
       ) : null}
     </RowActionsMenu>
   );
@@ -293,7 +294,7 @@ export default async function FieldPage({
                   {visit.address}
                   {visit.contactName ? `, ${visit.contactName}${visit.contactPhone ? ` (${visit.contactPhone})` : ""}` : ""}
                   {isManager ? `, ${visit.assignedTo.name}` : ""}
-                  {visit.job ? <>, job <span className="mono">{visit.job.jobNumber}</span></> : null}
+                  {visit.job ? <>, job <span className="mono">{docNo(visit.job.jobNumber)}</span></> : null}
                 </p>
                 {statusBadge(visit)}
               </div>
@@ -363,7 +364,7 @@ export default async function FieldPage({
             cell: (visit) =>
               visit.job ? (
                 <Link href={`/jobs/${linkRef(visit.job.jobNumber, visit.job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
-                  {visit.job.jobNumber}
+                  {docNo(visit.job.jobNumber)}
                 </Link>
               ) : (
                 <span className="text-[var(--ink-muted)]">—</span>

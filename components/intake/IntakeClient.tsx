@@ -20,6 +20,7 @@ import { RowActionsMenu, MenuActionButton, MenuActionLink } from "@/components/s
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 type IntakeRequest = RepairRequest & { photos: Array<{ id: string }> };
 
 /* ── helpers ── */
@@ -219,7 +220,7 @@ function RequestDrawer({
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] bg-[var(--panel)]">
           <div>
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">Repair request</p>
-            <h2 className="text-lg font-bold text-[var(--ink)]">{req.requestNumber}</h2>
+            <h2 className="text-lg font-bold text-[var(--ink)]">{docNo(req.requestNumber)}</h2>
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={localStatus} />
@@ -587,7 +588,7 @@ function MobileCard({
         </div>
         <div className="mt-0.5 flex items-center gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
           <span className="truncate">{device}</span>
-          <span className="mono shrink-0">{req.requestNumber}</span>
+          <span className="mono shrink-0">{docNo(req.requestNumber)}</span>
           <span className="shrink-0">{fmt(req.createdAt)}</span>
         </div>
       </div>
@@ -823,7 +824,7 @@ export function IntakeClient({
             className: "whitespace-nowrap",
             cell: (req) => (
               <>
-                <p className="mono text-[var(--ink)]">{req.requestNumber}</p>
+                <p className="mono text-[var(--ink)]">{docNo(req.requestNumber)}</p>
                 {req.phone ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{req.phone}</p> : null}
               </>
             ),

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 
 import { signInAs } from "./fixtures/sign-in";
+import { docNo } from "../../lib/document-number-display";
 
 /** A purchase already received stocks the item, bills it once, and moves no money until it is paid. */
 const prisma = new PrismaClient();
@@ -39,7 +40,7 @@ test("recording a purchase already received makes its supplier bill", async ({ p
   const received = await prisma.goodsReceivedItem.findFirstOrThrow({ where: { grnId: grn.id }, include: { part: true } });
   expect([received.part?.name, Number(received.part?.qtyOnHand) >= 3]).toEqual(["Test screens", true]);
 
-  await page.getByRole("link", { name: new RegExp(bill.billNumber) }).first().click();
+  await page.getByRole("link", { name: new RegExp(docNo(bill.billNumber)) }).first().click();
   await expect(page).toHaveURL(/supplier-bills/, { timeout: 20_000 });
   await expect(page.getByText("To pay").first()).toBeVisible();
 

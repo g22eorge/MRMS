@@ -42,6 +42,7 @@ import {
   payBucketAction,
 } from "../payout-followups/actions";
 import { eatDateKey, formatEATDocDate } from "@/lib/date-eat";
+import { docNo } from "@/lib/document-number-display";
 type SearchParams = {
   q?: string;
   tech?: string;
@@ -713,7 +714,7 @@ export default async function PayablesPage({
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                     <p className="truncate text-[var(--ink-muted)]">
-                      <span className="mono">{bill.billNumber}</span>
+                      <span className="mono">{docNo(bill.billNumber)}</span>
                       {bill.dueAt ? `, due ${formatEATDocDate(new Date(bill.dueAt))}` : ", no due date"}
                     </p>
                     {overdueDays != null
@@ -732,7 +733,7 @@ export default async function PayablesPage({
               cell: (bill) => (
                 <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="block min-w-0">
                   <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{bill.supplier.name}</span>
-                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{bill.billNumber}</span>
+                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{docNo(bill.billNumber)}</span>
                 </Link>
               ),
             },
@@ -793,7 +794,7 @@ export default async function PayablesPage({
                     <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(remainingTechnicianPayout(job), currency)}</p>
                   </div>
                   <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                    <span className="mono">{job.jobNumber}</span>
+                    <span className="mono">{docNo(job.jobNumber)}</span>
                     {`, ${clientDisplayName(job.client, "—")}`}
                     {doneAt ? `, ${formatEATDocDate(new Date(doneAt))}` : ""}
                     {alreadyPaid > 0 ? `, paid ${formatMoneyCompact(alreadyPaid, currency)} of ${formatMoneyCompact(payoutDue, currency)}` : ""}
@@ -810,7 +811,7 @@ export default async function PayablesPage({
               cell: (job) => (
                 <Link href={techJobHref(job.id)} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate whitespace-nowrap font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{job.assignedTo?.name ?? "Unassigned"}</span>
-                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{job.jobNumber}</span>
+                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{docNo(job.jobNumber)}</span>
                 </Link>
               ),
             },

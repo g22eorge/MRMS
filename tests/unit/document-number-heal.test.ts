@@ -109,7 +109,7 @@ describe("healDocumentNumbers: one invoice number on two documents", () => {
     jobId: "job-1",
     jobNumber: "EIS/JOB/2026/10/0009",
     orgId: "org-heal",
-    invoiceNumber: "EIS/INV/2026/11/0001",
+    invoiceNumber: "EIS-INV-2611-0001",
     invoiceIssuedAt: new Date("2026-11-02T09:00:00.000Z"),
     createdById: "user-creator",
   };
@@ -119,16 +119,16 @@ describe("healDocumentNumbers: one invoice number on two documents", () => {
       inUse: [{ ...nov, max: 4 }],
       sequences: [{ ...nov, value: 2 }],
       clashes: [clash],
-      invoiceNumbers: ["EIS/INV/2026/11/0001", "EIS/INV/2026/11/0002"],
-      jobInvoiceNumbers: { "job-1": "EIS/INV/2026/11/0001", "job-3": "EIS/INV/2026/11/0003", "job-4": "EIS/INV/2026/11/0004" },
+      invoiceNumbers: ["EIS-INV-2611-0001", "EIS-INV-2611-0002"],
+      jobInvoiceNumbers: { "job-1": "EIS-INV-2611-0001", "job-3": "EIS-INV-2611-0003", "job-4": "EIS-INV-2611-0004" },
     });
     const result = await healDocumentNumbers(db);
     expect(result.invoiceNumbersReassigned).toBe(1);
-    expect(jobNumbers["job-1"]).toBe("EIS/INV/2026/11/0005");
+    expect(jobNumbers["job-1"]).toBe("EIS-INV-2611-0005");
     expect(audit).toHaveLength(1);
     expect(audit[0].action).toBe("DATA_HEAL_INVOICE_RENUMBERED");
     expect(audit[0].userId).toBe("user-creator");
-    expect(JSON.parse(audit[0].detail)).toMatchObject({ from: "EIS/INV/2026/11/0001", to: "EIS/INV/2026/11/0005" });
+    expect(JSON.parse(audit[0].detail)).toMatchObject({ from: "EIS-INV-2611-0001", to: "EIS-INV-2611-0005" });
   });
 
   it("changes nothing on a dry run", async () => {
@@ -136,14 +136,14 @@ describe("healDocumentNumbers: one invoice number on two documents", () => {
       inUse: [],
       sequences: [{ ...nov, value: 4 }],
       clashes: [clash],
-      invoiceNumbers: ["EIS/INV/2026/11/0001"],
-      jobInvoiceNumbers: { "job-1": "EIS/INV/2026/11/0001" },
+      invoiceNumbers: ["EIS-INV-2611-0001"],
+      jobInvoiceNumbers: { "job-1": "EIS-INV-2611-0001" },
     });
     const result = await healDocumentNumbers(db, { dryRun: true });
     expect(result.duplicateInvoiceNumbers).toEqual([
-      { jobId: "job-1", jobNumber: "EIS/JOB/2026/10/0009", from: "EIS/INV/2026/11/0001", to: null },
+      { jobId: "job-1", jobNumber: "EIS/JOB/2026/10/0009", from: "EIS-INV-2611-0001", to: null },
     ]);
-    expect(jobNumbers["job-1"]).toBe("EIS/INV/2026/11/0001");
+    expect(jobNumbers["job-1"]).toBe("EIS-INV-2611-0001");
     expect(audit).toHaveLength(0);
   });
 
@@ -152,8 +152,8 @@ describe("healDocumentNumbers: one invoice number on two documents", () => {
       inUse: [],
       sequences: [{ ...nov, value: 6 }],
       clashes: [clash],
-      invoiceNumbers: ["EIS/INV/2026/11/0001"],
-      jobInvoiceNumbers: { "job-1": "EIS/INV/2026/11/0006" },
+      invoiceNumbers: ["EIS-INV-2611-0001"],
+      jobInvoiceNumbers: { "job-1": "EIS-INV-2611-0006" },
     });
     const result = await healDocumentNumbers(db);
     expect(result.invoiceNumbersReassigned).toBe(0);

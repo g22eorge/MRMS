@@ -18,6 +18,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -176,7 +177,7 @@ export default async function GoodsReceivedPage({
             header: "Goods received",
             cell: (grn) => (
               <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="mono whitespace-nowrap font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
-                {grn.grnNumber}
+                {docNo(grn.grnNumber)}
               </Link>
             ),
           },
@@ -232,7 +233,7 @@ export default async function GoodsReceivedPage({
                 <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(valueOf(grn), homeCurrency)}</p>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
-                <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{grn.grnNumber}, {fmt(grn.receivedAt)}</p>
+                <p className="min-w-0 text-[var(--ink-muted)] [overflow-wrap:anywhere]">{docNo(grn.grnNumber)}, {fmt(grn.receivedAt)}</p>
                 <StatusBadge tone={STATUS_WORDS[grn.status]?.tone ?? "neutral"}>{STATUS_WORDS[grn.status]?.label ?? grn.status}</StatusBadge>
               </div>
             </Link>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
+import { docNo } from "@/lib/document-number-display";
 
 export type SummaryRow = { label: string; value: ReactNode };
 export type RelatedDoc = { label: string; href?: string; sub?: string; tone?: BadgeTone };
@@ -127,7 +128,7 @@ export function RecordSummaryRail({
                 <span className="flex items-baseline gap-2 text-[0.78125rem]">
                   <span className="h-1.5 w-1.5 flex-none translate-y-[-0.1em] rounded-full bg-[var(--accent,#b8892b)]" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <span className="mono block truncate font-medium">{d.label}</span>
+                    <span className="mono block truncate font-medium">{docNo(d.label)}</span>
                     {d.sub ? <span className="block text-[0.71875rem] text-[var(--ink-muted)]">{d.sub}</span> : null}
                   </span>
                 </span>

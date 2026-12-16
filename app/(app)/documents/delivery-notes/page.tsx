@@ -51,6 +51,7 @@ import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 const DELIVERY_METHODS: DeliveryMethod[] = ["PICKUP", "DELIVERY", "COURIER"];
 
 export default async function DeliveryNotesPage({
@@ -560,7 +561,7 @@ export default async function DeliveryNotesPage({
             header: "Delivery note",
             cell: (n) => (
               <>
-                <p className="mono font-bold text-[var(--ink)]">{n.deliveryNoteNumber}</p>
+                <p className="mono font-bold text-[var(--ink)]">{docNo(n.deliveryNoteNumber)}</p>
                 <p className="text-[0.75rem] text-[var(--ink-muted)]">{n.deliveredByName} → {n.receivedByName}</p>
               </>
             ),
@@ -573,7 +574,7 @@ export default async function DeliveryNotesPage({
             cell: (n) =>
               n.invoice ? (
                 <Link className="mono whitespace-nowrap font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={n.invoice.job ? `/jobs/${linkRef(n.invoice.job.jobNumber, n.invoice.job.id)}` : "/documents/invoices"}>
-                  {n.invoice.invoiceNumber}{n.invoice.job ? ` / ${n.invoice.job.jobNumber}` : ""}
+                  {docNo(n.invoice.invoiceNumber)}{n.invoice.job ? ` / ${n.invoice.job.jobNumber}` : ""}
                 </Link>
               ) : n.sale ? (
                 <Link className="mono font-semibold text-[var(--ink)] transition hover:text-[var(--accent)]" href={`/pos/${linkRef(n.sale.saleNumber, n.sale.id)}`}>

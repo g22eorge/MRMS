@@ -66,11 +66,11 @@ async function refund(b: Business, invoiceId: string, amount: number) {
   return (await db.refund.findFirstOrThrow({ where: { id: result.refundId, orgId: b.orgId }, select: { id: true, refundNumber: true } }));
 }
 
-/** TAG/TYPE/YYYY/MM/NNNN -> its parts. */
+/** TAG-TYPE-YYMM-NNNN -> its parts. */
 function parts(number: string | null) {
-  const match = /^(.+)\/([A-Z]+)\/(\d{4})\/(\d{2})\/(\d+)$/.exec(number ?? "");
+  const match = /^(.+)-([A-Z]+)-(\d{2})(\d{2})-(\d+)$/.exec(number ?? "");
   if (!match) throw new Error(`not a document number: ${number}`);
-  return { tag: match[1], type: match[2], month: `${match[3]}/${match[4]}`, seq: Number(match[5]), digits: match[5].length };
+  return { tag: match[1], type: match[2], month: `${match[3]}${match[4]}`, seq: Number(match[5]), digits: match[5].length };
 }
 
 test("two payments in one business get consecutive receipt numbers; another business has its own sequence", async () => {
@@ -126,7 +126,7 @@ test("a refund number already in use in the business is stepped over, and two bu
   await pay(first, invoiceId, 700);
   const last = await refund(first, invoiceId, 11);
   const p = parts(last.refundNumber);
-  const next = `${p.tag}/RFD/${p.month}/${String(p.seq + 1).padStart(4, "0")}`;
+  const next = `${p.tag}-RFD-${p.month}-${String(p.seq + 1).padStart(4, "0")}`;
   // The next number reaches the table some other way (an import, a backfill).
   const taken = await refund(first, invoiceId, 12);
   await db.documentSequence.updateMany({ where: { orgId: first.orgId, type: "RFD" }, data: { value: p.seq } });

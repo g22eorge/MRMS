@@ -48,7 +48,7 @@ export function phoneTailMatches(phoneOnFile: string | null | undefined, typed: 
 
 /**
  * A job number as a client types it on the "Track your repair" form. Job
- * numbers are stored in capitals with slashes (EIS/JOB/2026/11/0005); people
+ * numbers are stored in capitals (EIS-JOB-2612-0005, older ones EIS/JOB/2026/11/0005); people
  * type them in lower case, with spaces, or paste the whole tracking link.
  */
 export function normalizeJobNumberInput(typed: string): string {

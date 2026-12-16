@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { updateJobAction } from "@/app/(app)/jobs/[id]/actions";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 type ExternalJob = {
   id: string;
@@ -77,7 +78,7 @@ export function ExternalTechJobView({
           <p className="text-[0.8125rem] font-semibold text-[var(--accent)]">External Work Brief</p>
           <p className="mt-1 text-sm text-[var(--ink)]">Diagnosis, parts and ETA only. The client&apos;s identity is hidden.</p>
         </div>
-        <h2 className="text-lg font-semibold">{job.jobNumber}</h2>
+        <h2 className="text-lg font-semibold">{docNo(job.jobNumber)}</h2>
         {job.status === "IN_REPAIR" && job.clientApproved ? (
           <div className="mt-2 rounded-md border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-2 text-sm text-[var(--accent)]">
             Client approved. You can proceed with repair now.

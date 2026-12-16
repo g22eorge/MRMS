@@ -20,6 +20,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 type SearchParams = {
   q?: string;
@@ -242,7 +243,7 @@ export default async function TechnicianPayoutsPage({
             className: "mono whitespace-nowrap font-semibold",
             cell: (job) => (
               <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/technicians/payouts&returnLabel=Payouts`} className="text-[var(--ink)] hover:text-[var(--accent)]">
-                {job.jobNumber}
+                {docNo(job.jobNumber)}
               </Link>
             ),
           },
@@ -295,7 +296,7 @@ export default async function TechnicianPayoutsPage({
               </div>
               <div className="mt-0.5 flex items-start justify-between gap-3">
                 <p className="flex min-w-0 flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
-                  <span className="mono">{job.jobNumber}</span>
+                  <span className="mono">{docNo(job.jobNumber)}</span>
                   <span>{(statusOptionLabel as Record<string, string>)[job.status] ?? job.status}</span>
                   {job.completedAt ? <span>{formatEATDate(job.completedAt)}</span> : null}
                   {s.payout?.externalPaymentRef ? <span>Ref {s.payout.externalPaymentRef}</span> : null}

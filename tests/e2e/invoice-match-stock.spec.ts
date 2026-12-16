@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 
 import { signInAs } from "./fixtures/sign-in";
+import { docNo } from "../../lib/document-number-display";
 
 /** Goods on an invoice come from stock: asked when it is written, matched afterwards when it was not. */
 const prisma = new PrismaClient();
@@ -153,7 +154,7 @@ test("goods never recorded as bought are added from the invoice, and billed once
 
   // Waiting on its own list, and one click from the invoice.
   await page.goto(`/inventory/purchase-orders?status=needs-cost&q=${encodeURIComponent(name)}`);
-  await expect(page.getByText(order.reference ?? "").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(docNo(order.reference) ?? "").filter({ visible: true }).first()).toBeVisible();
   // Every such row has the same stand-in supplier, so it must name the goods.
   await expect(page.getByText(name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.goto(`/documents/invoices/${invoice.id}`);

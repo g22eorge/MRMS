@@ -24,6 +24,7 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { eatDateKey } from "@/lib/date-eat";
+import { docNo } from "@/lib/document-number-display";
 export const dynamic = "force-dynamic";
 
 const STATUS_TONES: Record<string, BadgeTone> = {
@@ -286,7 +287,7 @@ export default async function SupplierBillsPage({
             cell: (bill) => (
               <Link href={`/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`} className="group/link block min-w-0">
                 <span className="block max-w-[16rem] truncate font-semibold text-[var(--ink)] group-hover/link:underline">{bill.supplier.name}</span>
-                <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={bill.billNumber}>{bill.billNumber}</span>
+                <span className="mono block max-w-[16rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={bill.billNumber}>{docNo(bill.billNumber)}</span>
               </Link>
             ),
           },
@@ -302,7 +303,7 @@ export default async function SupplierBillsPage({
             header: "Bill for",
             headerClassName: "hidden 2xl:table-cell",
             className: "hidden max-w-[12rem] truncate text-[var(--ink-muted)] 2xl:table-cell",
-            cell: (bill) => bill.grn ? bill.grn.grnNumber : bill.po ? bill.po.reference ?? `PO-${bill.po.id.slice(-6).toUpperCase()}` : "—",
+            cell: (bill) => bill.grn ? docNo(bill.grn.grnNumber) : bill.po ? docNo(bill.po.reference) ?? `PO-${bill.po.id.slice(-6).toUpperCase()}` : "—",
           },
           {
             key: "issued",
@@ -345,7 +346,7 @@ export default async function SupplierBillsPage({
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3">
                 <p className="min-w-0 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                  {bill.billNumber}
+                  {docNo(bill.billNumber)}
                   {bill.status !== "CANCELLED" && bill.totalAmount - bill.paidAmount > 0 ? <>, {formatMoney(bill.totalAmount - bill.paidAmount, bill.currency)} to pay</> : null}
                 </p>
                 <StatusBadge tone={toneFor(STATUS_TONES, bill.status, "sky")}>{statusWord(bill.status)}</StatusBadge>

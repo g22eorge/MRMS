@@ -18,6 +18,7 @@ import type { BranchScope } from "./data";
 import { DashboardHero } from "./shared";
 
 import { clientDisplayName } from "@/lib/client-name";
+import { docNo } from "@/lib/document-number-display";
 export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; branch?: BranchScope }) {
   // The org's own currency, not the process-wide default — every figure here
   // is converted into it below.
@@ -193,7 +194,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
               return (
                 <Link key={inv.id} href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 transition hover:border-[var(--accent)]/35">
                   <div className="min-w-0">
-                    <p className="mono truncate text-xs font-bold text-[var(--accent)]">{inv.invoiceNumber}</p>
+                    <p className="mono truncate text-xs font-bold text-[var(--accent)]">{docNo(inv.invoiceNumber)}</p>
                     <p className="truncate text-[0.75rem] text-[var(--ink-muted)]">{clientDisplayName(inv.job?.client)} · {inv.job?.jobNumber ?? "—"}</p>
                   </div>
                   <div className="ml-3 shrink-0 text-right">

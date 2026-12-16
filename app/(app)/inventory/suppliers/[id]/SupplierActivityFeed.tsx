@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
+import { docNo } from "@/lib/document-number-display";
 
 const TYPE_WORDS = { PO: "Order", BILL: "Bill", REQUEST: "Request", GRN: "Goods received" } as const;
 
@@ -100,7 +101,7 @@ export function SupplierActivityFeed({
             header: "Number",
             cell: (item) => (
               <>
-                <Link href={item.href} className="mono block whitespace-nowrap font-semibold text-[var(--ink)] hover:underline">{item.label}</Link>
+                <Link href={item.href} className="mono block whitespace-nowrap font-semibold text-[var(--ink)] hover:underline">{docNo(item.label)}</Link>
                 <span className="block text-[0.71875rem] text-[var(--ink-muted)]">{TYPE_WORDS[item.type]}</span>
               </>
             ),
@@ -126,7 +127,7 @@ export function SupplierActivityFeed({
           <Link href={item.href} className="block px-4 py-3 active:bg-[var(--panel-strong)]/60">
             <div className="flex items-baseline justify-between gap-3">
               <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
-                {TYPE_WORDS[item.type]} <span className="mono">{item.label}</span>
+                {TYPE_WORDS[item.type]} <span className="mono">{docNo(item.label)}</span>
               </p>
               {item.amount ? <p className="shrink-0 text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{item.amount}</p> : null}
             </div>

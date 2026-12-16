@@ -17,6 +17,7 @@ import { formatMoneyCompact } from "@/lib/currency";
 import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { docNo } from "@/lib/document-number-display";
 
 const ACTIVE_VISIT_STATUSES = ["SCHEDULED", "EN_ROUTE", "ARRIVED"] as const;
 const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as const;
@@ -239,7 +240,7 @@ export default async function ServiceHubPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
                   <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
-                    <span className="mono shrink-0">{complaint.complaintNumber}</span>
+                    <span className="mono shrink-0">{docNo(complaint.complaintNumber)}</span>
                     <span className="truncate">{enumLabel(complaint.category)}</span>
                   </p>
                 </div>
@@ -253,7 +254,7 @@ export default async function ServiceHubPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{complaint.clientName}</p>
                   <p className="flex min-w-0 gap-x-2 text-xs text-[var(--ink-muted)]">
-                    <span className="mono shrink-0">{complaint.complaintNumber}</span>
+                    <span className="mono shrink-0">{docNo(complaint.complaintNumber)}</span>
                     <span className="truncate">{enumLabel(complaint.category)}</span>
                   </p>
                 </div>

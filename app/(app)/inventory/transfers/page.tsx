@@ -28,6 +28,7 @@ import {
   receiveStockTransferAction,
   returnStockTransferAction,
 } from "./actions";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -321,7 +322,7 @@ export default async function StockTransfersPage({
           <div className="flex items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="mono min-w-0 truncate font-bold text-[var(--ink)]">{transfer.transferNumber}</p>
+                <p className="mono min-w-0 truncate font-bold text-[var(--ink)]">{docNo(transfer.transferNumber)}</p>
                 <span className="min-w-0 truncate tabular-nums text-[var(--ink)]">{transfer.items[0] ? `${transfer.items[0].quantity} x ${transfer.items[0].part.name}` : "No items"}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-3">

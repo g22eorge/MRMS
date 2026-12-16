@@ -6,6 +6,7 @@ import type { FieldVisitType } from "@prisma/client";
 
 import { scheduleVisit } from "../actions";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 type User = { id: string; name: string; role: string };
 type Job = { id: string; jobNumber: string; brand: string; model: string };
@@ -175,7 +176,7 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
               <option value="">No job</option>
               {jobs.map((job) => (
                 <option key={job.id} value={job.id}>
-                  {job.jobNumber}, {shownDeviceName(job.brand, job.model) || "Device"}
+                  {docNo(job.jobNumber)}, {shownDeviceName(job.brand, job.model) || "Device"}
                 </option>
               ))}
             </select>

@@ -21,6 +21,7 @@ import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, s
 import { StatCards } from "@/components/ui/StatCards";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -206,7 +207,7 @@ export default async function StockCountsPage({
             key: "count",
             header: "Count",
             cell: (count) => (
-              <Link href={countHref(count)} className="mono whitespace-nowrap font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{count.countNumber}</Link>
+              <Link href={countHref(count)} className="mono whitespace-nowrap font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{docNo(count.countNumber)}</Link>
             ),
           },
           {
@@ -247,7 +248,7 @@ export default async function StockCountsPage({
           <div className="flex items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
-                <Link href={countHref(count)} className="mono min-w-0 font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{count.countNumber}</Link>
+                <Link href={countHref(count)} className="mono min-w-0 font-bold text-[var(--ink)] [overflow-wrap:anywhere]">{docNo(count.countNumber)}</Link>
                 <span className="shrink-0 tabular-nums text-[var(--ink)]">{count._count.items} item{count._count.items === 1 ? "" : "s"}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-3">

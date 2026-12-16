@@ -21,6 +21,7 @@ import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadg
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { deletePurchaseOrderAction, setPurchaseOrderStatusAction } from "./actions";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ function fmtDate(d: Date | null) {
 }
 
 function poNumber(po: { reference: string | null; id: string }) {
-  return po.reference ?? `PO-${po.id.slice(-6).toUpperCase()}`;
+  return docNo(po.reference) ?? `PO-${po.id.slice(-6).toUpperCase()}`;
 }
 
 export default async function PurchaseOrdersPage({

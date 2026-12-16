@@ -40,8 +40,9 @@ type InUseRow = { orgId: string; type: string; year: number; month: number; max:
 
 /**
  * Highest sequence in use per org, type and month, across every column that
- * holds a universal-format number (TAG/TYPE/YYYY/MM/NNN). Legacy formats do not
- * match the pattern and are left alone: they never drew from these counters.
+ * holds a universal-format number: TAG/TYPE/YYYY/MM/NNN, or the compact
+ * TAG-TYPE-YYMM-NNN issued since 2026-12. Legacy formats match neither and are
+ * left alone: they never drew from these counters.
  */
 async function highestNumbersInUse(prisma: Db): Promise<InUseRow[]> {
   const rows = await prisma.$queryRaw<Array<{ orgId: string; type: string; year: number; month: number; max: number }>>`
@@ -55,18 +56,21 @@ async function highestNumbersInUse(prisma: Db): Promise<InUseRow[]> {
       UNION ALL SELECT "orgId", "deliveryNoteNumber" FROM "DeliveryNote"
       UNION ALL SELECT "orgId", "creditNoteNumber" FROM "CreditNote"
       UNION ALL SELECT "orgId", "complaintNumber" FROM "Complaint"
-    ), parsed AS (
+    ), slashed AS (
       SELECT "orgId", regexp_match(n, '^[^/]+/([A-Z]+)/([0-9]{4})/([0-9]{2})/([0-9]{1,9})$') AS m
       FROM numbers
       WHERE "orgId" IS NOT NULL
+    ), compact AS (
+      SELECT "orgId", regexp_match(n, '^.+-([A-Z]{2,5})-([0-9]{2})([0-9]{2})-([0-9]{1,9})$') AS m
+      FROM numbers
+      WHERE "orgId" IS NOT NULL AND position('/' in n) = 0
+    ), parsed AS (
+      SELECT "orgId", m[1] AS "type", m[2]::int AS "year", m[3]::int AS "month", m[4]::int AS seq FROM slashed WHERE m IS NOT NULL
+      UNION ALL
+      SELECT "orgId", m[1], 2000 + m[2]::int, m[3]::int, m[4]::int FROM compact WHERE m IS NOT NULL
     )
-    SELECT "orgId",
-           m[1] AS "type",
-           m[2]::int AS "year",
-           m[3]::int AS "month",
-           MAX(m[4]::int)::int AS "max"
+    SELECT "orgId", "type", "year", "month", MAX(seq)::int AS "max"
     FROM parsed
-    WHERE m IS NOT NULL
     GROUP BY 1, 2, 3, 4
   `;
   return rows.map((row) => ({

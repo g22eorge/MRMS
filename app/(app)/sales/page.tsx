@@ -52,6 +52,7 @@ import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { leadScopeWhere } from "@/lib/leads/access";
 import { withBranchParam } from "@/lib/branches/keep-branch";
+import { docNo } from "@/lib/document-number-display";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -955,7 +956,7 @@ export default async function SalesPage({
               header: "Quotation",
               cell: (q) => (
                 <Link href={quotationHref(q)} className="mono block max-w-[14rem] truncate font-semibold text-[var(--ink)] hover:underline" title={q.quoteNumber}>
-                  {q.quoteNumber}
+                  {docNo(q.quoteNumber)}
                 </Link>
               ),
             },
@@ -1007,7 +1008,7 @@ export default async function SalesPage({
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                   <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                    <span className="mono">{q.quoteNumber}</span>, {formatEATDate(q.createdAt)}
+                    <span className="mono">{docNo(q.quoteNumber)}</span>, {formatEATDate(q.createdAt)}
                   </p>
                   <span className="shrink-0">
                     {quotationExpired(q) ? (

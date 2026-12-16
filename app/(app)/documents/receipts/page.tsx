@@ -52,6 +52,7 @@ import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, si
 import { CreateReceiptDialog, type ReceiptFormState } from "./CreateReceiptDialog";
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 
 export default async function ReceiptsPage({
   searchParams,
@@ -769,7 +770,7 @@ export default async function ReceiptsPage({
                   <Link href={`/documents/receipts/${linkRef(p.receipts[0]?.receiptNumber, p.id)}`} className="group/link block min-w-0">
                     <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{payerName(p)}</span>
                     {p.receipts[0]?.receiptNumber ? (
-                      <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{p.receipts[0].receiptNumber}</span>
+                      <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{docNo(p.receipts[0].receiptNumber)}</span>
                     ) : null}
                   </Link>
                   {payerContact(p).phone ? <PhoneLinks phone={payerContact(p).phone} /> : null}

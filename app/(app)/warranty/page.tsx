@@ -24,6 +24,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { formatMoney } from "@/lib/currency";
 import { warrantyCostSummary, WARRANTY_COST_PERIODS, type WarrantyCostPeriod } from "@/lib/warranty/cost";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -282,7 +283,7 @@ export default async function WarrantyClaimsPage({
               </div>
               <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
                 <span className="min-w-0 truncate">{deviceOf(claim)}</span>
-                {claim.originalJob ? <span className="mono">{claim.originalJob.jobNumber}</span> : null}
+                {claim.originalJob ? <span className="mono">{docNo(claim.originalJob.jobNumber)}</span> : null}
                 <span>Opened {fmt(claim.openedAt)}</span>
               </p>
               <p className="mt-0.5 line-clamp-2 text-[0.8125rem] text-[var(--ink)]">{claim.reason}</p>
@@ -303,7 +304,7 @@ export default async function WarrantyClaimsPage({
                   <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
                     <span className="min-w-0 truncate">{deviceOf(claim)}</span>
                     {job ? (
-                      <Link href={jobHref(job)} className="mono hover:text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                      <Link href={jobHref(job)} className="mono hover:text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
                     ) : null}
                   </p>
                 </div>
@@ -323,7 +324,7 @@ export default async function WarrantyClaimsPage({
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
                     Repaired under warranty on{" "}
                     <Link href={jobHref(claim.warrantyJob)} className="mono font-semibold text-[var(--accent)] hover:underline">
-                      {claim.warrantyJob.jobNumber}
+                      {docNo(claim.warrantyJob.jobNumber)}
                     </Link>
                   </p>
                 ) : null}

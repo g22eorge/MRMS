@@ -47,6 +47,7 @@ import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { plainCode } from "@/lib/ui/plain-words";
+import { docNo } from "@/lib/document-number-display";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -1352,7 +1353,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                       <select id="refund-credit-note" name="creditNoteId" defaultValue={creditNotes[0]?.id} className={fieldOnStrong}>
                         {creditNotes.map((cn) => (
                           <option key={cn.id} value={cn.id}>
-                            {cn.creditNoteNumber} ({formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))})
+                            {docNo(cn.creditNoteNumber)} ({formatMoney(cn.totalAmount, normalizeCurrency(cn.currency, saleCurrency))})
                           </option>
                         ))}
                       </select>
@@ -1395,7 +1396,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                     <div key={cn.id} className={innerCard}>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
                         <div className="min-w-0">
-                          <p className="mono text-[0.8125rem] font-semibold text-[var(--ink)]">{cn.creditNoteNumber}</p>
+                          <p className="mono text-[0.8125rem] font-semibold text-[var(--ink)]">{docNo(cn.creditNoteNumber)}</p>
                           <p className="text-[0.75rem] text-[var(--ink-muted)]">
                             {formatEATDateTime(cn.issuedAt)}
                             {cn.reason ? `, ${cn.reason}` : ""}

@@ -307,6 +307,11 @@ Desired behavior:
 
 - Winning/approved work should be convertible through the relevant document chain without losing job/sale/org context.
 - Documents must be org-scoped.
+- Numbers are `TAG-TYPE-YYMM-NNNN` (e.g. `EIS-INV-2612-0037`) since 2026-12;
+  older ones keep `TAG/TYPE/YYYY/MM/NNNN`. Staff screens print them through
+  `docNo()` (`lib/document-number-display.ts`), which drops the business code;
+  PDFs, messages and client-facing pages (portal, status, feedback) keep the
+  whole number.
 - Generated PDFs must use branding settings for the org.
 - WhatsApp/email PDF sends must log through outbox before provider delivery.
 - Payments and refunds must update document status and totals consistently.

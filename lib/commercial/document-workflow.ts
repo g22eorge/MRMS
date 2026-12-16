@@ -16,7 +16,7 @@ const MAX_NUMBER_ATTEMPTS = 25;
 
 /**
  * Allocate the next org-scoped, org-tagged document number in the universal
- * format TAG/TYPE/YYYY/MM/NNN (e.g. "EIS/INV/2026/09/001").
+ * format TAG-TYPE-YYMM-NNN (e.g. "EIS-INV-2609-001").
  *
  * Uses an atomic per-(orgId,type,year,month) counter (DocumentSequence) so
  * concurrent creation can't compute the same number, and the sequence resets

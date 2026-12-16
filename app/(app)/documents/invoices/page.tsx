@@ -75,6 +75,7 @@ import { icontains } from "@/lib/db/search";
 import { StockRefused } from "@/lib/inventory/stock";
 import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
 import { findLineWithoutSource, invoiceTypeFor, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
+import { docNo } from "@/lib/document-number-display";
 
 export const dynamic = "force-dynamic";
 
@@ -958,7 +959,7 @@ export default async function InvoicesPage({
                       <div className="min-w-0">
                         <Link href={`/documents/invoices/${linkRef(row.invoiceNumber, row.id)}`} className="block min-w-0 group/link">
                           <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
-                          <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.invoiceNumber}</span>
+                          <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{docNo(row.invoiceNumber)}</span>
                         </Link>
                         {row.phone ? <PhoneLinks phone={row.phone} /> : null}
                       </div>
@@ -981,7 +982,7 @@ export default async function InvoicesPage({
                         </div>
                         <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                           <p className="text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                            {row.invoiceNumber} · {row.due !== "—" ? `due ${row.due}` : row.issued}
+                            {docNo(row.invoiceNumber)} · {row.due !== "—" ? `due ${row.due}` : row.issued}
                           </p>
                           <p className={`shrink-0 font-semibold ${
                             row.statusLabel === "Paid" ? "text-emerald-400"

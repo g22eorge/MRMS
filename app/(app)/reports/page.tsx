@@ -34,6 +34,7 @@ import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { quoteAcceptance } from "@/lib/reports/quote-acceptance";
 import { barWidthPct, percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string; branch?: string };
 
@@ -954,7 +955,7 @@ export default async function ReportsPage({
               renderMobileCard={(job) => (
                 <div className="px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
                     <StatusBadge tone={job.ageDays >= 8 ? "danger" : "warning"}>{days(job.ageDays)}</StatusBadge>
                   </div>
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{statusLabel[normalizeJobStatus(job.status as JobStatus)]}</p>
@@ -965,7 +966,7 @@ export default async function ReportsPage({
                   key: "job",
                   header: "Job",
                   cell: (job) => (
-                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                    <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
                   ),
                 },
                 {
@@ -1242,7 +1243,7 @@ export default async function ReportsPage({
                   renderMobileCard={(job) => (
                     <div className="px-4 py-3">
                       <div className="flex items-center justify-between gap-3">
-                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono min-w-0 text-[0.875rem] font-semibold text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
                         <StatusBadge tone={job.daysPending >= 3 ? "danger" : "warning"}>{days(job.daysPending)}</StatusBadge>
                       </div>
                       <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{[deviceLabel[job.deviceType] ?? job.deviceType, shownDeviceName(job.brand, job.model)].filter(Boolean).join(", ")}</p>
@@ -1253,7 +1254,7 @@ export default async function ReportsPage({
                       key: "job",
                       header: "Job",
                       cell: (job) => (
-                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{job.jobNumber}</Link>
+                        <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{docNo(job.jobNumber)}</Link>
                       ),
                     },
                     {

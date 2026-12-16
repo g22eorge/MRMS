@@ -34,6 +34,7 @@ import { peopleForFilter } from "@/lib/users/person-choices";
 import { receiveInvoicePaymentAction } from "./actions";
 import { DocListToolbar } from "../documents/invoices/DocListToolbar";
 import { FilterDisclosure, RelatedLinks, filterCtrl } from "./toolbar-parts";
+import { docNo } from "@/lib/document-number-display";
 type SearchParams = {
   q?: string;
   tech?: string;
@@ -382,7 +383,7 @@ export default async function PayoutFollowupsPage({
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
                     <p className="truncate text-[var(--ink-muted)]">
-                      <span className="mono">{inv.invoiceNumber}</span>
+                      <span className="mono">{docNo(inv.invoiceNumber)}</span>
                       {inv.dueDate ? `, due ${formatEATDocDate(new Date(inv.dueDate))}` : ", no due date"}
                     </p>
                     {overdueDays != null
@@ -402,7 +403,7 @@ export default async function PayoutFollowupsPage({
               cell: (inv) => (
                 <Link href={`/documents/invoices/${linkRef(inv.invoiceNumber, inv.id)}`} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(inv.client, "—")}</span>
-                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{inv.invoiceNumber}</span>
+                  <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{docNo(inv.invoiceNumber)}</span>
                 </Link>
               ),
             },
@@ -466,7 +467,7 @@ export default async function PayoutFollowupsPage({
                     <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(job.clientBill ?? 0, currency)}</p>
                   </div>
                   <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">
-                    <span className="mono">{job.jobNumber}</span>
+                    <span className="mono">{docNo(job.jobNumber)}</span>
                     {`, ${job.assignedTo?.name ?? "Unassigned"}`}
                     {doneAt ? `, ${formatEATDocDate(new Date(doneAt))}` : ""}
                   </p>
@@ -483,7 +484,7 @@ export default async function PayoutFollowupsPage({
                 <Link href={jobHref(job.id)} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{clientDisplayName(job.client, "—")}</span>
                   <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">
-                    <span className="mono">{job.jobNumber}</span>{job.client?.phone ? `, ${job.client.phone}` : ""}
+                    <span className="mono">{docNo(job.jobNumber)}</span>{job.client?.phone ? `, ${job.client.phone}` : ""}
                   </span>
                 </Link>
               ),

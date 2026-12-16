@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { updateJobEditAction } from "@/app/(app)/jobs/[id]/edit/actions";
 import { DEVICE_TYPES, SERVICE_TYPES } from "@/lib/jobs/intake-options";
+import { docNo } from "@/lib/document-number-display";
 
 type EditJobFormProps = {
   job: {
@@ -38,7 +39,7 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-[var(--ink)]">{job.jobNumber}</h1>
+      <h1 className="text-xl font-semibold text-[var(--ink)]">{docNo(job.jobNumber)}</h1>
       <form
         action={(formData) => {
           startTransition(async () => {

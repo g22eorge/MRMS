@@ -49,6 +49,7 @@ import { expensePaidDateKey } from "@/lib/finance/expense-paid-date";
 import { calendarDateIn, startOfMonthIn } from "@/lib/date-ranges";
 import { loadExpensePaymentEvents } from "@/lib/finance/period-figures";
 import { loadOrgZone } from "@/lib/org-zone";
+import { docNo } from "@/lib/document-number-display";
 
 const CATEGORIES: ExpenseCategory[] = [
   "RENT", "UTILITIES", "SALARIES", "SUPPLIES", "MARKETING",
@@ -952,7 +953,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   <p className="line-clamp-2 font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
                 )}
                 <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                  <span className="mono">{expense.expenseNumber}</span>
+                  <span className="mono">{docNo(expense.expenseNumber)}</span>
                   <span>{fmt(expense.createdAt)}</span>
                   {expense.reference ? <span>Receipt {expense.reference}</span> : null}
                 </p>

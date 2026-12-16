@@ -47,6 +47,7 @@ import { canAddToInventory, canMatchStock, purchasePageFor } from "./match-rule"
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 const INVOICE_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   ISSUED: "sky",
@@ -686,7 +687,7 @@ export default async function InvoiceDetailPage({
                         // The receipt page is keyed by the payment, as the receipts list links it.
                         return receipt ? (
                           <Link href={`/documents/receipts/${linkRef(receipt.receiptNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
-                            {receipt.receiptNumber}
+                            {docNo(receipt.receiptNumber)}
                           </Link>
                         ) : (
                           <span className="text-[var(--ink-muted)]">—</span>
@@ -713,7 +714,7 @@ export default async function InvoiceDetailPage({
                         header: "CN #",
                         cell: (row) => (
                           <Link href={`/documents/credit-notes/${linkRef(row.creditNoteNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
-                            {row.creditNoteNumber}
+                            {docNo(row.creditNoteNumber)}
                           </Link>
                         ),
                       },
@@ -741,7 +742,7 @@ export default async function InvoiceDetailPage({
                         header: "Refund",
                         cell: (row) => (
                           <Link href={`/documents/refunds/${linkRef(row.refundNumber, shortId(row.id))}`} className="text-[var(--accent)] hover:underline">
-                            {row.refundNumber ? <span className="mono">{row.refundNumber}</span> : null}{row.refundNumber ? " · " : ""}{formatEATDate(row.refundedAt)}
+                            {row.refundNumber ? <span className="mono">{docNo(row.refundNumber)}</span> : null}{row.refundNumber ? " · " : ""}{formatEATDate(row.refundedAt)}
                           </Link>
                         ),
                       },
@@ -751,7 +752,7 @@ export default async function InvoiceDetailPage({
                         header: "Against",
                         cell: (row) => {
                           const cn = invoice.creditNotes.find((c) => c.id === row.creditNoteId);
-                          return cn ? <span className="mono">{cn.creditNoteNumber}</span> : <span className="text-[var(--ink-muted)]">—</span>;
+                          return cn ? <span className="mono">{docNo(cn.creditNoteNumber)}</span> : <span className="text-[var(--ink-muted)]">—</span>;
                         },
                       },
                       {
@@ -781,7 +782,7 @@ export default async function InvoiceDetailPage({
                       header: "DN #",
                       cell: (row) => (
                         <Link href={`/documents/delivery-notes/${linkRef(row.deliveryNoteNumber, row.id)}`} className="mono text-[var(--accent)] hover:underline">
-                          {row.deliveryNoteNumber}
+                          {docNo(row.deliveryNoteNumber)}
                         </Link>
                       ),
                     },

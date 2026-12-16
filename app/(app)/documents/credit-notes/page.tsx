@@ -40,6 +40,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { clientDisplayName } from "@/lib/client-name";
 import { flash, flashError } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 export const dynamic = "force-dynamic";
 
 /** Units of one parent line being returned; the whole line when the form names no quantity. */
@@ -802,7 +803,7 @@ export default async function CreditNotesPage({
           return (
             <div className="px-4 py-3">
               <div className="flex items-start justify-between gap-2">
-                <p className="mono text-xs font-semibold text-[var(--ink)]">{cn.creditNoteNumber}</p>
+                <p className="mono text-xs font-semibold text-[var(--ink)]">{docNo(cn.creditNoteNumber)}</p>
                 {cn.itemsReceivedBackAt ? (
                   <StatusBadge tone="success" className="shrink-0">Received</StatusBadge>
                 ) : (
@@ -837,7 +838,7 @@ export default async function CreditNotesPage({
             key: "number",
             header: "Credit Note #",
             className: "mono font-semibold text-[var(--ink)]",
-            cell: (cn) => cn.creditNoteNumber,
+            cell: (cn) => docNo(cn.creditNoteNumber),
           },
           {
             key: "sale",

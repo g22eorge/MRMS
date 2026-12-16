@@ -72,6 +72,7 @@ type SearchParams = { q?: string; status?: string; period?: string; page?: strin
 import { PAGE_SIZE, PAGE_SIZES, parsePageSize } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { docNo } from "@/lib/document-number-display";
 
 export default async function JobCardsPage({
   searchParams,
@@ -259,7 +260,7 @@ export default async function JobCardsPage({
             cell: (job) => (
               <>
                 <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="mono font-semibold text-[var(--accent)] hover:underline">
-                  {job.jobNumber}
+                  {docNo(job.jobNumber)}
                 </Link>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] sm:hidden">{clientDisplayName(job.client)}</p>
               </>
@@ -308,7 +309,7 @@ export default async function JobCardsPage({
             <div className="min-w-0 flex-1">
             <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="block min-w-0 py-1 active:opacity-70">
               <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="mono font-semibold text-[var(--accent)] [overflow-wrap:anywhere]">{job.jobNumber}</span>
+                <span className="mono font-semibold text-[var(--accent)] [overflow-wrap:anywhere]">{docNo(job.jobNumber)}</span>
                 <JobStatusBadge status={normalizeJobStatus(job.status as never)} />
               </span>
               <span className="mt-1 block text-[0.8125rem] font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{clientDisplayName(job.client)}</span>

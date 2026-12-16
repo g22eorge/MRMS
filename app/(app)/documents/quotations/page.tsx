@@ -52,6 +52,7 @@ import { clientDisplayName } from "@/lib/client-name";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
+import { docNo } from "@/lib/document-number-display";
 const QUOTATION_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "sky",
@@ -355,7 +356,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           <div className="min-w-0">
             <Link href={`/documents/quotations/${linkRef(row.quoteNumber, row.id)}`} className="group/link block min-w-0">
               <span className="block truncate font-semibold text-[var(--ink)] group-hover/link:underline">{row.client}</span>
-              <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{row.quoteNumber}</span>
+              <span className="mono block truncate whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{docNo(row.quoteNumber)}</span>
             </Link>
             {row.phone ? <PhoneLinks phone={row.phone} /> : null}
           </div>
@@ -429,7 +430,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem]">
                   <p className="truncate text-[var(--ink-muted)]">
-                    {row.quoteNumber} · {row.validUntil !== "—" ? `valid until ${row.validUntil}` : row.created}
+                    {docNo(row.quoteNumber)} · {row.validUntil !== "—" ? `valid until ${row.validUntil}` : row.created}
                   </p>
                   <p className={`shrink-0 font-semibold ${
                     row.status === "ACCEPTED" ? "text-emerald-400"
