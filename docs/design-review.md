@@ -889,9 +889,9 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
 - [x] Z2a. The New button has five spellings: "+ New Repair Job", "New
       Quotation", "+ New Invoice", "Create Delivery Note", "+ New Credit
       Note", "+ New Receipt", "+ New Refund". One form: "New invoice".
-- [ ] Z2b. (Partly: on a phone the search comes first and the chips sit in
-      one sideways row, two rows instead of four. The three layouts are
-      still three.) Three filter layouts. Quotations, invoices and receipts: tabs with
+- [x] Z2b. (Done: all seven lists use the invoices toolbar. Tabs for the
+      main choice, a dropdown for the date and any other choice, and on a
+      phone one row of dropdowns under the search.) Three filter layouts. Quotations, invoices and receipts: tabs with
       counts. Job cards and refunds: dropdowns plus a Filter button. Delivery
       notes and credit notes: two rows of pills plus a Search button, which
       wrap to four rows on a phone (C5 said a phone gets one dropdown).
@@ -935,7 +935,10 @@ the one to copy: search, one New button, a status dropdown, two-line cards.
 
 ### Z4. New and edit forms
 
-- [ ] Z4a. New invoice and new quotation differ in nearly everything: the
+- [x] Z4a. (Done: one customer box, Issue date with Due date or Valid
+      until, Salesperson beside the dates, tax beside the totals, notes in
+      view, the save button last and the dialog's one Cancel.) New invoice
+      and new quotation differ in nearly everything: the
       customer box ("Customer" with a help line vs "Who is it for *"), date
       names (Issue/Due vs Date on the quotation/Good until), where totals and
       the save button sit, where Salesperson sits, whether tax is behind

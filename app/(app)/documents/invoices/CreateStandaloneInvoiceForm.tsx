@@ -321,11 +321,18 @@ export function CreateStandaloneInvoiceForm({
     discount: canOverrideDiscount ? item.discount : 0,
   })).filter((item) => item.description.trim() && item.quantity > 0 && item.unitPrice >= 0);
 
+  // One shape with the quotation form (design review Z4a): who and when,
+  // the lines, the totals with tax beside them, then notes and save.
+  const label = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
+  const field =
+    "w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
+  const star = <span className="text-red-600 dark:text-red-400" aria-hidden> *</span>;
+  const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+
   return (
-  <section className="overflow-hidden rounded-xl bg-[var(--panel)]">
-    <form action={action} onSubmit={validateSubmit} className="max-h-[calc(100vh-120px)] overflow-y-auto" style={{ height: "calc(100vh - 160px)" }}>
+    <form action={action} onSubmit={validateSubmit} className="space-y-4">
         {error ? (
-          <div ref={(el) => el?.scrollIntoView({ block: "nearest" })} role="alert" className="mx-4 mt-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-700 dark:text-red-400">
+          <div ref={(el) => el?.scrollIntoView({ block: "nearest" })} role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">
             {error}
           </div>
         ) : null}
@@ -344,155 +351,157 @@ export function CreateStandaloneInvoiceForm({
         <input type="hidden" name="currency" value={currency} />
         <input type="hidden" name="exchangeRate" value={isForeign ? exchangeRate : ""} />
 
-        <div className="grid grid-cols-1 min-[900px]:grid-cols-[1fr_260px]">
-          <div className="divide-y divide-[var(--line)]">
-            <div className="p-4">
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">Issue date
-                  <input name="issueDate" type="date" aria-label="Issue date" max={eatDateKey()} defaultValue={initialData?.issueDate ?? eatDateKey()} className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-                </label>
-                <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">Due date
-                  <input name="dueDate" type="date" aria-label="Due date" defaultValue={initialData?.dueDate ?? ""} className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-                </label>
-              </div>
-              {currencyChoices ? (
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">Currency
-                    <select
-                      aria-label="Currency"
-                      value={docCurrency}
-                      onChange={(event) => {
-                        setDocCurrency(event.target.value);
-                        convertProductPricesFor(event.target.value, exchangeRate);
-                      }}
-                      className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
-                    >
-                      {currencyChoices.map((code) => (
-                        <option key={code} value={code}>{code}{code === homeCurrency ? " (your books)" : ""}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {isForeign ? (
-                    <label className="text-[0.625rem] font-bold text-[var(--ink-muted)]">How many {homeCurrency} for 1 {currency} *
-                      <input
-                        aria-label={`How many ${homeCurrency} for 1 ${currency}`}
-                        value={exchangeRate}
-                        onChange={(event) => {
-                          setExchangeRate(event.target.value);
-                          convertProductPricesFor(currency, event.target.value);
-                        }}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        className="mt-0.5 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
-                      />
-                    </label>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <div className="p-4">
+
+        <section className={`${cardClass} p-4`}>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="min-w-0 sm:col-span-2">
               {customerFixed ? (
-                <div className="text-sm">
-                  <p className="font-semibold text-[var(--ink)]">{initialData?.customerName || customerNamePlaceholder}</p>
-                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{customerFixed}</p>
-                </div>
+                <>
+                  <p className={label}>Customer</p>
+                  <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2">
+                    <p className="truncate text-[0.8125rem] font-bold text-[var(--ink)]">{initialData?.customerName || customerNamePlaceholder}</p>
+                    <p className="mt-0.5 truncate text-[0.75rem] text-[var(--ink-muted)]">{customerFixed}</p>
+                  </div>
+                </>
               ) : (
-              <CustomerPicker
-                clients={clients}
-                mode={customer.mode}
-                onModeChange={customer.setMode}
-                query={customer.query}
-                onQueryChange={customer.setQuery}
-                selectedClientId={customer.selectedClientId}
-                onSelectClient={customer.setSelectedClientId}
-                newClient={customer.newClient}
-                onNewClientChange={customer.patchNewClient}
-              />
+                <CustomerPicker
+                  clients={clients}
+                  mode={customer.mode}
+                  onModeChange={customer.setMode}
+                  query={customer.query}
+                  onQueryChange={customer.setQuery}
+                  selectedClientId={customer.selectedClientId}
+                  onSelectClient={customer.setSelectedClientId}
+                  newClient={customer.newClient}
+                  onNewClientChange={customer.patchNewClient}
+                />
               )}
             </div>
-
-            <div className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Line items</p>
-              </div>
-              <CommercialLineItemsEditor
-                items={lines}
-                parts={editorParts}
-                canOverrideDiscount={canOverrideDiscount}
-                formatAmount={formatAmount}
-                onAddLine={addLine}
-                onRemoveLine={removeLine}
-                onUpdateLine={updateLine}
-                onSelectPart={selectPart}
-                onCreatePart={!canAddItems || (tracksStock && purchaseHref) ? undefined : handleCreatePart}
-                askService={tracksStock}
-                purchaseHref={tracksStock ? purchaseHref : null}
-                onOpenPurchase={() => { wentToPurchase.current = true; }}
-              />
+            <div className="min-w-0">
+              <label htmlFor="invoice-issue-date" className={label}>Issue date</label>
+              <input id="invoice-issue-date" name="issueDate" type="date" max={eatDateKey()} defaultValue={initialData?.issueDate ?? eatDateKey()} className={field} />
             </div>
-
-            <div className="p-4">
-              <div className="grid grid-cols-2 gap-2">
-        <input aria-label="Subject" name="subject" placeholder="Subject" defaultValue={initialData?.subject ?? ""} className="col-span-2 h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-        {salesPeople && salesPeople.length > 0 ? (
-          <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-            Salesperson
-            <select
-              name="salesPersonId"
-              defaultValue={initialData?.salesPersonId ?? defaultSalesPersonId ?? ""}
-              className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-            >
-              {salesPeople.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-            <span>Counts toward this person&apos;s target as the invoice is paid.</span>
-          </label>
-        ) : null}
-        {editInvoiceId && canRenameCustomer ? (
-          <label className="col-span-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-            Customer name on invoice
-            <input
-              name="customerName"
-              maxLength={120}
-              defaultValue={initialData?.customerName ?? ""}
-              placeholder={customerNamePlaceholder || "Client's name"}
-              className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-            />
-            <span>Changes only the name printed. Leave empty to print the client&apos;s name.</span>
-          </label>
-        ) : null}
-        <input aria-label="Notes or payment terms" name="notes" placeholder="Notes or payment terms" defaultValue={initialData?.notes ?? ""} className="col-span-2 h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-              </div>
+            <div className="min-w-0">
+              <label htmlFor="invoice-due-date" className={label}>Due date</label>
+              <input id="invoice-due-date" name="dueDate" type="date" defaultValue={initialData?.dueDate ?? ""} className={field} />
             </div>
+            {salesPeople && salesPeople.length > 0 ? (
+              <div className="min-w-0">
+                <label htmlFor="invoice-sales-person" className={label}>Salesperson</label>
+                <select id="invoice-sales-person" name="salesPersonId" defaultValue={initialData?.salesPersonId ?? defaultSalesPersonId ?? ""} className={field}>
+                  {salesPeople.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {currencyChoices ? (
+              <div className="min-w-0">
+                <label htmlFor="invoice-currency" className={label}>Currency</label>
+                <select
+                  id="invoice-currency"
+                  value={docCurrency}
+                  onChange={(event) => {
+                    setDocCurrency(event.target.value);
+                    convertProductPricesFor(event.target.value, exchangeRate);
+                  }}
+                  className={field}
+                >
+                  {currencyChoices.map((code) => (
+                    <option key={code} value={code}>{code}{code === homeCurrency ? " (your books)" : ""}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {isForeign ? (
+              <div className="min-w-0 sm:col-span-2">
+                <label htmlFor="invoice-exchange-rate" className={label}>How many {homeCurrency} for 1 {currency}{star}</label>
+                <input
+                  id="invoice-exchange-rate"
+                  value={exchangeRate}
+                  onChange={(event) => {
+                    setExchangeRate(event.target.value);
+                    convertProductPricesFor(currency, event.target.value);
+                  }}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className={field}
+                />
+              </div>
+            ) : null}
           </div>
+        </section>
 
-          <div className="border-t border-[var(--line)] bg-[var(--panel-strong)] p-4 min-[900px]:border-t-0">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Totals</p>
-                <TaxToggleField enabled={taxEnabled} onChange={setTaxEnabled} label="Tax" />
-              </div>
-              {taxEnabled ? (
-                <select value={selectedTaxKey} onChange={(event) => setSelectedTaxKey(event.target.value)} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50">
+        <CommercialLineItemsEditor
+          items={lines}
+          parts={editorParts}
+          canOverrideDiscount={canOverrideDiscount}
+          formatAmount={formatAmount}
+          onAddLine={addLine}
+          onRemoveLine={removeLine}
+          onUpdateLine={updateLine}
+          onSelectPart={selectPart}
+          onCreatePart={!canAddItems || (tracksStock && purchaseHref) ? undefined : handleCreatePart}
+          askService={tracksStock}
+          purchaseHref={tracksStock ? purchaseHref : null}
+          onOpenPurchase={() => { wentToPurchase.current = true; }}
+        />
+
+        <section className={`${cardClass} grid gap-4 p-4 sm:grid-cols-2`}>
+          <div className="space-y-2">
+            <TaxToggleField
+              enabled={taxEnabled}
+              onChange={setTaxEnabled}
+              label="Add tax"
+              checkboxPosition="leading"
+              className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]"
+            />
+            {taxEnabled ? (
+              <div>
+                <label htmlFor="invoice-tax-rate" className={label}>Tax rate</label>
+                <select id="invoice-tax-rate" value={selectedTaxKey} onChange={(event) => setSelectedTaxKey(event.target.value)} className={field}>
                   {taxOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
                 </select>
-              ) : null}
-              <LineItemTotals
-                currency={currency}
-                formatMoney={formatAmount}
-                subtotal={subtotal}
-                taxLabel={taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}
-                taxAmount={taxAmount}
-                total={totalAmount}
-              />
-              <div className="space-y-2">
-                <SubmitButton fullWidth pendingLabel="Saving…" className="font-bold">{submitLabel}</SubmitButton>
               </div>
-            </div>
+            ) : null}
           </div>
+          <LineItemTotals
+            currency={currency}
+            formatMoney={formatAmount}
+            subtotal={subtotal}
+            taxLabel={taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}
+            taxAmount={taxAmount}
+            total={totalAmount}
+          />
+        </section>
+
+        <section className={`${cardClass} grid gap-3 p-4 sm:grid-cols-2`}>
+          <div className="min-w-0 sm:col-span-2">
+            <label htmlFor="invoice-subject" className={label}>Subject</label>
+            <input id="invoice-subject" name="subject" defaultValue={initialData?.subject ?? ""} className={field} />
+          </div>
+          {editInvoiceId && canRenameCustomer ? (
+            <div className="min-w-0 sm:col-span-2">
+              <label htmlFor="invoice-customer-name" className={label}>Customer name on invoice</label>
+              <input
+                id="invoice-customer-name"
+                name="customerName"
+                maxLength={120}
+                defaultValue={initialData?.customerName ?? ""}
+                placeholder={customerNamePlaceholder || "Client's name"}
+                className={field}
+              />
+            </div>
+          ) : null}
+          <div className="min-w-0 sm:col-span-2">
+            <label htmlFor="invoice-notes" className={label}>Notes</label>
+            <textarea id="invoice-notes" name="notes" rows={3} defaultValue={initialData?.notes ?? ""} className={field} />
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton pendingLabel="Saving…" className="px-6 font-bold">{submitLabel}</SubmitButton>
         </div>
       </form>
-    </section>
   );
 }

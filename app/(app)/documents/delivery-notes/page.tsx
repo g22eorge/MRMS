@@ -22,7 +22,7 @@ import { findRecentDuplicate } from "@/lib/dedup";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
-import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
+import { resolveBranchView } from "@/lib/reports/branch-view";
 import { recordOnUserBranch } from "../branch-access";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { requireModule, OrgModule, assertModule, getOrgModules } from "@/lib/module-access";
@@ -35,12 +35,13 @@ import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
-import { dateFilterForDocumentPeriod } from "@/lib/documents/period-filters";
+import { DOCUMENT_PERIOD_OPTIONS, dateFilterForDocumentPeriod } from "@/lib/documents/period-filters";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { listHref, periodFilter } from "@/lib/documents/list-query";
 import { formatEATDate, formatEATTime, eatDateKey } from "@/lib/date-eat";
 import { shareDeliveryNoteDocument } from "@/lib/notifications/share-document";
 import {
   DocumentPageHeader,
-  DocumentFilterBar,
   DocumentShareMenuSection,
 } from "@/components/documents";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
@@ -62,7 +63,7 @@ export default async function DeliveryNotesPage({
   const canVoid = can.voidInvoices(user);
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
-  const periodFilter = sp.period ?? "all";
+  const periodFilter_ = sp.period ?? "all";
   const methodFilter = sp.method ?? "all";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
@@ -75,6 +76,7 @@ export default async function DeliveryNotesPage({
   // the Jobs list. Only a view filter: actions and the new-note sources keep
   // the person's own limit.
   const branchView = await resolveBranchView(orgId, user, sp.branch);
+  const listQuery = { q, method: methodFilter, period: periodFilter_, branch: branchView.picked ?? "" };
 
   async function createDeliveryNoteAction(formData: FormData) {
     "use server";
@@ -268,7 +270,7 @@ export default async function DeliveryNotesPage({
   const now = new Date();
   const tz = org.timezone;
   const monthStartDate = startOfMonthIn(now, tz);
-  const periodRange = dateFilterForDocumentPeriod(periodFilter, now, tz);
+  const periodRange = dateFilterForDocumentPeriod(periodFilter_, now, tz);
 
   // Method + period + search run in SQL so the list isn't capped at the first 100
   // rows (which silently hid older notes and made pagination lie past 100).
@@ -376,7 +378,7 @@ export default async function DeliveryNotesPage({
   const pageRows = notes;
   const deliveryNotesHrefFilters = {
     q,
-    period: periodFilter !== "all" ? periodFilter : "",
+    period: periodFilter_ !== "all" ? periodFilter_ : "",
     method: methodFilter !== "all" ? methodFilter : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
     branch: branchView.picked ?? "",
@@ -521,37 +523,31 @@ export default async function DeliveryNotesPage({
       )}
       </DisclosureDialog>
 
-      <DocumentFilterBar
-        basePath="/documents/delivery-notes"
+      <DocListToolbar
+        action="/documents/delivery-notes"
         q={q}
-        period={periodFilter}
-        extraQuery={{ method: methodFilter }}
-        keepQuery={{ branch: branchView.picked ?? "" }}
-        searchPlaceholder="Search note #, client…"
-      >
-        <div className="flex gap-1">
-          {(["all", "PICKUP", "DELIVERY", "COURIER"] as const).map((m) => (
-            <Link
-              key={m}
-              href={`/documents/delivery-notes?period=${periodFilter}&method=${m}${q ? `&q=${encodeURIComponent(q)}` : ""}${branchQuery(branchView)}`}
-              className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${
-                methodFilter === m
-                  ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
-                  : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"
-              }`}
-            >
-              {m === "all" ? "All methods" : m.charAt(0) + m.slice(1).toLowerCase()}
-            </Link>
-          ))}
-        </div>
-        <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
-          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-          title="Download the delivery notes in this list as a spreadsheet file"
-        >
-          Export
-        </a>
-      </DocumentFilterBar>
+        hidden={{ method: methodFilter !== "all" ? methodFilter : "", period: periodFilter_ !== "all" ? periodFilter_ : "", branch: branchView.picked ?? "" }}
+        clearHref={listHref("/documents/delivery-notes", listQuery, { q: "" })}
+        label="Search delivery notes"
+        placeholder="Search note #, client…"
+        phonePlaceholder="Search delivery notes"
+        navLabel="Method"
+        tabs={(["all", "PICKUP", "DELIVERY", "COURIER"] as const).map((m) => ({
+          key: m,
+          label: m === "all" ? "All" : m.charAt(0) + m.slice(1).toLowerCase(),
+          href: listHref("/documents/delivery-notes", listQuery, { method: m }),
+          active: methodFilter === m,
+        }))}
+        filters={[periodFilter("/documents/delivery-notes", listQuery, periodFilter_, DOCUMENT_PERIOD_OPTIONS)]}
+        extra={
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          >
+            Export
+          </a>
+        }
+      />
 
       <DataTable stickyHeader
         className="doc-list"

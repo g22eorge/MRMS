@@ -145,7 +145,7 @@ export function InvoiceCreateDialog({
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={editInvoiceId ? "Edit invoice" : "New invoice"} className="fixed inset-0 z-50 overflow-y-auto">
       <div className="fixed inset-0 bg-black/55 backdrop-blur-sm" onClick={close} />
-      <div className="flex min-h-screen items-start justify-center p-2 sm:p-6">
+      <div className="flex min-h-screen items-start justify-center p-4 sm:p-6">
         <div className="relative w-full max-w-[1300px] rounded-xl border border-[var(--line)] bg-[var(--panel)] shadow-2xl overflow-hidden">
           <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
             <p className="text-[0.8125rem] font-bold text-[var(--ink)]">{editInvoiceId ? "Edit invoice" : "New invoice"}</p>
@@ -157,7 +157,7 @@ export function InvoiceCreateDialog({
               Cancel
             </button>
           </div>
-          <div className="max-h-[80vh] overflow-y-auto sm:p-4">
+          <div className="max-h-[80vh] overflow-y-auto p-4">
       <CreateStandaloneInvoiceForm
         action={action}
         currency={currency}

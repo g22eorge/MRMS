@@ -2,6 +2,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { StatusSelect } from "@/components/shared/StatusFilter";
 
+/** A second choice beside the status tabs (date range, method, type): a dropdown everywhere. */
+export type DocListFilter = {
+  label: string;
+  active: string | null;
+  options: { key: string; href: string; label: string }[];
+};
+
 export type DocListTab = {
   key: string;
   label: string;
@@ -30,6 +37,7 @@ export function DocListToolbar({
   primary,
   phonePrimary,
   extra,
+  filters = [],
   navLabel = "Filter by status",
 }: {
   action: string;
@@ -44,6 +52,8 @@ export function DocListToolbar({
   phonePrimary?: ReactNode;
   /** Optional controls between the search and the primary button (desktop). */
   extra?: ReactNode;
+  /** Dropdowns shown beside the search on a laptop and under it on a phone. */
+  filters?: DocListFilter[];
   navLabel?: string;
 }) {
   const hiddenInputs = Object.entries(hidden)
@@ -87,6 +97,9 @@ export function DocListToolbar({
             <Link href={clearHref} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear</Link>
           ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {filters.map((f) => (
+              <StatusSelect key={f.label} label={f.label} active={f.active} options={f.options} className="!h-9 text-[0.8125rem] font-medium" />
+            ))}
             {extra}
             {primary}
           </div>
@@ -116,12 +129,17 @@ export function DocListToolbar({
           </form>
           {phonePrimary}
         </div>
-        <StatusSelect
-          label={navLabel}
-          className="w-full"
-          active={tabs.find((t) => t.active)?.key ?? null}
-          options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
-        />
+        <div className={filters.length ? "grid grid-cols-2 gap-2" : undefined}>
+          <StatusSelect
+            label={navLabel}
+            className="w-full"
+            active={tabs.find((t) => t.active)?.key ?? null}
+            options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
+          />
+          {filters.map((f) => (
+            <StatusSelect key={f.label} label={f.label} active={f.active} options={f.options} className="w-full" />
+          ))}
+        </div>
       </div>
     </>
   );

@@ -135,6 +135,7 @@ export function QuotationCreateDialog({
             <NewQuotationForm
               currency={currency}
               currencies={currencies}
+              showCancel={false}
               canOverrideDiscount={canOverrideDiscount}
               clients={clients}
               leads={leads}

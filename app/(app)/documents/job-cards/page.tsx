@@ -28,7 +28,8 @@ import { formatEATDate } from "@/lib/date-eat";
 import { normalizeJobStatus } from "@/lib/job-status";
 
 import { clientDisplayName } from "@/lib/client-name";
-import { SubmitButton } from "@/components/ui/SubmitButton";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { listHref, periodFilter as periodFilter_ } from "@/lib/documents/list-query";
 function DeviceIcon({ type }: { type: string }) {
   const cls = "inline-block h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]";
   switch (type) {
@@ -82,6 +83,7 @@ export default async function JobCardsPage({
   await requireModule(OrgModule.JOBS);
 
   const { q, status: statusFilter, period: periodFilter = "all", page: pageParam, size: sizeParam } = await searchParams;
+  const listQuery = { q: q ?? "", status: statusFilter ?? "", period: periodFilter };
   const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
   const pageSize = parsePageSize(sizeParam);
   const now = new Date();
@@ -223,54 +225,26 @@ export default async function JobCardsPage({
         ]}
       />
 
-      {/* Period chips */}
-      <div className="flex gap-2">
-        {([
-          { label: "All time", value: "all" },
-          { label: "This month", value: "this_month" },
-          { label: "Last month", value: "last_month" },
-        ] as const).map(({ label, value }) => (
-          <Link key={value}
-            href={`/documents/job-cards?${new URLSearchParams({ ...(q ? { q } : {}), ...(statusFilter ? { status: statusFilter } : {}), period: value === "all" ? "" : value }).toString()}`}
-            className={`rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${periodFilter === value ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:border-[var(--accent)]/40 hover:text-[var(--ink)]"}`}>
-            {label}
-          </Link>
-        ))}
-      </div>
-
-      {/* Search + filter */}
-      <form method="GET" className="flex flex-wrap gap-2">
-        <input type="hidden" name="period" value={periodFilter === "all" ? "" : periodFilter} />
-        <input
-          name="q" aria-label="Search"
-          defaultValue={q ?? ""}
-          placeholder="Search job #, client, device…"
-          className="flex-1 min-w-[180px] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] placeholder-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50"
-        />
-        <select
-          name="status" aria-label="Status"
-          defaultValue={statusFilter ?? ""}
-          className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-        >
-          <option value="">All statuses</option>
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>
-              {s.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
-        <SubmitButton bare className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2 text-sm font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/40">
-          Filter
-        </SubmitButton>
-        {(q || statusFilter) && (
-          <Link
-            href="/documents/job-cards"
-            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2 text-sm text-[var(--ink-muted)] transition hover:text-[var(--ink)]"
-          >
-            Clear
-          </Link>
-        )}
-      </form>
+      <DocListToolbar
+        action="/documents/job-cards"
+        q={q ?? ""}
+        hidden={{ status: statusFilter ?? "", period: periodFilter !== "all" ? periodFilter : "" }}
+        clearHref={listHref("/documents/job-cards", listQuery, { q: "" })}
+        label="Search job cards"
+        placeholder="Search job #, client, device…"
+        phonePlaceholder="Search job cards"
+        navLabel="Status"
+        tabs={[
+          { key: "all", label: "All", href: listHref("/documents/job-cards", listQuery, { status: "" }), active: !statusFilter },
+          ...STATUS_OPTIONS.map((st) => ({
+            key: st,
+            label: st.charAt(0) + st.slice(1).toLowerCase().replaceAll("_", " "),
+            href: listHref("/documents/job-cards", listQuery, { status: st }),
+            active: statusFilter === st,
+          })),
+        ]}
+        filters={[periodFilter_("/documents/job-cards", listQuery, periodFilter)]}
+      />
 
       {/* Table */}
       <DataTable stickyHeader

@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
-import { DocumentFilterBar } from "@/components/documents/DocumentFilterBar";
+import { listHref, periodFilter } from "@/lib/documents/list-query";
 import { prisma } from "@/lib/prisma";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 
@@ -102,34 +100,20 @@ describe("document lists follow a picked branch", () => {
   });
 });
 
-describe("DocumentFilterBar keeps the branch without counting it as a filter", () => {
-  test("period chips, the search form and Reset all keep keepQuery", () => {
-    const html = renderToStaticMarkup(
-      createElement(DocumentFilterBar, {
-        basePath: "/documents/refunds",
-        q: "sam",
-        period: "all",
-        searchPlaceholder: "Search",
-        extraQuery: { method: "CASH" },
-        keepQuery: { branch: "br_1" },
-      }),
+describe("list links keep the branch without counting it as a filter", () => {
+  const current = { q: "sam", method: "CASH", period: "all", branch: "br_1" };
+
+  test("tabs, the date choice and Clear all keep the branch", () => {
+    expect(listHref("/documents/refunds", current, { method: "MOBILE_MONEY" })).toBe(
+      "/documents/refunds?q=sam&method=MOBILE_MONEY&branch=br_1",
     );
-    expect(html).toContain('href="/documents/refunds?method=CASH&amp;branch=br_1&amp;period=this_month&amp;q=sam"');
-    expect(html).toContain('<input type="hidden" name="branch" value="br_1"/>');
-    expect(html).toContain('href="/documents/refunds?branch=br_1"');
+    const thisMonth = periodFilter("/documents/refunds", current, "all").options.find((o) => o.key === "this_month");
+    expect(thisMonth?.href).toBe("/documents/refunds?q=sam&method=CASH&period=this_month&branch=br_1");
+    expect(listHref("/documents/refunds", current, { q: "", method: "all" })).toBe("/documents/refunds?branch=br_1");
   });
 
-  test("a branch alone does not show Reset", () => {
-    const html = renderToStaticMarkup(
-      createElement(DocumentFilterBar, {
-        basePath: "/documents/refunds",
-        q: "",
-        period: "all",
-        searchPlaceholder: "Search",
-        keepQuery: { branch: "br_1" },
-      }),
-    );
-    expect(html).not.toContain(">Reset<");
+  test("a search with & or # stays whole", () => {
+    expect(listHref("/documents/refunds", { q: "Sam & Co #2" })).toBe("/documents/refunds?q=Sam+%26+Co+%232");
   });
 });
 
@@ -259,9 +243,11 @@ describe("source: each document list takes ?branch=", () => {
     });
   }
 
-  test("pages on DocumentFilterBar hand it the branch to keep", () => {
+  test("refunds, credit notes and delivery notes build their links and search with the branch", () => {
     for (const rel of ["app/(app)/documents/refunds/page.tsx", "app/(app)/documents/credit-notes/page.tsx", "app/(app)/documents/delivery-notes/page.tsx"]) {
-      expect({ rel, keeps: /keepQuery=\{\{ branch: branchView\.picked \?\? "" \}\}/.test(read(rel)) }).toEqual({ rel, keeps: true });
+      const text = read(rel);
+      expect({ rel, links: /const listQuery = \{[^}]*branch: branchView\.picked \?\? "" \};/.test(text) }).toEqual({ rel, links: true });
+      expect({ rel, search: /hidden=\{\{[^}]*branch: branchView\.picked \?\? ""/.test(text) }).toEqual({ rel, search: true });
     }
   });
 

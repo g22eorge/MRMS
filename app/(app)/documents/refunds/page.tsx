@@ -30,10 +30,10 @@ import { reverseJournalEntry } from "@/lib/accounting/post";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATDate } from "@/lib/date-eat";
-import { DocumentFilterBar } from "@/components/documents";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { listHref, periodFilter } from "@/lib/documents/list-query";
 import { type SourceGroup } from "@/components/documents/DocumentSourcePicker";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
-import { DOCUMENT_PERIOD_OPTIONS_SHORT } from "@/lib/documents/period-filters";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -41,7 +41,6 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Disclosure, DisclosureButton, DisclosureDialog } from "@/components/shared/Disclosure";
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 export const dynamic = "force-dynamic";
@@ -62,13 +61,14 @@ export default async function RefundsPage({
   const q = (params.q ?? "").trim();
   const methodFilter = params.method ?? "all";
   const typeFilter = params.type ?? "all";
-  const periodFilter = params.period ?? "all";
+  const periodFilter_ = params.period ?? "all";
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
   // ADR-012: someone who sees every branch may narrow the list to one, as on
   // the Jobs list. Only a view filter: actions and the refund form's sources
   // keep the person's own limit.
   const branchView = await resolveBranchView(orgId, user, params.branch);
+  const listQuery = { q, type: typeFilter, method: methodFilter, period: periodFilter_, branch: branchView.picked ?? "" };
   const now2 = new Date();
   const thisMonthStart = new Date(now2.getFullYear(), now2.getMonth(), 1);
   const lastMonthStart = new Date(now2.getFullYear(), now2.getMonth() - 1, 1);
@@ -219,8 +219,8 @@ export default async function RefundsPage({
   // Period + text search run in SQL (not in-memory over the first 100 rows), so
   // large orgs don't silently lose older refunds and pagination reflects the true
   // filtered total. SQLite LIKE is ASCII-case-insensitive, matching the old lowercased filter.
-  if (periodFilter === "this_month") baseWhere.refundedAt = { gte: thisMonthStart };
-  else if (periodFilter === "last_month") baseWhere.refundedAt = { gte: lastMonthStart, lte: lastMonthEnd };
+  if (periodFilter_ === "this_month") baseWhere.refundedAt = { gte: thisMonthStart };
+  else if (periodFilter_ === "last_month") baseWhere.refundedAt = { gte: lastMonthStart, lte: lastMonthEnd };
   if (q) {
     // A refund printed before 2026-12-07 says "REF-" and the start of its id.
     const legacyIdStart = refundIdStartFromSearch(q);
@@ -346,7 +346,7 @@ export default async function RefundsPage({
     q,
     method: methodFilter !== "all" ? methodFilter : "",
     type: typeFilter !== "all" ? typeFilter : "",
-    period: periodFilter !== "all" ? periodFilter : "",
+    period: periodFilter_ !== "all" ? periodFilter_ : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
     branch: branchView.picked ?? "",
   };
@@ -598,52 +598,40 @@ export default async function RefundsPage({
       )}
 
       {/* Filters: period chips + search + type/method */}
-      <DocumentFilterBar
-        basePath="/documents/refunds"
+      <DocListToolbar
+        action="/documents/refunds"
         q={q}
-        period={periodFilter}
-        periodOptions={DOCUMENT_PERIOD_OPTIONS_SHORT}
-        extraQuery={{ method: methodFilter, type: typeFilter }}
-        keepQuery={{ branch: branchView.picked ?? "" }}
-        searchPlaceholder="Search refund #, invoice, sale, client, reference…"
-      >
-        <form method="GET" className="flex flex-wrap gap-2">
-          <input type="hidden" name="period" value={periodFilter} />
-          {q ? <input type="hidden" name="q" value={q} /> : null}
-          {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-          <select
-            name="type"
-            aria-label="Refund type"
-            defaultValue={typeFilter}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
+        hidden={{ type: typeFilter !== "all" ? typeFilter : "", method: methodFilter !== "all" ? methodFilter : "", period: periodFilter_ !== "all" ? periodFilter_ : "", branch: branchView.picked ?? "" }}
+        clearHref={listHref("/documents/refunds", listQuery, { q: "" })}
+        label="Search refunds"
+        placeholder="Search refund #, invoice, sale, client, reference…"
+        phonePlaceholder="Search refunds"
+        navLabel="Refund of"
+        tabs={[
+          { key: "all", label: "All" },
+          { key: "invoice", label: "Invoices" },
+          { key: "sale", label: "Sales" },
+        ].map((t) => ({ ...t, href: listHref("/documents/refunds", listQuery, { type: t.key }), active: typeFilter === t.key }))}
+        filters={[
+          {
+            label: "Method",
+            active: methodFilter,
+            options: [
+              { key: "all", label: "Any method", href: listHref("/documents/refunds", listQuery, { method: "all" }) },
+              ...PAYMENT_METHODS.map((m) => ({ key: m, label: formatPaymentMethodLabel(m), href: listHref("/documents/refunds", listQuery, { method: m }) })),
+            ],
+          },
+          periodFilter("/documents/refunds", listQuery, periodFilter_),
+        ]}
+        extra={
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
-            <option value="all">All Types</option>
-            <option value="invoice">Invoice Refunds</option>
-            <option value="sale">Sale Refunds</option>
-          </select>
-          <select
-            name="method"
-            aria-label="Payment method"
-            defaultValue={methodFilter}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.75rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-          >
-            <option value="all">All Methods</option>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>{formatPaymentMethodLabel(m)}</option>
-            ))}
-          </select>
-          <SubmitButton bare className="h-8 rounded-lg border border-[var(--line)] px-3 text-[0.75rem] font-medium hover:bg-[var(--panel-strong)]">
-            Filter
-          </SubmitButton>
-        </form>
-        <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
-          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-          title="Download the refunds in this list as a spreadsheet file"
-        >
-          Export
-        </a>
-      </DocumentFilterBar>
+            Export
+          </a>
+        }
+      />
 
       {/* Table */}
       <DataTable stickyHeader

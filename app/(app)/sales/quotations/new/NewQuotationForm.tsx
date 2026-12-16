@@ -6,7 +6,7 @@ import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { TaxToggleField } from "@/components/forms";
-import { FormTextarea } from "@/components/ui/form-field";
+import { LineItemTotals } from "@/components/forms/LineItemTotals";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
 import { CommercialLineItemsEditor } from "@/components/forms";
@@ -48,6 +48,8 @@ type Props = {
   currency: string;
   /** Currencies the business has switched on, home currency included. */
   currencies?: readonly string[];
+  /** The standalone page shows Cancel; the dialog's header already has one. */
+  showCancel?: boolean;
   canOverrideDiscount: boolean;
   /** Whether the Tax rates page opens for this person (ADMIN and MANAGER). */
   canEditTaxRates?: boolean;
@@ -84,6 +86,7 @@ export function NewQuotationForm({
   clientId,
   currency,
   currencies,
+  showCancel = true,
   canOverrideDiscount,
   canEditTaxRates = false,
   clients,
@@ -294,9 +297,9 @@ export function NewQuotationForm({
           <div className="min-w-0 sm:col-span-2">
             <div className="flex items-baseline justify-between gap-2">
               {selectedSource || customerMode === "new" ? (
-                <span className={label}>Who is it for{star}</span>
+                <span className={label}>Customer{star}</span>
               ) : (
-                <label htmlFor="quote-customer" className={label}>Who is it for{star}</label>
+                <label htmlFor="quote-customer" className={label}>Customer{star}</label>
               )}
               {(selectedSource || customerMode === "new") ? (
                 <button
@@ -368,7 +371,6 @@ export function NewQuotationForm({
                     className={field}
                   />
                 </div>
-                <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">This person is saved as a new client when you save the quotation.</p>
               </div>
             ) : (
               /* One box finds an existing customer or starts a new one */
@@ -413,11 +415,11 @@ export function NewQuotationForm({
           </div>
 
           <div className="min-w-0">
-            <label htmlFor="quote-issue-date" className={label}>Date on the quotation</label>
+            <label htmlFor="quote-issue-date" className={label}>Issue date</label>
             <input id="quote-issue-date" name="issueDate" type="date" max={eatDateKey()} value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className={field} />
           </div>
           <div className="min-w-0">
-            <label htmlFor="quote-valid-until" className={label}>Good until</label>
+            <label htmlFor="quote-valid-until" className={label}>Valid until</label>
             <input id="quote-valid-until" name="validUntil" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className={field} />
           </div>
           {salesPeople && salesPeople.length > 0 ? (
@@ -461,9 +463,6 @@ export function NewQuotationForm({
                 inputMode="decimal"
                 className={field}
               />
-              <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                Priced in {docCurrency}. Your books stay in {currency}, at the rate you agree today.
-              </p>
             </div>
           ) : null}
         </div>
@@ -480,71 +479,59 @@ export function NewQuotationForm({
         onSelectPart={selectPart}
       />
 
-      <section className={`${cardClass} p-4`}>
-        <dl className="ml-auto max-w-sm space-y-1.5 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-[var(--ink-muted)]">Before tax</dt>
-            <dd className="font-semibold tabular-nums text-[var(--ink)]">{formatAmount(subtotal)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-[var(--ink-muted)]">{taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}</dt>
-            <dd className="font-semibold tabular-nums text-[var(--ink)]">{formatAmount(taxAmount)}</dd>
-          </div>
-          <div className="flex justify-between gap-3 border-t border-[var(--line)] pt-2">
-            <dt className="font-semibold text-[var(--ink)]">Total</dt>
-            <dd className="text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatAmount(totalAmount)}</dd>
-          </div>
-        </dl>
+      {/* One shape with the invoice form (design review Z4a): tax sits
+          beside the totals, notes are in view, not behind "More". */}
+      <section className={`${cardClass} grid gap-4 p-4 sm:grid-cols-2`}>
+        <div className="space-y-2">
+          <TaxToggleField
+            enabled={taxEnabled}
+            onChange={setTaxEnabled}
+            label="Add tax"
+            checkboxPosition="leading"
+            className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]"
+          />
+          {taxEnabled ? (
+            <div>
+              <label htmlFor="quote-tax-rate" className={label}>Tax rate</label>
+              <select
+                id="quote-tax-rate"
+                value={selectedTaxKey}
+                onChange={(event) => setSelectedTaxKey(event.target.value)}
+                className={field}
+              >
+                {taxOptions.map((option) => (
+                  <option key={option.key} value={option.key}>{option.label}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {canEditTaxRates ? <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link> : null}
+        </div>
+        <LineItemTotals
+          currency={docCurrency}
+          formatMoney={formatAmount}
+          subtotal={subtotal}
+          taxLabel={taxEnabled ? `${selectedTax?.taxLabel ?? "Tax"} (${taxRate}%)` : "Tax"}
+          taxAmount={taxAmount}
+          total={totalAmount}
+        />
       </section>
 
-      <details className={cardClass}>
-        <summary className="cursor-pointer px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
-          More: tax, notes <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
-        </summary>
-        <div className="grid gap-3 border-t border-[var(--line)] p-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <TaxToggleField
-              enabled={taxEnabled}
-              onChange={setTaxEnabled}
-              label="Add tax to this quotation"
-              checkboxPosition="leading"
-              className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]"
-            />
-            {taxEnabled ? (
-              <div>
-                <label htmlFor="quote-tax-rate" className={label}>Tax rate</label>
-                <select
-                  id="quote-tax-rate"
-                  value={selectedTaxKey}
-                  onChange={(event) => setSelectedTaxKey(event.target.value)}
-                  className={field}
-                >
-                  {taxOptions.map((option) => (
-                    <option key={option.key} value={option.key}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-            {canEditTaxRates ? <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link> : null}
-          </div>
-          <FormTextarea
-            label="Notes"
-            name="notes"
-            size="md"
-            rows={4}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </div>
-      </details>
+      <section className={`${cardClass} p-4`}>
+        <label htmlFor="quote-notes" className={label}>Notes</label>
+        <textarea id="quote-notes" name="notes" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className={field} />
+      </section>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={isPending} className="btn-premium rounded-lg px-6 py-2.5 text-[0.8125rem] font-bold disabled:opacity-60">
           {isPending ? "Saving..." : "Save quotation"}
         </button>
-        <button type="button" onClick={() => router.back()} className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:text-[var(--ink)] hover:underline">
-          Cancel
-        </button>
+        {/* In the dialog its header holds the one Cancel. */}
+        {showCancel ? (
+          <button type="button" onClick={() => router.back()} className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:text-[var(--ink)] hover:underline">
+            Cancel
+          </button>
+        ) : null}
       </div>
     </form>
   );

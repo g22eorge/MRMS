@@ -1,6 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -31,8 +30,8 @@ import { notifyCreditNoteIssued, notifyRefundIssued } from "@/lib/notifications"
 import { CreateCreditNoteDialog } from "./CreateCreditNoteDialog";
 import { PAYMENT_METHODS, formatPaymentMethodLabel, parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { formatEATMediumDate, eatDateKey } from "@/lib/date-eat";
-import { DocumentFilterBar } from "@/components/documents";
-import { DOCUMENT_PERIOD_OPTIONS_SHORT } from "@/lib/documents/period-filters";
+import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { listHref, periodFilter } from "@/lib/documents/list-query";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -66,13 +65,14 @@ export default async function CreditNotesPage({
   const params = await searchParams;
   const q = (params.q ?? "").trim();
   const filter = params.filter ?? "all";
-  const periodFilter = params.period ?? "all";
+  const periodFilter_ = params.period ?? "all";
   const page = parsePage(params.page);
   const pageSize = parsePageSize(params.size);
   // ADR-012: someone who sees every branch may narrow the list to one, as on
   // the Jobs list. Only a view filter: actions and the new-credit-note sources
   // keep the person's own limit.
   const branchView = await resolveBranchView(orgId, user, params.branch);
+  const listQuery = { q, filter, period: periodFilter_, branch: branchView.picked ?? "" };
   const errorMessage = (params.error ?? "").trim();
   const nowCN = new Date();
   const tz = org.timezone;
@@ -452,8 +452,8 @@ export default async function CreditNotesPage({
     ...branchView.where,
     ...(filter === "pending" ? { itemsReceivedBackAt: null } : {}),
     ...(filter === "received" ? { itemsReceivedBackAt: { not: null } } : {}),
-    ...(periodFilter === "this_month" ? { issuedAt: { gte: cnThisMonthStart } } : {}),
-    ...(periodFilter === "last_month" ? { issuedAt: { gte: cnLastMonthStart, lte: cnLastMonthEnd } } : {}),
+    ...(periodFilter_ === "this_month" ? { issuedAt: { gte: cnThisMonthStart } } : {}),
+    ...(periodFilter_ === "last_month" ? { issuedAt: { gte: cnLastMonthStart, lte: cnLastMonthEnd } } : {}),
     ...(q
       ? {
           // Search by who as well as by number, across both kinds of parent —
@@ -584,7 +584,7 @@ export default async function CreditNotesPage({
   const creditNotesHrefFilters = {
     q,
     filter: filter !== "all" ? filter : "",
-    period: periodFilter !== "all" ? periodFilter : "",
+    period: periodFilter_ !== "all" ? periodFilter_ : "",
     size: pageSize !== PAGE_SIZE ? pageSize : "",
     branch: branchView.picked ?? "",
   };
@@ -766,43 +766,30 @@ export default async function CreditNotesPage({
       ) : null}
 
       {/* Filters: period chips + return-state chips + search */}
-      <DocumentFilterBar
-        basePath="/documents/credit-notes"
+      <DocListToolbar
+        action="/documents/credit-notes"
         q={q}
-        period={periodFilter}
-        periodOptions={DOCUMENT_PERIOD_OPTIONS_SHORT}
-        extraQuery={{ filter }}
-        keepQuery={{ branch: branchView.picked ?? "" }}
-        searchPlaceholder="Search customer, credit note, sale or invoice…"
-      >
-        <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
-          {/* Built through URLSearchParams, not string concatenation: a search
-              for "Sam & Co" put a bare & in the href, so following a chip
-              silently dropped everything after it and the search reset. A # in
-              the term truncated the query entirely. */}
-          {(["all", "pending", "received"] as const).map((f) => (
-            <Link
-              key={f}
-              href={`?${new URLSearchParams({
-                filter: f,
-                ...(q ? { q } : {}),
-                ...(periodFilter !== "all" ? { period: periodFilter } : {}),
-                ...(branchView.picked ? { branch: branchView.picked } : {}),
-              }).toString()}`}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[0.75rem] font-semibold transition ${filter === f ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]" : "border-[var(--line)] text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
-            >
-              {f === "all" ? "All" : f === "pending" ? "Awaiting return" : "Items received"}
-            </Link>
-          ))}
-        </div>
-        <a
-          href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter !== "all" ? { period: periodFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
-          className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
-          title="Download the credit notes in this list as a spreadsheet file"
-        >
-          Export
-        </a>
-      </DocumentFilterBar>
+        hidden={{ filter: filter !== "all" ? filter : "", period: periodFilter_ !== "all" ? periodFilter_ : "", branch: branchView.picked ?? "" }}
+        clearHref={listHref("/documents/credit-notes", listQuery, { q: "" })}
+        label="Search credit notes"
+        placeholder="Search customer, credit note, sale or invoice…"
+        phonePlaceholder="Search credit notes"
+        navLabel="Items"
+        tabs={[
+          { key: "all", label: "All", count: creditNotesTotal },
+          { key: "pending", label: "Awaiting return", count: pendingReturn },
+          { key: "received", label: "Items received", count: creditNotesTotal - pendingReturn },
+        ].map((t) => ({ ...t, href: listHref("/documents/credit-notes", listQuery, { filter: t.key }), active: filter === t.key }))}
+        filters={[periodFilter("/documents/credit-notes", listQuery, periodFilter_)]}
+        extra={
+          <a
+            href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
+            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          >
+            Export
+          </a>
+        }
+      />
 
       {/* Table */}
       <DataTable stickyHeader

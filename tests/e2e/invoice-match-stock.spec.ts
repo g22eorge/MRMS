@@ -119,7 +119,7 @@ test("a purchase of something new can be matched, and the VAT charged does not c
   expect(Number((await prisma.invoiceLine.findFirstOrThrow({ where: { invoiceId: invoice.id } })).costAtSale)).toBe(70_000);
 
   await page.goto(`/documents/invoices/${invoice.id}?edit=1`);
-  await page.getByLabel("Notes or payment terms").fill("Delivered");
+  await page.getByLabel("Notes", { exact: true }).fill("Delivered");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(async () => (await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).notes).toBe("Delivered");
   expect(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).totalAmount)).toBe(100_000 + tax);
