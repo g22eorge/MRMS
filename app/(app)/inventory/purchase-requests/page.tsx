@@ -10,7 +10,7 @@ import { can } from "@/lib/permissions";
 import { icontains } from "@/lib/db/search";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
@@ -113,7 +113,7 @@ export default async function PurchaseRequestsPage({
   const requestsHref = pageHrefBuilder("/inventory/purchase-requests", requestsHrefFilters);
   const requestsHrefSize = sizeHrefBuilder("/inventory/purchase-requests", requestsHrefFilters);
 
-  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 
   // Named so the same actions render in the desktop table AND the mobile card.
   const renderRequestActions = (request: (typeof requests)[number]) => (
@@ -176,22 +176,6 @@ export default async function PurchaseRequestsPage({
   };
   const quietButton =
     "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
-  const sortForm = (
-    <form method="GET" action="/inventory/purchase-requests" className="flex items-center gap-1.5">
-      {q ? <input type="hidden" name="q" value={q} /> : null}
-      <input type="hidden" name="status" value={statusFilter} />
-      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
-      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
-        <option value="newest">Newest first</option>
-        <option value="needed">Needed soonest first</option>
-      </select>
-      <button type="submit" className={quietButton}>Apply</button>
-      {sort !== "newest" ? (
-        <Link href={`/inventory/purchase-requests${branchQuery(branchView, "?")}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
-      ) : null}
-    </form>
-  );
   const exportLink = (
     <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-requests", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
   );
@@ -210,10 +194,10 @@ export default async function PurchaseRequestsPage({
 
       <StatCards
         cards={[
-          { label: "Waiting for a decision", value: needsReview, tone: needsReview > 0 ? "warn" : "neutral", muted: needsReview === 0, href: `/inventory/purchase-requests?status=submitted${withBranch}` },
-          { label: "Approved", value: approvedCount, sub: "ready to order", muted: approvedCount === 0, href: `/inventory/purchase-requests?status=approved${withBranch}` },
-          { label: "Made into orders", value: convertedCount, muted: convertedCount === 0, href: `/inventory/purchase-requests?status=converted${withBranch}` },
-          { label: "All requests", value: allCount, muted: allCount === 0 },
+          { label: "Waiting", value: needsReview, tone: needsReview > 0 ? "warn" : "neutral", muted: needsReview === 0, href: `/inventory/purchase-requests?status=submitted${withBranch}` },
+          { label: "Approved", value: approvedCount, muted: approvedCount === 0, href: `/inventory/purchase-requests?status=approved${withBranch}` },
+          { label: "Ordered", value: convertedCount, muted: convertedCount === 0, href: `/inventory/purchase-requests?status=converted${withBranch}` },
+          { label: "All", value: allCount, muted: allCount === 0 },
         ]}
       />
 
@@ -242,12 +226,19 @@ export default async function PurchaseRequestsPage({
           active: statusFilter === t.key,
           count: tabCounts[t.key] ?? 0,
         }))}
-        extra={<>{sortForm}{exportLink}</>}
+        filters={[sortChoice({
+          path: "/inventory/purchase-requests",
+          keep: { q, status: statusFilter !== "all" ? statusFilter : "", size: pageSize !== PAGE_SIZE ? String(pageSize) : "", branch: branchView.picked },
+          active: sort,
+          defaultKey: "newest",
+          options: [{ key: "newest", label: "Newest first" }, { key: "needed", label: "Needed soonest first" }],
+        })]}
+        extra={exportLink}
         primary={<Link href="/inventory/purchase-requests/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New request</Link>}
         phonePrimary={<Link href="/inventory/purchase-requests/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New request</Link>}
       />
       {/* The toolbar shows sort and export on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{exportLink}</div>
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{exportLink}</div>
 
       <DataTable stickyHeader
         rows={requests}
@@ -265,7 +256,7 @@ export default async function PurchaseRequestsPage({
             header: "Request",
             cell: (request) => (
               <Link href={`/inventory/purchase-requests/${linkRef(request.requestNumber, request.id)}`} className="group/link block min-w-0">
-                <span className="mono block font-semibold text-[var(--ink)] group-hover/link:underline">{request.requestNumber}</span>
+                <span className="mono block whitespace-nowrap font-semibold text-[var(--ink)] group-hover/link:underline">{request.requestNumber}</span>
                 <span className="block text-[0.75rem] text-[var(--ink-muted)]">{fmt(request.createdAt)}</span>
               </Link>
             ),

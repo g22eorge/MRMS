@@ -32,16 +32,16 @@ export function RecordActionBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-      <Link
-        href={backHref}
-        aria-label="Back"
-        className="btn-premium-secondary flex h-8 w-8 items-center justify-center rounded-lg text-[0.8125rem]"
-      >
-        ←
-      </Link>
-
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* The back arrow and the title share a row, on a phone too. */}
+      <div className="flex min-w-0 flex-1 basis-[14rem] items-center gap-3">
+        <Link
+          href={backHref}
+          aria-label="Back"
+          className="btn-premium-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[0.8125rem]"
+        >
+          ←
+        </Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h1 className="min-w-0 text-[1rem] font-bold leading-tight [overflow-wrap:anywhere] sm:truncate">{title}</h1>
           {status ? (
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
@@ -49,13 +49,14 @@ export function RecordActionBar({
         </div>
       </div>
 
-      {(secondary || primary || overflow) && (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {(secondary || primary) && (
+        <div className="flex flex-wrap items-center gap-2 max-sm:order-2 max-sm:w-full sm:ml-auto sm:justify-end">
           {secondary}
           {primary}
-          {overflow}
         </div>
       )}
+      {/* On a phone the ⋮ menu sits on the title row, not alone on a third. */}
+      {overflow ? <div className={`shrink-0 max-sm:order-1 ${secondary || primary ? "sm:-ml-1" : "ml-auto"}`}>{overflow}</div> : null}
     </div>
   );
 }

@@ -50,7 +50,7 @@ export default async function StockCountDetailPage({ params }: { params: Promise
   if (!count || count.orgId !== orgId || !canSeeBranch(user, count.branchId)) notFound();
 
   const fmt = (d: Date | null) =>
-    d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+    d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 
   const varianceLines = count.items.filter((item) => item.varianceQty !== 0).length;
   const statusLabel = STATUS_WORDS[count.status] ?? count.status.charAt(0) + count.status.slice(1).toLowerCase().replaceAll("_", " ");

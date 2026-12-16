@@ -21,7 +21,7 @@ export function RowTick({ id, name }: { id: string; name: string }) {
       onChange={() => toggle(id)}
       aria-label={`Tick ${name}`}
       className={`h-3.5 w-3.5 cursor-pointer rounded border-[var(--line)] accent-[var(--accent)] transition-opacity focus-visible:opacity-100 ${
-        visible ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
+        visible ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
       }`}
     />
   );

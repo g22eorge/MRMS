@@ -86,11 +86,17 @@ export function NewProductModal({
           </div>
 
           <details className="mt-3 rounded-lg border border-[var(--line)]">
-            <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: category, tax, description</summary>
+            <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: maker, category, tax, description</summary>
             <div className="space-y-3 border-t border-[var(--line)] p-3">
-              <div>
-                <label htmlFor="np-category" className={label}>Category</label>
-                <input id="np-category" name="category" list="product-categories" className={input} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="np-maker" className={label}>Maker</label>
+                  <input id="np-maker" name="manufacturer" className={input} />
+                </div>
+                <div>
+                  <label htmlFor="np-category" className={label}>Category</label>
+                  <input id="np-category" name="category" list="product-categories" className={input} />
+                </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
                 <Toggle name="taxable" defaultOn>Charge tax on it</Toggle>
@@ -116,7 +122,7 @@ export function NewProductModal({
               Cancel
             </button>
             <SubmitButton bare className={buttonClasses("primary", "sm", { className: "px-5 font-bold" })}>
-              Save item
+              Save
             </SubmitButton>
           </div>
         </form>

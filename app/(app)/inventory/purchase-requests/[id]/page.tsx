@@ -59,7 +59,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
   if (!request || request.orgId !== orgId || !canSeeBranch(user, request.branchId)) notFound();
 
   const suppliers = await prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
-  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
   const total = request.items.reduce((sum, item) => sum + item.quantity * (item.estimatedUnitCost ?? 0), 0);
   // Review is only actionable before a decision: once approved the path forward
   // is Convert to PO, and rejected/cancelled/converted requests are terminal.
@@ -83,7 +83,6 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
     ...(request.reviewedBy ? [{ label: "Decided by", value: request.reviewedBy.name || request.reviewedBy.email }] : []),
   ];
   const related: RelatedDoc[] = [
-    ...(request.supplier ? [{ label: request.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(request.supplier.id)}` }] : []),
     ...(request.convertedPo
       ? [{ label: request.convertedPo.reference ?? "Order", sub: "order", href: `/inventory/purchase-orders/${shortId(request.convertedPo.id)}` }]
       : []),
@@ -244,7 +243,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
           <RecordSummaryRail
             headline={{ label: "Estimated total", value: total.toLocaleString() }}
             rows={rows}
-            party={request.supplier ? { title: "Supplier", name: request.supplier.name } : null}
+            party={request.supplier ? { title: "Supplier", name: request.supplier.name, href: `/inventory/suppliers/${shortId(request.supplier.id)}` } : null}
             related={related}
           />
         </div>

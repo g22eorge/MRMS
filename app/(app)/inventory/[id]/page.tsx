@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
+import { movementHref } from "@/lib/inventory/doc-lines";
 import { notFound, redirect } from "next/navigation";
 
 import { DataTable } from "@/components/ui/DataTable";
@@ -91,15 +92,11 @@ export default async function PartDetailPage({
   const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
   const isOut = part.qtyOnHand === 0;
 
-  const stockNote = !part.isActive
-    ? "This item is switched off. It is not offered when selling or adding parts to a job."
-    : isOut
-      ? "None left."
-      : isLow
-        ? `At or below the reorder point of ${part.reorderLevel}.`
-        : available <= 0
-          ? "All of it is reserved for jobs."
-          : null;
+  // The chip already says switched off, out or low; this line is only for stock all kept for jobs.
+  const stockNote = part.isActive && !isOut && available <= 0 ? "All of it is kept for jobs." : null;
+  // Once it is out or running low, ordering more is the next step.
+  const orderFirst = part.isActive && (isOut || isLow);
+  const orderMoreHref = `/inventory/purchase-requests/new?item=${part.id}`;
 
   // A count correction used to be saved without its direction; its note
   // ("118 \u2192 37") still says which way it went.
@@ -128,17 +125,25 @@ export default async function PartDetailPage({
         backHref="/inventory"
         title={part.name}
         status={
-          !part.isActive ? { label: "Inactive", tone: "neutral" }
+          !part.isActive ? { label: "Switched off", tone: "neutral" }
             : isOut ? { label: "Out of stock", tone: "danger" }
-              : isLow ? { label: "Low stock", tone: "warning" }
+              : isLow ? { label: "Running low", tone: "warning" }
                 : { label: "In stock", tone: "success" }
         }
-        primary={canManage ? <StockAdjustModal partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} /> : undefined}
+        primary={canManage ? (
+          orderFirst ? (
+            <Link href={orderMoreHref} className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Order more</Link>
+          ) : (
+            <StockAdjustModal partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} />
+          )
+        ) : undefined}
         secondary={
           canManage ? (
             <div className="flex items-center gap-2">
-              {part.isActive ? (
-                <Link href={`/inventory/purchase-requests/new?item=${part.id}`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+              {orderFirst ? (
+                <StockAdjustModal quiet partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} />
+              ) : part.isActive ? (
+                <Link href={orderMoreHref} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                   Order more
                 </Link>
               ) : null}
@@ -152,7 +157,7 @@ export default async function PartDetailPage({
                   <input type="hidden" name="partId" value={part.id} />
                   <input type="hidden" name="next" value="1" />
                   <SubmitButton bare className="rounded-lg border border-emerald-400/40 px-3 py-1.5 text-[0.75rem] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/8">
-                    Reactivate
+                    Switch back on
                   </SubmitButton>
                 </form>
               ) : null}
@@ -161,10 +166,10 @@ export default async function PartDetailPage({
         }
         overflow={canManage && part.isActive ? (
           <OverflowDangerAction
-            label="Deactivate item"
+            label="Switch off"
             action={togglePartActiveAction}
             fields={{ partId: part.id, next: "0" }}
-            confirm={{ title: "Deactivate this item?", description: "It stops appearing when selling or adding parts to a job. Its history is kept and you can reactivate it later.", confirmLabel: "Deactivate" }}
+            confirm={{ title: "Switch off this item?", description: "It stops appearing when selling or adding parts to a job. Its history is kept and you can switch it back on.", confirmLabel: "Switch off" }}
           />
         ) : undefined}
       />
@@ -185,8 +190,8 @@ export default async function PartDetailPage({
 
                 <FormField label="Name" name="name" defaultValue={part.name} required />
                 <FormRow>
-                  <FormField label="Selling price" name="sellingPrice" defaultValue={String(part.sellingPrice ?? "")} inputMode="decimal" />
-                  <FormField label="Cost each" name="unitCost" defaultValue={String(part.unitCost ?? "")} inputMode="decimal" />
+                  <FormField label={`Selling price (${org.baseCurrency})`} name="sellingPrice" defaultValue={String(part.sellingPrice ?? "")} inputMode="decimal" />
+                  <FormField label={`Cost each (${org.baseCurrency})`} name="unitCost" defaultValue={String(part.unitCost ?? "")} inputMode="decimal" />
                 </FormRow>
                 <FormField label="Order more when it falls to" name="reorderLevel" defaultValue={String(part.reorderLevel)} inputMode="numeric" />
 
@@ -321,7 +326,11 @@ export default async function PartDetailPage({
                   header: "Why",
                   className: "hidden text-[var(--ink-muted)] sm:table-cell",
                   headerClassName: "hidden sm:table-cell",
-                  cell: (txn) => txn.reason ?? <span className="text-[var(--ink-muted)]/30">—</span>,
+                  cell: (txn) => {
+                    if (!txn.reason) return <span className="text-[var(--ink-muted)]/30">—</span>;
+                    const href = movementHref(txn);
+                    return href ? <Link href={href} className="hover:text-[var(--accent)] hover:underline">{txn.reason}</Link> : txn.reason;
+                  },
                 },
                 {
                   key: "handler",

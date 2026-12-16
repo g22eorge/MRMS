@@ -17,7 +17,7 @@ import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared
 import { StatCards } from "@/components/ui/StatCards";
 import { formatMoney } from "@/lib/currency";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { createSupplierPaymentAction } from "./actions";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
@@ -232,9 +232,9 @@ export default async function SupplierBillsPage({
           ) : null}
           <StatCards
             cards={[
-              { label: "Bills", value: allCount, sub: "recorded" },
-              { label: "Still to pay", value: formatMoney(totalOutstanding, baseCurrency), sub: "across all bills", tone: totalOutstanding > 0 ? "warn" : "neutral", muted: totalOutstanding === 0 },
-              { label: "Overdue", value: overdueCount, sub: "past the due date", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, active: statusFilter === "overdue", href: filterHref({ status: "overdue" }) },
+              { label: "Bills", value: allCount - statusCount("CANCELLED") },
+              { label: "Still to pay", value: formatMoney(totalOutstanding, baseCurrency), tone: totalOutstanding > 0 ? "warn" : "neutral", muted: totalOutstanding === 0 },
+              { label: "Overdue", value: overdueCount, tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, active: statusFilter === "overdue", href: filterHref({ status: "overdue" }) },
             ]}
           />
         </>
@@ -250,18 +250,15 @@ export default async function SupplierBillsPage({
           phonePlaceholder="Search bills"
           navLabel="Filter bills"
           tabs={statusTabs.map((t) => ({ ...t, href: filterHref({ status: t.key }), active: statusFilter === t.key }))}
-          extra={
+          filters={[sortChoice({
+          path: "/inventory/supplier-bills",
+          keep: { q, status: statusFilter !== "all" ? statusFilter : "", branch: branchView.picked },
+          active: sort,
+          defaultKey: "newest",
+          options: [{ key: "newest", label: "Newest first" }, { key: "due", label: "Due first" }],
+        })]}
+        extra={
             <>
-              <form method="GET" action="/inventory/supplier-bills" className="flex items-center gap-1.5">
-                {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
-                {q ? <input type="hidden" name="q" value={q} /> : null}
-                {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-                <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
-                  <option value="newest">Newest first</option>
-                  <option value="due">Due first</option>
-                </select>
-                <button type="submit" className={quietButton}>Apply</button>
-              </form>
               <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
@@ -303,8 +300,8 @@ export default async function SupplierBillsPage({
           {
             key: "linked",
             header: "Bill for",
-            headerClassName: "hidden xl:table-cell",
-            className: "hidden max-w-[12rem] truncate text-[var(--ink-muted)] xl:table-cell",
+            headerClassName: "hidden 2xl:table-cell",
+            className: "hidden max-w-[12rem] truncate text-[var(--ink-muted)] 2xl:table-cell",
             cell: (bill) => bill.grn ? bill.grn.grnNumber : bill.po ? bill.po.reference ?? `PO-${bill.po.id.slice(-6).toUpperCase()}` : "—",
           },
           {

@@ -45,7 +45,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
     });
   }
 
-  const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(() => ({
+  const { lines, addLine, removeLine, updateLine, replaceLines, appendToFormData } = useLineItemsState<LineData>(() => ({
     partId: "",
     countedQty: 0,
     note: "",
@@ -69,6 +69,17 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
       }
     }
     setLocationId(next);
+  }
+
+  // One line for every item the location holds, each starting at what the
+  // system expects; lines already filled in are kept as they are.
+  function countEverything() {
+    const kept = lines.filter((line) => line.partId).map(({ key: _key, ...line }) => line);
+    const have = new Set(kept.map((line) => line.partId));
+    const held = parts
+      .filter((part) => !have.has(part.id) && systemQty(part.id) > 0)
+      .map((part) => ({ partId: part.id, countedQty: systemQty(part.id), note: "" }));
+    if (kept.length + held.length > 0) replaceLines([...kept, ...held]);
   }
 
   function selectPart(key: number, partId: string) {
@@ -135,7 +146,21 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
         </details>
       </div>
 
-      <LineItemsPanel title="What did you count?" subtitle="Add a line for each item" addLabel="Add another item" onAddLine={addLine}>
+      <LineItemsPanel
+        title="What did you count?"
+        addLabel="Add another item"
+        onAddLine={addLine}
+        extraAction={
+          <button
+            type="button"
+            onClick={countEverything}
+            disabled={!locationId}
+            className="rounded-md border border-[var(--line)] px-3 py-1 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)] disabled:opacity-50"
+          >
+            Count everything here
+          </button>
+        }
+      >
         <DataTable
           frameless
           dense
@@ -194,7 +219,7 @@ export function NewStockCountForm({ locations, parts, systemByLocation }: {
         <Button type="submit" size="sm" disabled={pending} className="px-4 font-bold">
           {pending ? "Saving..." : "Save count"}
         </Button>
-        <Link href="/inventory/stock-counts" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
+        <Link href="/inventory/stock-counts" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>
   );

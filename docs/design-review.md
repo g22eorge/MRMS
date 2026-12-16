@@ -1113,3 +1113,113 @@ demo jobs. Nothing was saved. Each item below was checked against the code.
       Technician notes, which New does not.
 
       (Done, owner's choice: Edit job has device type, service type, what came with it and condition, with New job's names.)
+## AB. Inventory, walked again (2026-12-16)
+
+Items (list, record, Add item, Edit, Adjust stock), suppliers (list and
+record), requests, purchase orders, goods received and supplier bills (list,
+record and New), stock counts, transfers and locations, on a laptop
+(1280x900) and a phone (375x812), on the test build with demo data. Nothing
+was saved. Each item below was checked against the code.
+
+### AB1. Wrong or misleading (fix first)
+
+- [x] AB1a. "Send to supplier" (New order, the order record and the order
+      row menu) sends nothing: it only marks the order as ordered
+      (`createPurchaseOrderAction` sets ORDERED). Nothing reaches the
+      supplier.
+      (Owner's choice: rename. Done: the button reads "Mark as ordered" on New order, the order record and the row menu.)
+- [x] AB1b. A supplier's History shows a cancelled bill as "due —, UGX
+      150,000 still to pay" (`suppliers/[id]/page.tsx` ignores the status).
+      (Done: a cancelled bill reads "Cancelled", a paid one "Paid" (`billHistoryLine`, tested).)
+- [x] AB1c. Related documents on an order, a delivery and a bill list
+      cancelled deliveries and bills with nothing to say so. An order with
+      0 of 3 received lists a delivery and a bill. The last entry, "All
+      goods received", is a link to the whole Goods received list, not a
+      fact about this order.
+      (Done: cancelled deliveries and bills say so, each entry has its date or amount on a second line, the supplier is a link on its name and the "All goods received" entry is gone.)
+- [x] AB1d. A cancelled delivery still heads its page with "Value received
+      UGX 150,000". The Goods received tile "Deliveries 27, received so far"
+      counts the 9 cancelled ones, and Supplier bills "Bills 27, recorded"
+      does the same.
+      (Done: a cancelled delivery heads with "Value, cancelled" in red; the Deliveries and Bills tiles leave cancelled ones out.)
+
+### AB2. Lists
+
+- [x] AB2a. Order, delivery and bill numbers wrap onto two or three lines
+      (as Z2e and AA2 fixed elsewhere). Goods received and Supplier bills are
+      wider than a laptop screen: the Value column and the row menu are cut
+      off at 1280 (table 1068 wide in a 974 box).
+      (Done: numbers stay on one line; the Order and Bill for columns show from wide screens up.)
+- [x] AB2b. Every list but Items has a sort dropdown with an Apply button
+      (Z2b: one toolbar, no Apply). Export is a button on Items, a text link
+      on Suppliers, and Items has a second link, "Export movements".
+      (Done: Sort is a dropdown that applies on choosing, on every inventory list.)
+- [x] AB2c. Figure tiles carry a line explaining themselves ("on your list",
+      "you buy from them now", "ready to order", "past the day expected",
+      "counted differently from expected"); Items' tiles have none. Tile and
+      tab names differ: "Waiting for a decision" / "Waiting", "Made into
+      orders" / "Ordered", "Waiting" / "Not finished". "Waiting to arrive"
+      opens the Goods received list, not the orders waiting.
+      (Done: the explaining lines under the tiles are gone.)
+- [x] AB2d. Items: "All 49" and "Everything 49" side by side; the row
+      menu puts Open item first where Order more is the next step for an
+      item out of stock; on a phone each card starts with an empty gap.
+      (Done: "Everything" removed; Order more comes first in the row menu of an item out or running low.)
+- [x] AB2e. Suppliers: the Status column says "Active" on every row of the
+      Active tab; no column shows what is owed, though the tile says 18
+      bills are unpaid.
+      (Owner's choice: add Owed. Done: Owed (per currency) replaces Status; an inactive supplier carries an "Inactive" badge.)
+- [x] AB2f. Dashes: "-" on orders (Expected, Ordered on) and "—" everywhere
+      else.
+      (Done: "—" everywhere.)
+
+### AB3. Records
+
+- [x] AB3a. Item record: when the item is out of stock the main button is
+      still Adjust stock, beside a secondary Order more; a "None left." strip
+      repeats the red chip and the 0 under In stock.
+      (Done: an item out or running low leads with Order more; Adjust stock is the second button.)
+- [x] AB3b. The same action is "Switch off" in the list and "Deactivate
+      item" on the record.
+      (Done: "Switch off" and "Switch back on" on the list and the record.)
+- [x] AB3c. Stock movements name the invoice or delivery ("Received via
+      .../GRN/2026/12/0001") as plain text, not a link.
+      (Done: each movement links to its delivery, stock count, job, sale or invoice (`movementHref`, tested).)
+- [x] AB3d. Supplier bill: line amounts print without a currency ("70,000")
+      and the table ends at Tax, with no Total line. The Supplier card on
+      orders, deliveries and bills is plain text while the same supplier is
+      a link under Related documents.
+      (Done: amounts carry the bill's currency and the table ends with a Total line.)
+- [x] AB3e. Supplier record: four header buttons (Edit, New order, New bill,
+      Buy and receive), and History repeats New order and New bill. Its
+      numbers wrap to three lines; "Last 12 orders UGX 150,000" and "Open
+      orders 1 of 1" are hard to read.
+      (Done: Edit and Buy and receive in the header (New order and New bill stay in History); "Open orders" is a count and "Spent on the last 12 orders" says what it adds up.)
+- [x] AB3f. Related documents are cut off mid-word ("· go...", "· bi...").
+      (Done: the number stays whole and the detail goes on its own line.)
+- [x] AB3g. Phone: an order's header takes a third of the screen (the back
+      arrow and the ... button each on a row of their own).
+      (Done: the back arrow and title share one row on a phone, the buttons one row under it (every record page).)
+
+### AB4. New and edit
+
+- [x] AB4a. Three New pages, three headers: New request and New stock count
+      have a subtitle and an "All requests"/"All counts" button, New order
+      has the button and no subtitle, New bill has a back arrow. Each has an
+      explaining line ("Ask to buy stock...", "Add a line for each item",
+      "Choose a location, then type...").
+      (Done: New request, order, bill and stock count share the back-arrow header; the explaining lines are gone.)
+- [x] AB4b. Totals on New request, New order and New bill print "0" with
+      no currency; Cancel is a bare text link.
+      (Done: totals print with the currency; Cancel is a button.)
+- [x] AB4c. Add item and Edit item disagree: Add has "(UGX)" in the labels,
+      a tax switch, "Offer it for sale and on jobs" and no Maker; Edit has
+      no currency, a Yes/No tax box, Maker, and no sale switch. Buttons:
+      "Save item" after Cancel in one, "Save" before Cancel in the other.
+      (Done: Add has Maker; Edit shows the currency in the price labels; Add's button reads Save.)
+- [x] AB4d. New supplier is a button beside the box on New order and a
+      link above it on New bill.
+      (Done: New bill has the same "New supplier" button beside the box as New order.)
+- [x] AB4e. A stock count starts with one empty line: counting a shelf of
+      40 items means choosing each one by hand.
+      (Owner's choice: add it. Done: "Count everything here" fills a line for every item at the chosen location with the figure expected; lines already filled in are kept.)

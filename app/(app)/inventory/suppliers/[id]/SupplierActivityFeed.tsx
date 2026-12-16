@@ -99,16 +99,18 @@ export function SupplierActivityFeed({
             key: "number",
             header: "Number",
             cell: (item) => (
-              <Link href={item.href} className="mono font-semibold text-[var(--ink)] [overflow-wrap:anywhere] hover:underline">{item.label}</Link>
+              <>
+                <Link href={item.href} className="mono block whitespace-nowrap font-semibold text-[var(--ink)] hover:underline">{item.label}</Link>
+                <span className="block text-[0.71875rem] text-[var(--ink-muted)]">{TYPE_WORDS[item.type]}</span>
+              </>
             ),
           },
-          { key: "type", header: "What", className: "whitespace-nowrap text-[var(--ink-muted)]", cell: (item) => TYPE_WORDS[item.type] },
           { key: "date", header: "Date", className: "whitespace-nowrap", cell: (item) => item.dateLabel },
           {
             key: "details",
             header: "Details",
-            headerClassName: "hidden xl:table-cell",
-            className: "hidden text-[var(--ink-muted)] xl:table-cell",
+            headerClassName: "hidden 2xl:table-cell",
+            className: "hidden min-w-[9rem] text-[var(--ink-muted)] 2xl:table-cell",
             cell: (item) => item.sub ?? "—",
           },
           {

@@ -1,6 +1,7 @@
 import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
+import { formatMoney } from "@/lib/currency";
 import { redirect } from "next/navigation";
 import { orgDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
@@ -8,7 +9,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { branchWhere } from "@/lib/branches/scope";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -79,6 +80,21 @@ export default async function SuppliersPage({
     db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
   ]);
   type SupplierRow = (typeof suppliers)[number];
+  // What is owed to each supplier on this page, per currency: UGX and USD bills are never added together.
+  const owedRows = suppliers.length
+    ? await db.supplierBill.groupBy({
+        by: ["supplierId", "currency"],
+        where: { ...branch, supplierId: { in: suppliers.map((s) => s.id) }, status: { not: "CANCELLED" } },
+        _sum: { totalAmount: true, paidAmount: true },
+      }).catch(() => [])
+    : [];
+  const owedLabel = (s: SupplierRow) => {
+    const parts = owedRows
+      .filter((row) => row.supplierId === s.id)
+      .map((row) => ({ currency: row.currency ?? undefined, owed: Math.max(0, (row._sum.totalAmount ?? 0) - (row._sum.paidAmount ?? 0)) }))
+      .filter((row) => row.owed > 0);
+    return parts.length ? parts.map((row) => formatMoney(row.owed, row.currency)).join(" + ") : "—";
+  };
   // Suppliers saved before names were tidied on save.
   const nameTidies = planSupplierTidy(
     await db.supplier.findMany({ where: realSuppliers, select: { id: true, name: true, contactName: true }, orderBy: { name: "asc" }, take: 5000 }),
@@ -128,10 +144,10 @@ export default async function SuppliersPage({
 
       <StatCards
         cards={[
-          { label: "Suppliers", value: suppliersTotal, sub: q || statusFilter !== "all" ? "in this view" : "on your list" },
-          { label: "Active", value: totalActive, sub: "you buy from them now", tone: totalActive > 0 ? "good" : "neutral", muted: totalActive === 0 },
-          { label: "Bills to pay", value: outstandingBills, sub: "not fully paid yet", tone: outstandingBills > 0 ? "warn" : "neutral", muted: outstandingBills === 0 },
-          { label: "Bills overdue", value: overdueBills, sub: "past the day they were due", tone: overdueBills > 0 ? "crit" : "neutral", muted: overdueBills === 0 },
+          { label: "Suppliers", value: suppliersTotal },
+          { label: "Active", value: totalActive, tone: totalActive > 0 ? "good" : "neutral", muted: totalActive === 0 },
+          { label: "Bills to pay", value: outstandingBills, tone: outstandingBills > 0 ? "warn" : "neutral", muted: outstandingBills === 0 },
+          { label: "Bills overdue", value: overdueBills, tone: overdueBills > 0 ? "crit" : "neutral", muted: overdueBills === 0 },
         ]}
       />
 
@@ -154,31 +170,22 @@ export default async function SuppliersPage({
           active: statusFilter === t.key,
           count: tabCounts[t.key] ?? 0,
         }))}
+        filters={[sortChoice({
+          path: "/inventory/suppliers",
+          keep: { q, status: statusFilter !== "all" ? statusFilter : "" },
+          active: sort,
+          defaultKey: "name",
+          options: [{ key: "name", label: "Name A to Z" }, { key: "newest", label: "Newest first" }],
+        })]}
         extra={
           <>
           <a
             href={`/api/lists/export?${new URLSearchParams({ type: "suppliers", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`}
-            className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className="inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download the suppliers in this list as a spreadsheet file"
           >
             Export
           </a>
-          <form method="GET" action="/inventory/suppliers" className="flex items-center gap-1.5">
-            {statusFilter !== "all" ? <input type="hidden" name="status" value={statusFilter} /> : null}
-            {q ? <input type="hidden" name="q" value={q} /> : null}
-            <select
-              name="sort"
-              aria-label="Sort by"
-              defaultValue={sort}
-              className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50"
-            >
-              <option value="name">Name A to Z</option>
-              <option value="newest">Newest first</option>
-            </select>
-            <button type="submit" className="btn-premium-secondary h-9 rounded-[10px] px-3 text-[0.8125rem] font-medium">
-              Apply
-            </button>
-          </form>
           </>
         }
         primary={
@@ -239,10 +246,11 @@ export default async function SuppliersPage({
             cell: (s) => s._count.purchaseOrders,
           },
           {
-            key: "status",
-            header: "Status",
-            className: "w-[100px]",
-            cell: statusBadge,
+            key: "owed",
+            header: "Owed",
+            align: "right",
+            className: "whitespace-nowrap font-semibold tabular-nums",
+            cell: (s) => (s.isActive ? owedLabel(s) : <>{owedLabel(s)} <StatusBadge tone="neutral">Inactive</StatusBadge></>),
           },
         ]}
         actions={renderSupplierActions}
@@ -258,7 +266,7 @@ export default async function SuppliersPage({
                 <p className="min-w-0 truncate text-[var(--ink-muted)]">
                   {s.contactName || (s.phone ? "" : "No contact details")}
                 </p>
-                <span className="shrink-0">{statusBadge(s)}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">{owedLabel(s) === "—" ? (s.isActive ? null : statusBadge(s)) : owedLabel(s)}</span>
               </div>
             </Link>
             {s.phone ? (

@@ -68,7 +68,7 @@ test("an order only sent to the supplier is not billed", async ({ page }) => {
   await expect(page.getByLabel("Name of the new supplier")).toHaveCount(0);
   await page.getByLabel("What it is, line 1").filter({ visible: true }).fill("Ordered screens");
   await page.getByLabel("Cost each for line 1").filter({ visible: true }).fill("1000");
-  await page.getByRole("button", { name: "Send to supplier" }).click();
+  await page.getByRole("button", { name: "Mark as ordered" }).click();
   await expect(page).toHaveURL(/purchase-orders\/(?!new)/);
   const { id: supplierId } = await prisma.supplier.findFirstOrThrow({ where: { name: supplier }, select: { id: true } });
   expect(await prisma.supplierBill.count({ where: { supplierId } })).toBe(0);

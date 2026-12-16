@@ -15,6 +15,8 @@ type Props = {
   action: (formData: FormData) => Promise<void>;
   /** Open at once: the items list's "Adjust stock" lands here ready to type. */
   defaultOpen?: boolean;
+  /** A secondary button, when Order more is the item's main step. */
+  quiet?: boolean;
 };
 
 const TYPES: { key: AdjustType; label: string }[] = [
@@ -30,7 +32,7 @@ const labelCls = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 // One "Adjust stock" button opens one small box: say whether stock came in,
 // went out, or was counted, type one number, and read what the shelf will
 // hold afterwards before saving.
-export function StockAdjustModal({ partId, currentQty, action, defaultOpen = false }: Props) {
+export function StockAdjustModal({ partId, currentQty, action, defaultOpen = false, quiet = false }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const [type, setType] = useState<AdjustType>("IN");
   const [amount, setAmount] = useState("");
@@ -52,7 +54,10 @@ export function StockAdjustModal({ partId, currentQty, action, defaultOpen = fal
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold"
+        className={quiet
+          // The ! sizes beat the page-wide button size, so it matches the Edit link beside it.
+          ? "rounded-lg border border-[var(--line)] !px-3 !py-1.5 !text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+          : "btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold"}
       >
         Adjust stock
       </button>

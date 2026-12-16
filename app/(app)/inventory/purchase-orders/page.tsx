@@ -42,7 +42,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function fmtDate(d: Date | null) {
-  return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 }
 
 function poNumber(po: { reference: string | null; id: string }) {
@@ -153,7 +153,7 @@ export default async function PurchaseOrdersPage({
           <form action={setPurchaseOrderStatusAction}>
             <input type="hidden" name="id" value={po.id} />
             <input type="hidden" name="status" value="ORDERED" />
-            <MenuActionButton icon="delivery" tone="accent">Send to supplier</MenuActionButton>
+            <MenuActionButton icon="delivery" tone="accent">Mark as ordered</MenuActionButton>
           </form>
         ) : receivable ? (
           <MenuActionLink href={`/inventory/purchase-orders/${shortId(po.id)}#receive`} icon="delivery" tone="accent">Receive stock</MenuActionLink>
@@ -171,11 +171,11 @@ export default async function PurchaseOrdersPage({
   };
 
   // The other filters a tab, a search or a sort has to carry along.
-  const listHref = (status: string, query: string) => {
+  const listHref = (status: string, query: string, sortKey: string = sort) => {
     const p = new URLSearchParams();
     if (status !== "all") p.set("status", status);
     if (query) p.set("q", query);
-    if (sort !== "newest") p.set("sort", sort);
+    if (sortKey !== "newest") p.set("sort", sortKey);
     if (pageSize !== PAGE_SIZE) p.set("size", String(pageSize));
     if (branchView.picked) p.set("branch", branchView.picked);
     const qs = p.toString();
@@ -217,22 +217,6 @@ export default async function PurchaseOrdersPage({
 
   const quietButton =
     "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
-  const sortForm = (
-    <form method="GET" action="/inventory/purchase-orders" className="flex items-center gap-1.5">
-      {q ? <input type="hidden" name="q" value={q} /> : null}
-      <input type="hidden" name="status" value={statusFilter} />
-      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
-      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
-        <option value="newest">Newest first</option>
-        <option value="expected">Expected soonest first</option>
-      </select>
-      <button type="submit" className={quietButton}>Apply</button>
-      {sort !== "newest" ? (
-        <Link href={`/inventory/purchase-orders${branchQuery(branchView, "?")}`} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
-      ) : null}
-    </form>
-  );
   // The second way to start: goods bought and already in hand.
   const otherLinks = (
     <>
@@ -256,9 +240,9 @@ export default async function PurchaseOrdersPage({
       <StatCards
         cards={[
           { label: "Open orders", value: openCount, sub: `${thisMonthCount} made this month`, muted: openCount === 0 },
-          { label: "Waiting to arrive", value: receivingCount, muted: receivingCount === 0, href: `/inventory/goods-received${branchQuery(branchView, "?")}` },
-          { label: "Late", value: overdueCount, sub: "past the day expected", tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, href: `/inventory/purchase-orders?status=overdue${branchQuery(branchView)}` },
-          { label: "Still to arrive", value: formatMoney(pendingValue, baseCurrency), sub: "value of open orders", muted: pendingValue === 0 },
+          { label: "Waiting to arrive", value: receivingCount, muted: receivingCount === 0 },
+          { label: "Late", value: overdueCount, tone: overdueCount > 0 ? "crit" : "neutral", muted: overdueCount === 0, href: `/inventory/purchase-orders?status=overdue${branchQuery(branchView)}` },
+          { label: "Still to arrive", value: formatMoney(pendingValue, baseCurrency), muted: pendingValue === 0 },
         ]}
       />
 
@@ -290,12 +274,20 @@ export default async function PurchaseOrdersPage({
           count: tabCounts[t.key] ?? 0,
           danger: t.key === "overdue" || t.key === "needs-cost",
         }))}
-        extra={<>{sortForm}{otherLinks}</>}
+        filters={[{
+          label: "Sort",
+          active: sort,
+          options: [
+            { key: "newest", label: "Newest first", href: listHref(statusFilter, q, "newest") },
+            { key: "expected", label: "Expected soonest first", href: listHref(statusFilter, q, "expected") },
+          ],
+        }]}
+        extra={otherLinks}
         primary={<Link href="/inventory/purchase-orders/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New order</Link>}
         phonePrimary={<Link href="/inventory/purchase-orders/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New order</Link>}
       />
       {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{otherLinks}</div>
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherLinks}</div>
 
       <DataTable stickyHeader
         rows={orders}
@@ -312,7 +304,7 @@ export default async function PurchaseOrdersPage({
             key: "po",
             header: "Order",
             cell: (po) => (
-              <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="mono font-semibold text-[var(--ink)] hover:underline">{poNumber(po)}</Link>
+              <Link href={`/inventory/purchase-orders/${shortId(po.id)}`} className="mono whitespace-nowrap font-semibold text-[var(--ink)] hover:underline">{poNumber(po)}</Link>
             ),
           },
           {

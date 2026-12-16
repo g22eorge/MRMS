@@ -90,7 +90,7 @@ export default async function GoodsReceivedDetailPage({
 
   if (!grn) notFound();
 
-  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
   const total = grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
   const totalQty = grn.items.reduce((sum, item) => sum + item.quantity, 0);
   const linkedPoLines = grn.items.filter((item) => item.poItemId).length;
@@ -259,7 +259,7 @@ export default async function GoodsReceivedDetailPage({
 
         <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
           <RecordSummaryRail
-            headline={{ label: "Value received", value: formatMoney(total, homeCurrency) }}
+            headline={{ label: grn.status === "CANCELLED" ? "Value, cancelled" : "Value received", value: formatMoney(total, homeCurrency), tone: grn.status === "CANCELLED" ? "crit" : undefined }}
             rows={[
               { label: "Received on", value: fmt(grn.receivedAt) },
               { label: "Received into", value: locationLabel },
@@ -279,18 +279,18 @@ export default async function GoodsReceivedDetailPage({
             party={{
               title: "Supplier",
               name: grn.supplier.name,
+              href: `/inventory/suppliers/${shortId(grn.supplier.id)}`,
               org: grn.supplier.contactName,
               lines: [grn.supplier.phone, grn.supplier.email],
             }}
             related={[
-              { label: grn.supplier.name, href: `/inventory/suppliers/${shortId(grn.supplier.id)}`, sub: "supplier" },
               ...(grn.po && poLabel
                 ? [{ label: poLabel, href: `/inventory/purchase-orders/${shortId(grn.po.id)}`, sub: `order, ${enumLabel(grn.po.status).toLowerCase()}` }]
                 : []),
               ...grn.supplierBills.map((bill) => ({
                 label: bill.billNumber,
                 href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
-                sub: bill.status === "CANCELLED" ? "bill, cancelled" : `bill, ${bill.status === "POSTED" ? "to pay" : enumLabel(bill.status).toLowerCase()}, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} left`,
+                sub: bill.status === "CANCELLED" ? "bill, cancelled" : `bill, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} still to pay`,
               })),
             ]}
           />

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { SUPPORTED_CURRENCIES, formatMoney } from "@/lib/currency";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
@@ -177,12 +177,8 @@ export function NewSupplierBillForm({
       <div className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className={label}>
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="bill-supplier">Supplier *</label>
-              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">
-                {addingSupplier ? "Cancel" : "Add a new supplier"}
-              </button>
-            </div>
+            <label htmlFor="bill-supplier">Supplier <span className="text-red-600 dark:text-red-400">*</span></label>
+            <div className="flex gap-2">
             <select
               id="bill-supplier"
               name="supplierId"
@@ -197,9 +193,13 @@ export function NewSupplierBillForm({
               <option value="">{supplierList.length ? "Choose a supplier" : "No suppliers yet, add one"}</option>
               {supplierList.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
+              <button type="button" onClick={() => { setAddingSupplier((v) => !v); setError(null); }} className="mt-1 shrink-0 rounded-lg border border-[var(--line)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+                {addingSupplier ? "Cancel" : "New supplier"}
+              </button>
+            </div>
             {addingSupplier ? (
               <div className="mt-3">
-                <label htmlFor="bill-new-supplier">New supplier&apos;s name</label>
+                <label htmlFor="bill-new-supplier">Name of the new supplier</label>
                 <div className="flex gap-2">
                   <input
                     id="bill-new-supplier"
@@ -210,7 +210,7 @@ export function NewSupplierBillForm({
                     className={field}
                   />
                   <button type="button" onClick={handleAddSupplier} disabled={pending || newSupplierName.trim().length < 2} className="btn-premium-secondary mt-1 shrink-0 rounded-lg px-3 text-[0.8125rem] font-semibold disabled:opacity-50">
-                    Add
+                    Add supplier
                   </button>
                 </div>
               </div>
@@ -305,7 +305,7 @@ export function NewSupplierBillForm({
             ? "Filled in from the goods received."
             : selectedPoId
               ? "Filled in from the order."
-              : "Add a line for each item"
+              : undefined
         }
         addLabel="Add another item"
         onAddLine={addLine}
@@ -344,7 +344,7 @@ export function NewSupplierBillForm({
               align: "right",
               headerClassName: "w-32",
               className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
-              cell: (line) => (line.quantity * line.unitCost).toLocaleString(),
+              cell: (line) => formatMoney(line.quantity * line.unitCost, billCurrency),
             },
           ]}
           actions={(line) =>
@@ -358,7 +358,7 @@ export function NewSupplierBillForm({
           tableFooter={
             <tr className="bg-[var(--accent)]/5">
               <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Total before tax</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{subtotal.toLocaleString()}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(subtotal, billCurrency)}</td>
               <td />
             </tr>
           }
@@ -370,7 +370,7 @@ export function NewSupplierBillForm({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save bill"}</button>
-        <Link href="/inventory/supplier-bills" className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
+        <Link href="/inventory/supplier-bills" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>
   );

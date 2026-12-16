@@ -16,6 +16,8 @@ export type PartyBlock = {
   org?: string | null;
   /** Extra lines (phone, email, address, …); nullish entries are skipped. */
   lines?: (string | null | undefined)[];
+  /** Where the name links to, e.g. the supplier's page. */
+  href?: string;
 };
 
 /** Legacy client shape kept so document pages keep passing `client=`. */
@@ -100,7 +102,11 @@ export function RecordSummaryRail({
           <p className="mb-2 text-[0.65625rem] font-bold text-[var(--ink-muted)]">
             {resolvedParty.title ?? "Client"}
           </p>
-          <p className="text-[0.8125rem] font-semibold">{resolvedParty.name}</p>
+          {resolvedParty.href ? (
+            <Link href={resolvedParty.href} className="text-[0.8125rem] font-semibold hover:text-[var(--accent)]">{resolvedParty.name}</Link>
+          ) : (
+            <p className="text-[0.8125rem] font-semibold">{resolvedParty.name}</p>
+          )}
           {resolvedParty.org ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{resolvedParty.org}</p> : null}
           {partyLines.length > 0 && (
             <div className="mt-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
@@ -118,11 +124,11 @@ export function RecordSummaryRail({
           <div className="flex flex-col gap-2">
             {related.map((d, i) => {
               const inner = (
-                <span className="flex items-center gap-2 text-[0.78125rem]">
-                  <span className="h-1.5 w-1.5 flex-none rounded-full bg-[var(--accent,#b8892b)]" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="mono font-medium">{d.label}</span>
-                    {d.sub ? <span className="text-[var(--ink-muted)]"> · {d.sub}</span> : null}
+                <span className="flex items-baseline gap-2 text-[0.78125rem]">
+                  <span className="h-1.5 w-1.5 flex-none translate-y-[-0.1em] rounded-full bg-[var(--accent,#b8892b)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="mono block truncate font-medium">{d.label}</span>
+                    {d.sub ? <span className="block text-[0.71875rem] text-[var(--ink-muted)]">{d.sub}</span> : null}
                   </span>
                 </span>
               );

@@ -5,6 +5,8 @@ type LineItemsPanelProps = {
   subtitle?: string;
   addLabel?: string;
   onAddLine: () => void;
+  /** Another button beside the add button, e.g. "Count everything here". */
+  extraAction?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
@@ -16,6 +18,7 @@ export function LineItemsPanel({
   subtitle,
   addLabel = "+ Add Line",
   onAddLine,
+  extraAction,
   children,
   footer,
   className = "",
@@ -28,13 +31,16 @@ export function LineItemsPanel({
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{title}</p>
           {subtitle ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{subtitle}</p> : null}
         </div>
-        <button
-          type="button"
-          onClick={onAddLine}
-          className="rounded-md bg-[var(--accent)]/15 px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25"
-        >
-          {addLabel}
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {extraAction}
+          <button
+            type="button"
+            onClick={onAddLine}
+            className="rounded-md bg-[var(--accent)]/15 px-3 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/25"
+          >
+            {addLabel}
+          </button>
+        </div>
       </div>
       <div className="overflow-x-auto">{children}</div>
       {footer}

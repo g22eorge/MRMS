@@ -53,7 +53,7 @@ const quietButton =
   "rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
 
 function fmtDate(d: Date | null) {
-  return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  return d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 }
 
 function poNumber(po: { reference: string | null; id: string }) {
@@ -154,7 +154,6 @@ export default async function PurchaseOrderDetailPage({
     { label: "Items", value: po.items.length },
   ];
   const related: RelatedDoc[] = [
-    ...(isUnknownSupplier(po.supplier) ? [] : [{ label: po.supplier.name, sub: "supplier", href: `/inventory/suppliers/${shortId(po.supplier.id)}` }]),
     ...po.purchaseRequests.map((req) => ({
       label: req.requestNumber,
       sub: "request",
@@ -162,12 +161,14 @@ export default async function PurchaseOrderDetailPage({
     })),
     ...po.goodsReceivedNotes.map((grn) => ({
       label: grn.grnNumber,
-      sub: `goods received ${fmtDate(grn.receivedAt)} at ${grn.location.name}${grn.location.code ? ` (${grn.location.code})` : ""}, ${formatMoney(grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0), po.currency)}`,
+      sub: grn.status === "CANCELLED"
+        ? "goods received, cancelled"
+        : `goods received ${fmtDate(grn.receivedAt)}, ${formatMoney(grn.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0), po.currency)}`,
       href: `/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`,
     })),
     ...po.supplierBills.map((bill) => ({
       label: bill.billNumber,
-      sub: `bill, ${bill.currency} ${bill.totalAmount.toLocaleString()}`,
+      sub: bill.status === "CANCELLED" ? "bill, cancelled" : `bill, ${formatMoney(bill.totalAmount, bill.currency)}`,
       href: `/inventory/supplier-bills/${linkRef(bill.billNumber, bill.id)}`,
     })),
   ];
@@ -195,7 +196,7 @@ export default async function PurchaseOrderDetailPage({
             <form action={setPurchaseOrderStatusAction}>
               <input type="hidden" name="id" value={po.id} />
               <input type="hidden" name="status" value="ORDERED" />
-              <SubmitButton bare className={filledButton}>Send to supplier</SubmitButton>
+              <SubmitButton bare className={filledButton}>Mark as ordered</SubmitButton>
             </form>
           ) : needsDetails ? (
             <Link href="#cost" className={filledButton}>Add cost</Link>
@@ -379,8 +380,8 @@ export default async function PurchaseOrderDetailPage({
           <RecordSummaryRail
             headline={{ label: "Order total", value: formatMoney(totalOrdered, po.currency) }}
             rows={rows}
-            party={{ title: "Supplier", name: po.supplier.name }}
-            related={[...related, { label: "All goods received", href: "/inventory/goods-received" }]}
+            party={{ title: "Supplier", name: po.supplier.name, href: isUnknownSupplier(po.supplier) ? undefined : `/inventory/suppliers/${shortId(po.supplier.id)}` }}
+            related={related}
           />
         </div>
       </div>

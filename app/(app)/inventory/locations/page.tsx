@@ -8,7 +8,7 @@ import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
 import { RowActionsMenu, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { StatCards } from "@/components/ui/StatCards";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { DataTable } from "@/components/ui/DataTable";
@@ -147,18 +147,6 @@ export default async function StockLocationsPage({
   );
 
   // One sort form: beside the search on a laptop, under the toolbar on a phone.
-  const sortForm = (
-    <form method="GET" action="/inventory/locations" className="flex items-center gap-1.5">
-      {q ? <input type="hidden" name="q" value={q} /> : null}
-      <input type="hidden" name="status" value={statusFilter} />
-      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
-      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-        <option value="name">Name A to Z</option>
-        <option value="newest">Newest first</option>
-      </select>
-      <button type="submit" className="btn-premium-secondary h-9 rounded-[10px] px-3 text-[0.8125rem] font-medium">Apply</button>
-    </form>
-  );
 
   const field = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]/50";
 
@@ -175,7 +163,7 @@ export default async function StockLocationsPage({
             cards={[
               { label: "Locations", value: allLocations, muted: allLocations === 0 },
               { label: "In use", value: activeLocations, muted: activeLocations === 0 },
-              { label: "Units held", value: totalOnHand.toLocaleString(), sub: "across all locations", muted: totalOnHand === 0 },
+              { label: "Units held", value: totalOnHand.toLocaleString(), muted: totalOnHand === 0 },
             ]}
           />
           <DocListToolbar
@@ -187,11 +175,18 @@ export default async function StockLocationsPage({
             placeholder="Search name or code"
             phonePlaceholder="Search locations"
             tabs={TABS.map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
-            extra={sortForm}
+            filters={[sortChoice({
+          path: "/inventory/locations",
+          keep: { ...keep, q, status: statusFilter !== "all" ? statusFilter : "" },
+          active: sort,
+          defaultKey: "name",
+          options: [{ key: "name", label: "Name A to Z" }, { key: "newest", label: "Newest first" }],
+        })]}
+        
             primary={<NewLocationModal action={createStockLocationAction} branches={branches} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />}
             phonePrimary={<NewLocationModal action={createStockLocationAction} branches={branches} triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />}
           />
-          <div className="lg:hidden">{sortForm}</div>
+          
         </>
       }
     >

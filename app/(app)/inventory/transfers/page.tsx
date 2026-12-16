@@ -15,7 +15,7 @@ import { INVENTORY_TABS } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { StatCards } from "@/components/ui/StatCards";
 import { RowActionsMenu, MenuSection, MenuActionButton } from "@/components/shared/RowActionsMenu";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
 import { NewTransferModal } from "./NewTransferModal";
@@ -198,19 +198,6 @@ export default async function StockTransfersPage({
   };
 
   // One sort form: beside the search on a laptop, under the toolbar on a phone.
-  const sortForm = (
-    <form method="GET" action="/inventory/transfers" className="flex items-center gap-1.5">
-      {q ? <input type="hidden" name="q" value={q} /> : null}
-      <input type="hidden" name="status" value={statusFilter} />
-      {pageSize !== PAGE_SIZE ? <input type="hidden" name="size" value={pageSize} /> : null}
-      {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink-muted)] outline-none focus:border-[var(--accent)]/50">
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
-      </select>
-      <button type="submit" className="btn-premium-secondary h-9 rounded-[10px] px-3 text-[0.8125rem] font-medium">Apply</button>
-    </form>
-  );
 
   return (
     <ListPageLayout
@@ -231,8 +218,8 @@ export default async function StockTransfersPage({
           <StatCards
             cards={[
               { label: "Transfers", value: allTransfers, muted: allTransfers === 0 },
-              { label: "Waiting", value: pendingTransfers, sub: "to approve or send out", tone: pendingTransfers > 0 ? "warn" as const : "neutral" as const, muted: pendingTransfers === 0 },
-              { label: "On the way", value: inTransitTransfers, sub: "sent, not received yet", muted: inTransitTransfers === 0 },
+              { label: "Waiting", value: pendingTransfers, tone: pendingTransfers > 0 ? "warn" as const : "neutral" as const, muted: pendingTransfers === 0 },
+              { label: "On the way", value: inTransitTransfers, muted: inTransitTransfers === 0 },
             ]}
           />
           <DocListToolbar
@@ -244,7 +231,14 @@ export default async function StockTransfersPage({
             placeholder="Search transfer number or note"
             phonePlaceholder="Search transfers"
             tabs={TABS.map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
-            extra={sortForm}
+            filters={[sortChoice({
+          path: "/inventory/transfers",
+          keep: { ...keep, q, status: statusFilter !== "all" ? statusFilter : "" },
+          active: sort,
+          defaultKey: "newest",
+          options: [{ key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" }],
+        })]}
+        
             primary={
               <NewTransferModal
                 action={createStockTransferAction}
@@ -264,7 +258,7 @@ export default async function StockTransfersPage({
               />
             }
           />
-          <div className="lg:hidden">{sortForm}</div>
+          
         </>
       }
     >
@@ -285,7 +279,7 @@ export default async function StockTransfersPage({
           {
             key: "transfer",
             header: "Transfer",
-            className: "mono font-semibold text-[var(--ink)]",
+            className: "mono whitespace-nowrap font-semibold text-[var(--ink)]",
             cell: (transfer) => transfer.transferNumber,
           },
           {

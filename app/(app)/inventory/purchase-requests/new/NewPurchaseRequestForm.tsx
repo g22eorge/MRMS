@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMoney } from "@/lib/currency";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -14,7 +15,7 @@ type Supplier = { id: string; name: string };
 type Part = { id: string; sku: string; name: string; unitCost: number | null };
 type LineData = { partId: string; description: string; quantity: number; estimatedUnitCost: number };
 
-export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { suppliers: Supplier[]; parts: Part[]; startWithPartId?: string }) {
+export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, currency }: { suppliers: Supplier[]; parts: Part[]; startWithPartId?: string; currency: string }) {
   // "Order more" on an item opens this with that item already on the first line.
   const startWith = parts.find((item) => item.id === startWithPartId);
   const router = useRouter();
@@ -68,7 +69,7 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { 
       {/* Step 1 — the actual job leads the page. */}
       <LineItemsPanel
         title="What do you need?"
-        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"}, about ${total.toLocaleString()}` : "Add a line for each item"}
+        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"}, about ${formatMoney(total, currency)}` : undefined}
         addLabel="Add another item"
         onAddLine={addLine}
       >
@@ -114,7 +115,7 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { 
               align: "right",
               headerClassName: "w-32",
               className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
-              cell: (line) => (line.quantity * line.estimatedUnitCost).toLocaleString(),
+              cell: (line) => formatMoney(line.quantity * line.estimatedUnitCost, currency),
             },
           ]}
           actions={(line) =>
@@ -128,7 +129,7 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { 
           tableFooter={
             <tr className="bg-[var(--accent)]/5">
               <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{total.toLocaleString()}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(total, currency)}</td>
               <td />
             </tr>
           }
@@ -183,7 +184,7 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId }: { 
         <Button type="submit" size="sm" disabled={pending} className="px-4 font-bold">
           {pending ? "Sending..." : "Send request"}
         </Button>
-        <Link href="/inventory/purchase-requests" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
+        <Link href="/inventory/purchase-requests" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>
   );

@@ -17,7 +17,7 @@ import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, s
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +83,7 @@ export default async function GoodsReceivedPage({
       take: pageSize,
     }).catch(() => []),
     prisma.goodsReceived.count({ where }).catch(() => 0),
-    prisma.goodsReceived.count({ where: { orgId, ...branch, receivedAt: { gte: monthStart } } }).catch(() => 0),
+    prisma.goodsReceived.count({ where: { orgId, ...branch, status: { not: "CANCELLED" }, receivedAt: { gte: monthStart } } }).catch(() => 0),
     // Counts for the tabs, across the whole org rather than the current search.
     prisma.goodsReceived.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
@@ -122,8 +122,8 @@ export default async function GoodsReceivedPage({
           ) : null}
           <StatCards
             cards={[
-              { label: "Deliveries", value: allCount, sub: "received so far" },
-              { label: "This month", value: receivedThisMonth, sub: "received", tone: receivedThisMonth > 0 ? "good" : "neutral", muted: receivedThisMonth === 0 },
+              { label: "Deliveries received", value: allCount - statusCount("CANCELLED") },
+              { label: "This month", value: receivedThisMonth, tone: receivedThisMonth > 0 ? "good" : "neutral", muted: receivedThisMonth === 0 },
             ]}
           />
         </>
@@ -142,18 +142,15 @@ export default async function GoodsReceivedPage({
             { key: "posted", label: "Received", count: statusCount("POSTED") },
             { key: "cancelled", label: "Cancelled", count: statusCount("CANCELLED") },
           ].map((t) => ({ ...t, href: tabHref(t.key, q), active: statusFilter === t.key }))}
-          extra={
+          filters={[sortChoice({
+          path: "/inventory/goods-received",
+          keep: { q, status: statusFilter, branch: branchView.picked },
+          active: sort,
+          defaultKey: "newest",
+          options: [{ key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" }],
+        })]}
+        extra={
             <>
-              <form method="GET" action="/inventory/goods-received" className="flex items-center gap-1.5">
-                <input type="hidden" name="status" value={statusFilter} />
-                {q ? <input type="hidden" name="q" value={q} /> : null}
-                {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-                <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-                <button type="submit" className={quietButton}>Apply</button>
-              </form>
               <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
             </>
           }
@@ -178,7 +175,7 @@ export default async function GoodsReceivedPage({
             key: "grn",
             header: "Goods received",
             cell: (grn) => (
-              <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+              <Link href={`/inventory/goods-received/${linkRef(grn.grnNumber, grn.id)}`} className="mono whitespace-nowrap font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
                 {grn.grnNumber}
               </Link>
             ),
@@ -186,13 +183,14 @@ export default async function GoodsReceivedPage({
           {
             key: "supplier",
             header: "Supplier",
-            className: "max-w-[16rem] truncate text-[var(--ink)]",
+            className: "max-w-[14rem] truncate text-[var(--ink)]",
             cell: (grn) => grn.supplier.name,
           },
           {
             key: "po",
             header: "Order",
-            className: "text-[var(--ink-muted)]",
+            headerClassName: "hidden 2xl:table-cell",
+            className: "hidden whitespace-nowrap text-[var(--ink-muted)] 2xl:table-cell",
             cell: (grn) => grn.po ? (
               <Link href={`/inventory/purchase-orders/${shortId(grn.po.id)}`} className="mono hover:text-[var(--accent)]">
                 {grn.po.reference ?? `PO-${grn.po.id.slice(-6).toUpperCase()}`}

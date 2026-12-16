@@ -40,7 +40,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
     include: {
       supplier: { select: { id: true, name: true } },
       po: { select: { id: true, reference: true } },
-      grn: { select: { id: true, grnNumber: true } },
+      grn: { select: { id: true, grnNumber: true, status: true } },
       createdBy: { select: { name: true, email: true } },
       items: { orderBy: { createdAt: "asc" } },
       payments: {
@@ -163,8 +163,8 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
               columns={[
                 { key: "description", header: "Item", className: "font-semibold text-[var(--ink)]", cell: (item) => item.description },
                 { key: "qty", header: "How many", align: "right", className: "tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
-                { key: "unitCost", header: "Cost each", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => item.unitCost.toLocaleString() },
-                { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (item) => item.lineTotal.toLocaleString() },
+                { key: "unitCost", header: "Cost each", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => formatMoney(item.unitCost, bill.currency) },
+                { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (item) => formatMoney(item.lineTotal, bill.currency) },
                 // Only shown when it differs from the invoice value — on a
                 // base-currency bill with no charges the two are the same number
                 // and a second column of it is noise.
@@ -187,10 +187,10 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                   <div className="px-4 py-3">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="min-w-0 font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
-                      <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{item.lineTotal.toLocaleString()}</p>
+                      <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(item.lineTotal, bill.currency)}</p>
                     </div>
                     <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
-                      {item.quantity} at {item.unitCost.toLocaleString()} each
+                      {item.quantity} at {formatMoney(item.unitCost, bill.currency)} each
                       {l ? `, full cost ${formatMoney(l.landedUnitBase, baseCurrency)} each` : ""}
                     </p>
                   </div>
@@ -200,12 +200,17 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
                 <>
                   <tr>
                     <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Before tax</td>
-                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.subtotal.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(bill.subtotal, bill.currency)}</td>
                     {showLanded ? <td /> : null}
                   </tr>
                   <tr>
                     <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Tax</td>
-                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{bill.taxAmount.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(bill.taxAmount, bill.currency)}</td>
+                    {showLanded ? <td /> : null}
+                  </tr>
+                  <tr>
+                    <td colSpan={3} className="px-4 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink)]">Total</td>
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(bill.totalAmount, bill.currency)}</td>
                     {showLanded ? <td /> : null}
                   </tr>
                 </>
@@ -316,14 +321,13 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
               ...(bill.supplierRef ? [{ label: "Supplier's invoice number", value: bill.supplierRef }] : []),
               { label: "Recorded by", value: bill.createdBy.name || bill.createdBy.email },
             ]}
-            party={{ title: "Supplier", name: bill.supplier.name }}
+            party={{ title: "Supplier", name: bill.supplier.name, href: `/inventory/suppliers/${shortId(bill.supplier.id)}` }}
             related={[
-              { label: bill.supplier.name, href: `/inventory/suppliers/${shortId(bill.supplier.id)}`, sub: "supplier" },
               bill.po
                 ? { label: bill.po.reference ?? "Order", href: `/inventory/purchase-orders/${shortId(bill.po.id)}`, sub: "order" }
                 : { label: "No order", sub: "billed directly" },
               bill.grn
-                ? { label: bill.grn.grnNumber, href: `/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`, sub: "goods received" }
+                ? { label: bill.grn.grnNumber, href: `/inventory/goods-received/${linkRef(bill.grn.grnNumber, bill.grn.id)}`, sub: bill.grn.status === "CANCELLED" ? "goods received, cancelled" : "goods received" }
                 : { label: "Nothing received yet", sub: "billed before delivery" },
             ]}
           />

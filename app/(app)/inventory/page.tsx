@@ -142,7 +142,6 @@ export default async function InventoryPage({
 
   const activePartCount = partStatusCounts.find((r) => r.isActive)?._count._all ?? 0;
   const inactivePartCount = partStatusCounts.find((r) => !r.isActive)?._count._all ?? 0;
-  const totalPartCount = activePartCount + inactivePartCount;
 
   const filteredTotal = Number(filteredCountRows[0]?.c ?? 0);
   const pageView = paginationView(page, filteredTotal, pageSize);
@@ -179,14 +178,19 @@ export default async function InventoryPage({
   }
   // What a storekeeper does to one item from the list: look at it, correct
   // its count, order more, or switch it off. The table and the phone row share it.
-  const renderPartActions = (part: InventoryRow) => (
+  // Order more comes first once the item is out or running low: that is the next step.
+  const renderPartActions = (part: InventoryRow) => {
+    const orderFirst = part.isActive && (part.qtyOnHand <= 0 || (part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel));
+    const orderMore = part.isActive ? (
+      <MenuActionLink href={`/inventory/purchase-requests/new?item=${part.id}`} icon="delivery" tone="accent">Order more</MenuActionLink>
+    ) : null;
+    return (
             <RowActionsMenu label={`Actions for ${part.name}`} size="compact">
               <div className="py-1 text-left">
+                {orderFirst ? orderMore : null}
                 <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}`} icon="open">Open item</MenuActionLink>
                 <MenuActionLink href={`/inventory/${linkRef(part.sku, part.id)}?adjust=1`} icon="edit">Adjust stock</MenuActionLink>
-                {part.isActive ? (
-                  <MenuActionLink href={`/inventory/purchase-requests/new?item=${part.id}`} icon="delivery" tone="accent">Order more</MenuActionLink>
-                ) : null}
+                {orderFirst ? null : orderMore}
               </div>
               {/* No longer stocked: off the pickers, history kept. The list stays where it was. */}
               <form action={togglePartActiveAction} className="border-t border-[var(--line)] py-1">
@@ -196,7 +200,8 @@ export default async function InventoryPage({
                 <MenuActionButton icon={part.isActive ? "close" : "save"}>{part.isActive ? "Switch off" : "Switch back on"}</MenuActionButton>
               </form>
             </RowActionsMenu>
-          );
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -249,7 +254,6 @@ export default async function InventoryPage({
           { key: "out", label: "Out of stock", href: tabHref("active", "out"), active: statusFilter === "active" && stockFilter === "out", count: outOfStockCount, danger: true },
           { key: "stale", label: "Not stocked lately", href: tabHref("active", "stale"), active: statusFilter === "active" && stockFilter === "stale", count: staleCount },
           { key: "inactive", label: "Switched off", href: tabHref("inactive", "all"), active: statusFilter === "inactive", count: inactivePartCount },
-          { key: "everything", label: "Everything", href: tabHref("all", "all"), active: statusFilter === "all", count: totalPartCount },
         ]}
         extra={canManage ? (
           <>
@@ -309,7 +313,7 @@ export default async function InventoryPage({
             const isOut = part.qtyOnHand === 0;
             const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
             const available = part.qtyOnHand - part.qtyReserved;
-            const stockText = !part.isActive ? "Inactive" : isOut ? "Out of stock" : isLow ? "Low stock" : available < part.qtyOnHand ? `${part.qtyReserved} kept for jobs` : "";
+            const stockText = !part.isActive ? "Switched off" : isOut ? "Out of stock" : isLow ? "Running low" : available < part.qtyOnHand ? `${part.qtyReserved} kept for jobs` : "";
             return (
               <div className="relative flex items-start">
               {canRetire && statusFilter !== "all" ? <div className="py-3.5 pl-3"><RowTick id={part.id} name={part.name} /></div> : null}

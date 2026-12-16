@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMoney } from "@/lib/currency";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -26,11 +27,14 @@ export function NewPurchaseOrderForm({
   parts,
   defaultSupplierId,
   fastMode,
+  currency,
 }: {
   suppliers: SupplierOption[];
   parts: Part[];
   defaultSupplierId?: string;
   fastMode?: boolean;
+  /** The business's own currency: orders are raised in it. */
+  currency: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -110,7 +114,7 @@ export function NewPurchaseOrderForm({
 
       <LineItemsPanel
         title={fastMode ? "What did you buy?" : "What are you ordering?"}
-        subtitle={totals.readyLines > 0 ? `${totals.readyLines} item${totals.readyLines === 1 ? "" : "s"}, ${totals.subtotal.toLocaleString()}` : "Add a line for each item"}
+        subtitle={totals.readyLines > 0 ? `${totals.readyLines} item${totals.readyLines === 1 ? "" : "s"}, ${formatMoney(totals.subtotal, currency)}` : undefined}
         addLabel="Add another item"
         onAddLine={addLine}
       >
@@ -166,7 +170,7 @@ export function NewPurchaseOrderForm({
               align: "right",
               headerClassName: "w-32",
               className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
-              cell: (line) => (line.qtyOrdered * line.unitCost).toLocaleString(),
+              cell: (line) => formatMoney(line.qtyOrdered * line.unitCost, currency),
             },
           ]}
           actions={(line) =>
@@ -180,7 +184,7 @@ export function NewPurchaseOrderForm({
           tableFooter={
             <tr className="bg-[var(--accent)]/5">
               <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Order total</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{totals.subtotal.toLocaleString()}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{formatMoney(totals.subtotal, currency)}</td>
               <td />
             </tr>
           }
@@ -225,7 +229,7 @@ export function NewPurchaseOrderForm({
         ) : (
           <>
             <button type="submit" name="issueNow" value="1" disabled={blocked || needsCosts} className={filledButton}>
-              {pending ? "Sending..." : "Send to supplier"}
+              {pending ? "Saving..." : "Mark as ordered"}
             </button>
             <button type="submit" disabled={blocked} className={quietButton}>
               {pending ? "Saving..." : "Save as draft"}
@@ -235,7 +239,7 @@ export function NewPurchaseOrderForm({
             </button>
           </>
         )}
-        <Link href="/inventory/purchase-orders" className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</Link>
+        <Link href="/inventory/purchase-orders" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>
   );

@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
+import { billHistoryLine } from "@/lib/inventory/doc-lines";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
@@ -233,7 +234,7 @@ export default async function SupplierDetailPage({
       status: plainCode(bill.status),
       tone: toneFor(BILL_STATUS_TONES, bill.status, "sky"),
       amount: formatMoney(bill.totalAmount, bill.currency),
-      sub: `due ${fmt(bill.dueAt)}, ${formatMoney(Math.max(0, bill.totalAmount - bill.paidAmount), bill.currency)} still to pay`,
+      sub: billHistoryLine(bill, fmt),
     })),
     ...supplier.purchaseRequests.map((request) => ({
       key: `req-${request.id}`,
@@ -294,12 +295,6 @@ export default async function SupplierDetailPage({
         secondary={
           <>
             <Link href={`${supplierHref}?edit=1`} className={quietButton}>Edit</Link>
-            {supplier.isActive ? (
-              <>
-                <Link href={`/inventory/purchase-orders/new?supplierId=${supplier.id}`} className={quietButton}>New order</Link>
-                <Link href={`/inventory/supplier-bills/new?supplierId=${supplier.id}`} className={quietButton}>New bill</Link>
-              </>
-            ) : null}
           </>
         }
         primary={
@@ -415,9 +410,9 @@ export default async function SupplierDetailPage({
               { label: "Email", value: supplier.email ? <a href={`mailto:${supplier.email}`} className="break-all hover:text-[var(--accent)]">{supplier.email}</a> : dash },
               { label: "Address", value: supplier.address ? <span className="whitespace-pre-wrap">{supplier.address}</span> : dash },
               { label: "Supplier since", value: fmt(supplier.createdAt) },
-              { label: "Open orders", value: `${openPoCount.toLocaleString()} of ${supplier._count.purchaseOrders.toLocaleString()}` },
+              { label: "Open orders", value: openPoCount.toLocaleString() },
               { label: "Bills overdue", value: overdueBillCount.toLocaleString() },
-              { label: "Last 12 orders", value: formatMoney(recentPoValue, homeCurrency) },
+              { label: "Spent on the last 12 orders", value: formatMoney(recentPoValue, homeCurrency) },
               { label: "Goods received", value: `${supplier._count.goodsReceivedNotes.toLocaleString()} ${supplier._count.goodsReceivedNotes === 1 ? "time" : "times"}` },
               { label: "Last activity", value: fmt(lastActivityAt) },
             ]}

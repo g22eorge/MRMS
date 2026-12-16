@@ -5,8 +5,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { systemQuantitiesAt } from "@/lib/inventory/stock-count";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { Button } from "@/components/ui/Button";
+import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { NewStockCountForm } from "./NewStockCountForm";
 
 export const dynamic = "force-dynamic";
@@ -29,11 +28,7 @@ export default async function NewStockCountPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="New stock count"
-        description="Choose a location, then type how many of each item you counted."
-        actions={<Button href="/inventory/stock-counts" variant="secondary" size="sm">All counts</Button>}
-      />
+      <RecordActionBar backHref="/inventory/stock-counts" title="New stock count" />
 
       <NewStockCountForm locations={locations} systemByLocation={toClientSafe(systemByLocation)} parts={toClientSafe(parts.map((part) => ({ id: part.id, sku: part.sku, name: part.name, qty: part.qtyOnHand })))} />
     </div>

@@ -144,3 +144,30 @@ export function DocListToolbar({
     </>
   );
 }
+
+/**
+ * A sort order as one of the toolbar's dropdowns: it applies on choosing,
+ * like every other dropdown, and keeps the list's other choices.
+ */
+export function sortChoice({
+  path,
+  keep,
+  active,
+  defaultKey,
+  options,
+}: {
+  path: string;
+  keep: Record<string, string | null | undefined>;
+  active: string;
+  defaultKey: string;
+  options: { key: string; label: string }[];
+}): DocListFilter {
+  const href = (key: string) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(keep)) if (v && k !== "sort") p.set(k, v);
+    if (key !== defaultKey) p.set("sort", key);
+    const qs = p.toString();
+    return qs ? `${path}?${qs}` : path;
+  };
+  return { label: "Sort", active, options: options.map((o) => ({ ...o, href: href(o.key) })) };
+}
