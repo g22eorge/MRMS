@@ -1073,9 +1073,9 @@ demo jobs. Nothing was saved. Each item below was checked against the code.
 - [x] AA3j. Messages are under History, not a tab of their own. "Move
       account" does not say what moves where.
       (Done: Messages is its own tab with the unread mark; Move account says "Move to another client".)
-- [ ] AA3k. Phone: the bottom bar covers the money figures when the record
+- [x] AA3k. Phone: the bottom bar covers the money figures when the record
       opens; the Client & technician card repeats names the header shows.
-      (Partly: the repeated names are gone on a phone. The bottom bar still floats over the page; the figures scroll clear of it.)
+      (Done: the repeated names are gone on a phone. With an action to take, the bar is a solid strip docked on the bottom menu; without one, "Open details" is gone and only the ⋮ sits in the corner, so the figures show on opening.)
 
 ### AA4. New and edit
 

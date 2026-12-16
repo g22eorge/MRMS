@@ -1081,7 +1081,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   return (
     // pb clears the fixed mobile action bar so no tab's last control (status
     // buttons, or the workflow Save on a completed job) hides beneath it.
-    <div className="jobdetail-cal min-w-0 space-y-4 pb-44 lg:pb-0">
+    <div className="jobdetail-cal min-w-0 space-y-4 pb-28 lg:pb-0">
       {/* ── Canonical record action bar (desktop): Back · Repair Job # · status · actions ── */}
       <div className="hidden lg:block">
         <RecordActionBar
@@ -2724,8 +2724,18 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         </form>
         </> ) : null}
 
-      <div className="mobile-job-action-bar pointer-events-none fixed inset-x-0 bottom-[calc(var(--mobile-shell-bottom)+0.2rem)] z-30 px-3 lg:hidden">
-        <div className="pointer-events-auto mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel)]/96 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.14)] backdrop-blur-md">
+      {/* With an action to take, a solid strip docked on the bottom menu (its
+          lower edge tucked under the menu, which sits above it), read as part
+          of the frame. Without one, only the ⋮ in the corner, so the page
+          stays uncovered (AA3k). */}
+      <div
+        className={
+          mobilePrimaryAction
+            ? "mobile-job-action-bar fixed inset-x-0 bottom-[calc(var(--mobile-shell-bottom)-1rem)] z-30 border-t border-[var(--line)] bg-[var(--panel)] px-3 py-2 lg:hidden"
+            : "mobile-job-action-bar pointer-events-none fixed bottom-[calc(var(--mobile-shell-bottom)+0.5rem)] right-3 z-30 lg:hidden"
+        }
+      >
+        <div className={mobilePrimaryAction ? "mx-auto flex max-w-lg items-center gap-2" : "pointer-events-auto"}>
           {mobilePrimaryAction ? (
             mobilePrimaryAction.type === "link" ? (
               <a
@@ -2745,21 +2755,13 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 {mobilePrimaryAction.label}
               </button>
             ) : null
-          ) : (
-            <button
-              type="button"
-              onClick={() => setActive("overview")}
-              className="btn-premium-secondary flex-1 rounded-xl px-4 py-2.5 text-sm"
-            >
-              Open details
-            </button>
-          )}
+          ) : null}
 
           <div className="relative">
             <button
               type="button"
               onClick={() => setMobileMoreOpen((v) => !v)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--panel-strong)] text-[var(--ink-muted)] transition hover:border-[var(--accent)]/30 hover:text-[var(--ink)]"
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ink-muted)] transition hover:border-[var(--accent)]/30 hover:text-[var(--ink)] ${mobilePrimaryAction ? "bg-[var(--panel-strong)]" : "border border-[var(--line)] bg-[var(--panel)] shadow-[0_4px_16px_rgba(0,0,0,0.14)]"}`}
               aria-label="More actions"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
