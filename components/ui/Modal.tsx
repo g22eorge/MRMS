@@ -72,20 +72,25 @@ export function Modal({
   return createPortal(
     // Above row menus (z 9999): a confirm dialog opened from a menu item kept
     // the menu on top of it, so on a phone the menu covered "Delete".
+    // The overlay scrolls, so a panel taller than the window (a short laptop
+    // screen, a phone on its side) can still be read to its last button; one
+    // that fits stays centred.
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10000] overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
     >
+      <div className={`fixed inset-0 ${backdropClassName}`} aria-hidden="true" />
+      {/* A click on the space around the panel closes it, as the backdrop did. */}
       <div
-        className={`absolute inset-0 ${backdropClassName}`}
-        onClick={closeOnBackdrop ? onClose : undefined}
-        aria-hidden="true"
-      />
-      <div className={modalPanelClassName(size, panelClassName)}>{children}</div>
+        className="relative flex min-h-full items-center justify-center p-4"
+        onClick={closeOnBackdrop ? (event) => { if (event.target === event.currentTarget) onClose(); } : undefined}
+      >
+        <div className={modalPanelClassName(size, panelClassName)}>{children}</div>
+      </div>
     </div>,
     document.body,
   );

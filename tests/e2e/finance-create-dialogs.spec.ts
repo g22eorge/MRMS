@@ -235,14 +235,15 @@ test("delivery notes: the source-picker list flips above the input when it sits 
       }
       ancestor = ancestor.parentElement;
     }
-    if (!scrolled) {
-      // The form now opens in a dialog that does not scroll at this height:
-      // move the dialog down instead, by offset rather than transform, which
-      // would become the fixed list's containing block and hide the defect.
-      // The dialog's panel, not the fixed overlay around it.
+    // A scroll cannot always reach: the dialog scrolls, but an input near its
+    // top can only go up, never down to the bottom edge. Then move the
+    // dialog's panel down by what is left, by offset rather than transform,
+    // which would become the fixed list's containing block and hide the defect.
+    const rest = target - el.getBoundingClientRect().bottom;
+    if (!scrolled || Math.abs(rest) > 4) {
       const panel = el.closest('[role="dialog"] .panel-shadow') as HTMLElement | null;
       if (panel) {
-        panel.style.top = `${target - r.bottom}px`;
+        panel.style.top = `${rest}px`;
         window.dispatchEvent(new Event("scroll"));
         window.dispatchEvent(new Event("resize"));
       } else {
