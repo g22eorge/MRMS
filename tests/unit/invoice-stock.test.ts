@@ -12,7 +12,7 @@ import { loadCostOfGoodsSold } from "@/lib/finance/period-figures";
 import { itemForPurchase, newItemNames } from "@/lib/inventory/new-item";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 
-import { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } from "./helpers";
+import { setupTestDb, teardownTestDb, createOrg, createUser, createTestJob, mainBranch } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
 let db: Db;
@@ -123,6 +123,20 @@ test("an invoice with a credit note, or whose cost has counted, is not voided (f
   await db.invoice.update({ where: { id: counted.invoiceId }, data: { costOfGoodsAt: new Date() } });
   expect((await voidIt(counted.invoiceId)).status).toBe("HAS_CREDIT_NOTES");
   expect(await onHand(partId)).toBe(8);
+});
+
+test("a paid-then-unpaid invoice with no stock lines can be voided: no cost counted", async () => {
+  const { invoiceId } = await goodsInvoice([line(null, 1)]);
+  await db.invoice.update({ where: { id: invoiceId }, data: { costOfGoodsAt: new Date() } });
+  expect((await voidIt(invoiceId)).status).toBe("VOIDED");
+});
+
+test("a repair invoice whose cost counted is still not voided", async () => {
+  const counted = await goodsInvoice([line(null, 1)]);
+  const job = await createTestJob(db as never, orgId, userId);
+  if (!job) throw new Error("test job not created");
+  await db.invoice.update({ where: { id: counted.invoiceId }, data: { costOfGoodsAt: new Date(), invoiceType: "REPAIR", jobId: job.id } as never });
+  expect((await voidIt(counted.invoiceId)).status).toBe("HAS_CREDIT_NOTES");
 });
 
 test("editing returns the old lines' stock and takes the new lines'", async () => {

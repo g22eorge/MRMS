@@ -144,7 +144,7 @@ export async function voidInvoice(
   await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "orgId" = ${orgId} FOR UPDATE`;
   const invoice = await tx.invoice.findFirst({
     where: { id: invoiceId, orgId },
-    select: { id: true, invoiceNumber: true, status: true, paidAmount: true, costOfGoodsAt: true, _count: { select: { creditNotes: true } } },
+    select: { id: true, invoiceNumber: true, status: true, paidAmount: true, costOfGoodsAt: true, invoiceType: true, jobId: true, _count: { select: { creditNotes: true } } },
   });
   if (!invoice) return { status: "NOT_FOUND" };
   if (invoice.status === "VOID") await releaseVoidedInvoice(tx, { orgId, invoiceId, userId });
@@ -152,7 +152,16 @@ export async function voidInvoice(
   // Voiding leaves payments and their ledger entries in place, so a paid void
   // invoice would strand received cash against a cancelled document.
   if ((invoice.paidAmount ?? 0) > 0.005) return { status: "HAS_PAYMENTS" };
-  if (invoice._count.creditNotes > 0 || invoice.costOfGoodsAt) return { status: "HAS_CREDIT_NOTES", invoiceNumber: invoice.invoiceNumber };
+  if (invoice._count.creditNotes > 0) return { status: "HAS_CREDIT_NOTES", invoiceNumber: invoice.invoiceNumber };
+  // Once paid in full, a cost counted in that month: its stock lines, or a
+  // repair job's parts. An invoice with neither counted no cost, so voiding
+  // it after its payments were deleted takes nothing out of a closed month.
+  if (invoice.costOfGoodsAt) {
+    const costCounted =
+      (invoice.invoiceType === "REPAIR" && invoice.jobId !== null) ||
+      (await tx.invoiceLine.count({ where: { orgId, invoiceId, sourceType: "Part", sourceId: { not: null } } })) > 0;
+    if (costCounted) return { status: "HAS_CREDIT_NOTES", invoiceNumber: invoice.invoiceNumber };
+  }
 
   await tx.invoice.updateMany({ where: { id: invoice.id, orgId }, data: { status: "VOID" } });
   await returnStockTaken(tx, { orgId, invoiceId, invoiceNumber: invoice.invoiceNumber, userId }, `Invoice ${invoice.invoiceNumber} voided`);

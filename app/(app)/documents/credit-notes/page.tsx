@@ -473,7 +473,7 @@ export default async function CreditNotesPage({
       : {}),
   };
 
-  const [creditNotesTotal, totalValueResult, pendingReturnResult, creditNotes, eligibleSales, eligibleInvoices] = await Promise.all([
+  const [creditNotesTotal, totalValueResult, pendingReturnResult, creditNotes, newestSales, newestInvoices] = await Promise.all([
     prisma.creditNote.count({ where: creditNotesWhere }).catch(() => 0),
     // Whole-dataset KPIs (value/pending/refunded) via aggregate — no contact rows loaded.
     prisma.creditNote.aggregate({
@@ -539,6 +539,43 @@ export default async function CreditNotesPage({
       take: 50,
     }).catch(() => []),
   ]);
+
+  // Opened from an invoice or sale ("Issue credit note"): the lists above hold
+  // only the 50 newest, so an older document is added or the dialog cannot
+  // start on it.
+  const eligibleSales = [...newestSales];
+  const eligibleInvoices = [...newestInvoices];
+  const presetSource = parseCreditNoteSourceKey(params.source ?? "");
+  if (presetSource?.kind === "invoice" && !eligibleInvoices.some((i) => i.id === presetSource.id)) {
+    const inv = await prisma.invoice.findFirst({
+      where: { id: presetSource.id, orgId, ...branchWhere(user), status: { not: "VOID" } },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        totalAmount: true,
+        currency: true,
+        client: { select: { fullName: true, phone: true, organization: true } },
+        job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } },
+        lines: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
+      },
+    }).catch(() => null);
+    if (inv) eligibleInvoices.unshift(inv);
+  }
+  if (presetSource?.kind === "sale" && !eligibleSales.some((x) => x.id === presetSource.id)) {
+    const sale = await prisma.sale.findFirst({
+      where: { id: presetSource.id, orgId, ...branchWhere(user), status: { in: ["OPEN", "PAID", "PARTIALLY_RETURNED"] } },
+      select: {
+        id: true,
+        saleNumber: true,
+        name: true,
+        totalAmount: true,
+        currency: true,
+        client: { select: { fullName: true, phone: true, organization: true } },
+        items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
+      },
+    }).catch(() => null);
+    if (sale) eligibleSales.unshift(sale);
+  }
 
   const totalValue = Number(totalValueResult._sum.totalAmount ?? 0);
   const pendingReturn = pendingReturnResult;
