@@ -1,4 +1,5 @@
 import { canFollow } from "@/lib/nav/page-guards";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
@@ -492,6 +493,7 @@ export default async function InvoicesPage({
   // broken and the page's error boundary should say so.
 
   const now = new Date();
+  const paymentTermsDays = await paymentTermsDaysFor(user.orgId);
   // Compute aging for each outstanding invoice
   const withAging = invoices.map((inv) => {
     // After credit notes (lib/commercial/amount-owed).
@@ -513,15 +515,11 @@ export default async function InvoicesPage({
     const isOwed = !isPaid && !isVoid && inv.status !== "DRAFT";
     let daysOverdue = 0;
     if (isOwed) {
-      const dueOrIssued = inv.dueDate ?? inv.issuedAt;
-      daysOverdue = Math.floor((now.getTime() - dueOrIssued.getTime()) / 86400000);
+      daysOverdue = Math.floor((now.getTime() - invoiceDueDate(inv, paymentTermsDays).getTime()) / 86400000);
     }
-    // Overdue means what Finance and the dashboard mean: issued, still owed,
-    // and a full day past an actual due date. daysOverdue above also ages
-    // invoices with no due date from their issue date, which is right for the
-    // aging buckets but made this page say 13 overdue where Finance said 4.
-    const isOverdue = inv.status === "ISSUED" && Boolean(inv.dueDate) && !isPaid && !isVoid
-      && now.getTime() - (inv.dueDate as Date).getTime() >= 86400000;
+    // Overdue: issued, still owed, a full day past its due date, by the one
+    // rule every page uses (lib/finance/invoice-due.ts, AK2a).
+    const isOverdue = inv.status === "ISSUED" && !isPaid && !isVoid && daysOverdue >= 1;
     return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue };
   });
 

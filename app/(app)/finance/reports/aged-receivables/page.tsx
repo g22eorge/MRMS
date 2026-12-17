@@ -38,6 +38,12 @@ export default async function AgedReceivablesPage({ searchParams }: { searchPara
   const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
   const amount = (value: number) => (value ? formatMoney(value, currency) : "—");
 
+  // "No client on the document" is not a client (AK1i).
+  const named = rows.filter((row) => row.clientId).length;
+  const clientCountWords = named === rows.length
+    ? `${named} client${named === 1 ? "" : "s"}`
+    : named === 0 ? "No client named" : `${named} client${named === 1 ? "" : "s"}, and some with none`;
+
   return (
     <div className="print-area space-y-4">
       {/* The section tabs name the page on screen; paper needs its own heading. */}
@@ -76,7 +82,7 @@ export default async function AgedReceivablesPage({ searchParams }: { searchPara
           <StatCards
             columns={4}
             cards={[
-              { key: "total", label: "Total owed", value: formatMoneyCompact(totals.total, currency), sub: `${rows.length} client${rows.length === 1 ? "" : "s"}`, tone: "accent" },
+              { key: "total", label: "Total owed", value: formatMoneyCompact(totals.total, currency), sub: clientCountWords, tone: "accent" },
               { key: "notDue", label: "Not yet due", value: formatMoneyCompact(totals.notDue, currency), sub: "due today or later", tone: "neutral", muted: totals.notDue === 0 },
               { key: "overdue", label: "Overdue", value: formatMoneyCompact(overdue, currency), sub: "past the due date", tone: overdue > 0 ? "warn" : "good", muted: overdue === 0 },
               { key: "over90", label: "Over 90 days overdue", value: formatMoneyCompact(totals.over90, currency), sub: "the oldest debts", tone: totals.over90 > 0 ? "crit" : "good", muted: totals.over90 === 0 },
@@ -86,7 +92,7 @@ export default async function AgedReceivablesPage({ searchParams }: { searchPara
           {/* ── The table: scrolls inside its own card on a narrow screen ── */}
           <section className={cardClass}>
             <div className={cardHeadClass}>What each client owes, {asAtWords}</div>
-            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">In {currency}. Aged from the due date, or the issue date if there is none.</p>
+            <p className="border-b border-[var(--line)] px-4 py-2 text-[0.75rem] text-[var(--ink-muted)]">In {currency}. Aged from the due date, or with none, the days to pay after issue.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-[0.8125rem]">
                 <thead>

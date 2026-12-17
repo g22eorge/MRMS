@@ -42,11 +42,12 @@ describe("needs action: one definition for the row and the list it opens", () =>
     const list = readFileSync("app/(app)/documents/invoices/page.tsx", "utf8");
     expect(list).toContain('agingFilter === "overdue"');
     // One rule for the count, the row label and the filter: issued, owed and
-    // a full day past an actual due date.
-    expect(list).toContain('const isOverdue = inv.status === "ISSUED" && Boolean(inv.dueDate)');
+    // a full day past its due date, by lib/finance/invoice-due.ts (AK2a).
+    expect(list).toContain('const isOverdue = inv.status === "ISSUED" && !isPaid && !isVoid && daysOverdue >= 1;');
+    expect(list).toContain("invoiceDueDate(inv, paymentTermsDays)");
     expect(list).toContain('if (agingFilter === "overdue") return base.filter((i) => i.isOverdue);');
     const data = readFileSync("app/(app)/dashboard/sections/needs-action-data.ts", "utf8");
-    expect(data).toContain("now.getTime() - inv.dueDate.getTime() >= DAY_MS");
+    expect(data).toContain("now.getTime() - invoiceDueDate(inv, termsDays).getTime() >= DAY_MS");
   });
 });
 

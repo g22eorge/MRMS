@@ -1,4 +1,5 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, jobAmountOwed } from "@/lib/commercial/amount-owed";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { roundMoney, toBaseAmount } from "@/lib/currency";
 import {
@@ -159,7 +160,7 @@ export async function loadNeedsActionData(params: {
       ? prisma.invoice.findMany({
           where: { orgId, ...branch, status: "ISSUED" },
           select: {
-            dueDate: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
+            dueDate: true, issuedAt: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
             creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
           },
           take: 5000,
@@ -261,16 +262,14 @@ export async function loadNeedsActionData(params: {
     readyOldestDays = Math.max(...readyJobs.map((j) => daysSince(readySince.get(j.id) ?? j.updatedAt, now)));
   }
 
-  // ── Invoices: past due, and owed with no due date (which can never go overdue) ──
-  let overdueInvCount = 0, overdueInvAmount = 0, noDueCount = 0, noDueAmount = 0;
+  // ── Invoices: a full day past due, by the one due-date rule (AK2a): with no
+  // due date, due the business's days to pay after issue.
+  let overdueInvCount = 0, overdueInvAmount = 0;
+  const termsDays = invoicing ? await paymentTermsDaysFor(orgId) : 0;
   for (const inv of issuedInvoices) {
     const owed = documentOwed(inv, baseCurrency).base.owed;
     if (owed <= 0) continue;
-    if (!inv.dueDate) {
-      noDueCount += 1;
-      noDueAmount += owed;
-    } else if (now.getTime() - inv.dueDate.getTime() >= DAY_MS) {
-      // A full day past due, as the invoice list's overdue filter counts it.
+    if (now.getTime() - invoiceDueDate(inv, termsDays).getTime() >= DAY_MS) {
       overdueInvCount += 1;
       overdueInvAmount += owed;
     }
@@ -337,9 +336,7 @@ export async function loadNeedsActionData(params: {
         {
           key: "overdue-invoices",
           label: "Overdue invoices",
-          sub: noDueCount > 0
-            ? `${plural(overdueInvCount, "invoice")} · ${noDueCount} more owed with no due date`
-            : plural(overdueInvCount, "invoice"),
+          sub: plural(overdueInvCount, "invoice"),
           count: overdueInvCount,
           amount: roundMoney(overdueInvAmount, baseCurrency),
           sev: "crit",
@@ -347,11 +344,6 @@ export async function loadNeedsActionData(params: {
         },
         { key: "accepted-quotes", label: "Accepted, not invoiced", sub: plural(acceptedQuotes.length, "quotation"), count: acceptedQuotes.length, amount: acceptedAmount, sev: "warn", href: "/documents/quotations?status=accepted" },
       );
-      // Shown on its own only when nothing is overdue, so the no-due-date
-      // invoices are not lost when the overdue row is empty.
-      if (overdueInvCount === 0 && noDueCount > 0) {
-        rows.push({ key: "no-due-date", label: "Owed, no due date", sub: plural(noDueCount, "invoice"), count: noDueCount, amount: roundMoney(noDueAmount, baseCurrency), sev: "warn", href: "/documents/invoices?status=ISSUED" });
-      }
     }
     if (jobs) {
       rows.push({ key: "ready", label: "Ready, not collected", sub: `${plural(readyJobs.length, "job")} · oldest ${readyOldestDays} days`, count: readyJobs.length, amount: readyAmount, sev: "info", href: "/jobs?status=READY_FOR_PICKUP" });

@@ -1,4 +1,5 @@
 import { InvoiceType, Prisma } from "@prisma/client";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
@@ -215,10 +216,13 @@ export async function candidateInvoiceIds(params: {
   overdueAt?: Date;
 }): Promise<string[]> {
   const { orgId, baseCurrency, overdueAt } = params;
+  // With no due date, due "Days a client has to pay" after issue (AK2a).
+  const termsDays = overdueAt ? await paymentTermsDaysFor(orgId) : 0;
   const rows = overdueAt
     ? await prisma.$queryRaw<{ id: string }[]>`
         SELECT i.id FROM "Invoice" i
-        WHERE i."orgId" = ${orgId} AND i."status" = 'ISSUED' AND i."dueDate" < ${overdueAt}
+        WHERE i."orgId" = ${orgId} AND i."status" = 'ISSUED'
+          AND COALESCE(i."dueDate", i."issuedAt" + make_interval(days => ${termsDays}::int)) < ${overdueAt}
           AND i."totalAmount" * (CASE
                 WHEN UPPER(COALESCE(NULLIF(TRIM(i.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
                 WHEN i."exchangeRateToBase" > 0 THEN i."exchangeRateToBase"
@@ -276,14 +280,15 @@ export async function listOverdueInvoices(params: { orgId: string; baseCurrency:
   if (!ids.length) return [];
   const rows = await prisma.invoice.findMany({
     where: { orgId: params.orgId, ...(params.branchId ? { branchId: params.branchId } : {}), id: { in: ids } },
-    select: { ...OWED_ROW_SELECT, invoiceNumber: true, dueDate: true },
-    orderBy: { dueDate: "asc" },
+    select: { ...OWED_ROW_SELECT, invoiceNumber: true, dueDate: true, issuedAt: true },
   });
+  const termsDays = await paymentTermsDaysFor(params.orgId);
   return rows.flatMap((row) => {
     const owed = documentOwed(row, params.baseCurrency).base.owed;
-    if (owed <= 0 || !row.dueDate) return [];
-    return [{ invoice: row.invoiceNumber, owed, daysOverdue: Math.floor((params.now.getTime() - row.dueDate.getTime()) / 86_400_000) }];
-  });
+    if (owed <= 0) return [];
+    const due = invoiceDueDate(row, termsDays);
+    return [{ invoice: row.invoiceNumber, owed, daysOverdue: Math.floor((params.now.getTime() - due.getTime()) / 86_400_000) }];
+  }).sort((a, b) => b.daysOverdue - a.daysOverdue);
 }
 
 /** What customers owe, in base currency, by the one rule above. */

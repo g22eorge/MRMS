@@ -53,7 +53,7 @@ describe("receivables and overdue SQL", () => {
   });
 
   it("counts issued invoices only, and sales only once money was taken on them", () => {
-    expect(src).toContain(`i."status" = 'ISSUED' AND i."dueDate" <`);
+    expect(src).toContain(`COALESCE(i."dueDate", i."issuedAt" + make_interval(days => \${termsDays}::int)) < \${overdueAt}`);
     expect(src).toContain(`WHERE i."orgId" = \${orgId} AND i."status" = 'ISSUED'\n`);
     expect(src).not.toContain(`i."status" NOT IN ('VOID', 'DRAFT')`);
     expect(src).toContain(`s."status" NOT IN ('VOID', 'RETURNED')`);

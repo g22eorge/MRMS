@@ -22,6 +22,7 @@ import { recordAudit } from "@/lib/audit/record";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { plainCode } from "@/lib/ui/plain-words";
+import { templateName } from "@/lib/notifications/template-names";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
@@ -497,7 +498,7 @@ export default async function NotificationTemplatesPage({
                   <span className="shrink-0">{t.builtIn ? <StatusBadge tone="neutral">Built in</StatusBadge> : <StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge>}</span>
                 </div>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                  {channelWords(t.channel)}, {plainCode(t.key).toLowerCase()}
+                  {channelWords(t.channel)}, {templateName(t.key).toLowerCase()}
                 </p>
               </div>
               <div className="shrink-0">{changeLink(t)}</div>
@@ -510,7 +511,7 @@ export default async function NotificationTemplatesPage({
               cell: (t) => (
                 <div className="min-w-0">
                   <a href={`#edit-${t.id}`} className="font-semibold text-[var(--ink)] hover:underline [overflow-wrap:anywhere]">{t.label}</a>
-                  <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{plainCode(t.key)}</p>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{templateName(t.key)}</p>
                 </div>
               ),
             },
@@ -722,7 +723,7 @@ export default async function NotificationTemplatesPage({
             // Nothing goes while the repair is outsourced (AJ1d).
             const outsourced = OUTSOURCING_STATUSES.has(status as unknown as JobStatus);
             const clientGets = outsourced ? [] : [
-              clientWhatsApp ? `WhatsApp${p.whatsappEnabled && p.templateKey ? ` ("${plainCode(p.templateKey)}")` : ""}` : null,
+              clientWhatsApp ? `WhatsApp${p.whatsappEnabled && p.templateKey ? ` ("${templateName(p.templateKey)}")` : ""}` : null,
               p.emailEnabled ? "email" : null,
             ].filter(Boolean);
             const summary = [
@@ -765,7 +766,7 @@ export default async function NotificationTemplatesPage({
                       <select id={pid("template")} name="templateKey" aria-label={`Message template for ${status.replaceAll("_", " ").toLowerCase()}`} defaultValue={p.templateKey ?? ""} className={field}>
                         <option value="">No message chosen</option>
                         {templateKeys.map((k) => (
-                          <option key={k} value={k}>{plainCode(k)}</option>
+                          <option key={k} value={k}>{templateName(k)}</option>
                         ))}
                       </select>
                     </div>

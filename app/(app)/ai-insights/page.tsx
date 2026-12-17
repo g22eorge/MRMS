@@ -44,8 +44,10 @@ function TodayFigures({ today, currency }: { today: Today; currency: string }) {
     today.collectedYesterday === 0 && today.collected === 0
       ? "Nothing yesterday either"
       : `${formatMoneyCompact(Math.abs(vsYesterday), currency)} ${vsYesterday >= 0 ? "more" : "less"} than yesterday`;
-  const spentSub = `${formatMoneyCompact(today.expensesPaid, currency)} expenses, ${formatMoneyCompact(today.supplierPaid, currency)} to suppliers`;
-  const netSub = "Collected less spent";
+  // The split only says something when both parts are spent (AK2b).
+  const spentSub = today.expensesPaid > 0 && today.supplierPaid > 0
+    ? `${formatMoneyCompact(today.expensesPaid, currency)} expenses, ${formatMoneyCompact(today.supplierPaid, currency)} to suppliers`
+    : today.supplierPaid > 0 ? "To suppliers" : today.expensesPaid > 0 ? "Expenses" : undefined;
   const collected = formatMoneyCompact(today.collected, currency);
   const spent = formatMoneyCompact(today.spent, currency);
   const net = formatMoneyCompact(today.netCash, currency);
@@ -60,7 +62,7 @@ function TodayFigures({ today, currency }: { today: Today; currency: string }) {
         cards={[
           { label: "Collected today", value: collected, sub: collectedSub, href: "/finance" },
           { label: "Spent today", value: spent, sub: spentSub, href: "/finance/expenses" },
-          { label: "Left over today", value: net, sub: netSub },
+          { label: "Left over today", value: net },
         ]}
       />
 
@@ -85,7 +87,6 @@ function TodayFigures({ today, currency }: { today: Today; currency: string }) {
           <div className="flex items-start justify-between gap-3 px-4 py-2.5">
             <span className="min-w-0">
               <span className={`block ${rowLabel}`}>Left over</span>
-              <span className={`block ${rowSub}`}>{netSub}</span>
             </span>
             <span className={rowValue}>{net}</span>
           </div>
@@ -161,33 +162,6 @@ function FindingsCard({ title, items, empty }: { title: string; items: Finding[]
   );
 }
 
-/**
- * The action list. Numbered, unlike the findings, because here the order is
- * the content: a reader who does only the first one has done the most useful
- * thing available.
- */
-function ActionCard({ title, items, empty }: { title: string; items: string[]; empty: string }) {
-  return (
-    <section className={cardClass}>
-      <h2 className={cardHead}>{title}</h2>
-      {items.length ? (
-        <ol className="divide-y divide-[var(--line)]">
-          {items.map((item, i) => (
-            <li key={item} className="flex gap-3 px-4 py-2.5">
-              <span className="w-4 shrink-0 text-right text-[0.8125rem] font-semibold tabular-nums leading-5 text-[var(--ink-muted)]">
-                {i + 1}
-              </span>
-              <span className="min-w-0 text-[0.8125rem] leading-5 text-[var(--ink)]">{item}</span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">{empty}</p>
-      )}
-    </section>
-  );
-}
-
 export default async function AiInsightsPage() {
   const { user } = await getCurrentUserRole();
   if (!pageAdmits("/ai-insights", user)) redirect("/dashboard");
@@ -199,21 +173,9 @@ export default async function AiInsightsPage() {
     getOrgModules(user.orgId) as Promise<Set<string>>,
     hasAnyRecords(user.orgId),
   ]);
-  const { currency, repairs, sales, finance, inventory } = data;
-  const targetProgress = sales.targetProgressPct !== null ? Math.min(999, sales.targetProgressPct) : null;
+  const { currency } = data;
 
   const findings = findingsFor(data, modules, user);
-
-  const recommendations = [
-    inventory.lowStockParts ? "Order the low-stock parts you need most." : null,
-    repairs.overdueJobs ? "Go through every overdue job: who has it and what is holding it up." : null,
-    repairs.awaitingApproval ? "Call the clients who have not approved yet." : null,
-    finance.receivables > 0 ? "Collect the oldest and largest unpaid invoices first." : null,
-    inventory.openPurchaseOrders ? "Confirm delivery dates for orders not yet received." : null,
-    sales.openLeads ? "Follow up open leads, most valuable first." : null,
-    targetProgress !== null && targetProgress < 80 ? "Sales are below 80% of target. Follow up quotes that have not become sales." : null,
-    repairs.completedThisMonth ? "Compare how long each technician takes and what outside repairs cost." : null,
-  ].filter((item): item is string => Boolean(item));
 
   return (
     <InsightsWorkspace
@@ -226,10 +188,9 @@ export default async function AiInsightsPage() {
           <TodayFigures today={data.today} currency={currency} />
 
           {/* This page keeps what only it has: today, what needs attention,
-              what to do next and the question box. The rest lives in Reports,
+              and the question box; each finding says what to do (AK2c). The rest lives in Reports,
               Finance and the dashboard. */}
           <FindingsCard title="Needs your attention" items={findings} empty="Nothing urgent in your figures right now." />
-          <ActionCard title="What to do next" items={recommendations} empty="Nothing to act on today." />
         </>
         )
       }

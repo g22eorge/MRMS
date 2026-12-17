@@ -19,15 +19,20 @@ describe("computeInvoiceDaysOverdue()", () => {
     ).toBe(13);
   });
 
-  it("falls back to issued date when due date is missing", () => {
+  // One rule (AK2a): with no due date, due the business's days to pay after issue.
+  it("with no due date, counts from the issue date plus the days to pay", () => {
     const now = new Date("2026-07-14T12:00:00Z");
     expect(
       computeInvoiceDaysOverdue({
         dueDate: null,
         issuedAt: new Date("2026-07-10T12:00:00Z"),
         now,
+        paymentTermsDays: 2,
       }),
-    ).toBe(4);
+    ).toBe(2);
+    expect(
+      computeInvoiceDaysOverdue({ dueDate: null, issuedAt: new Date("2026-07-10T12:00:00Z"), now }),
+    ).toBe(-26);
   });
 });
 

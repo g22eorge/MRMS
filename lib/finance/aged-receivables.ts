@@ -1,4 +1,5 @@
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type OwedDocument } from "@/lib/commercial/amount-owed";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { clientDisplayName } from "@/lib/client-name";
 import { roundMoney } from "@/lib/currency";
 import { candidateInvoiceIds, candidateSaleIds } from "@/lib/finance/reconciliation";
@@ -47,7 +48,7 @@ export function calendarDaysBetween(from: Date, to: Date, zone: string = DEFAULT
   return Math.round((utcDay(to) - utcDay(from)) / DAY_MS);
 }
 
-/** Days past the due date (or past the issue date, with no due date). Zero or less: not yet due. */
+/** Days past the due date (loadReceivableDocuments fills it in by lib/finance/invoice-due.ts). Zero or less: not yet due. */
 export function daysOverdue(doc: { dueDate?: Date | null; issuedAt: Date }, asAt: Date, zone: string = DEFAULT_ZONE): number {
   return calendarDaysBetween(doc.dueDate ?? doc.issuedAt, asAt, zone);
 }
@@ -150,11 +151,15 @@ export async function loadReceivableDocuments(params: {
       : Promise.resolve([]),
   ]);
   const owedOn = (doc: OwedDocument) => documentOwed(doc, baseCurrency).base.owed;
+  // The one due-date rule (AK2a): a document with no due date is due the
+  // business's days to pay after it was issued. A sale on credit has none.
+  const termsDays = await paymentTermsDaysFor(orgId);
+  const due = (doc: { dueDate?: Date | null; issuedAt: Date }) => invoiceDueDate(doc, termsDays);
   const nameOf = (client: { fullName: string; organization: string | null } | null) =>
     client ? clientDisplayName(client, NO_CLIENT) : NO_CLIENT;
   return [
-    ...invoices.map((i) => ({ clientId: i.clientId, clientName: nameOf(i.client), owed: owedOn(i), dueDate: i.dueDate, issuedAt: i.issuedAt })),
-    ...sales.map((s) => ({ clientId: s.clientId, clientName: nameOf(s.client), owed: owedOn(s), dueDate: null, issuedAt: s.createdAt })),
+    ...invoices.map((i) => ({ clientId: i.clientId, clientName: nameOf(i.client), owed: owedOn(i), dueDate: due(i), issuedAt: i.issuedAt })),
+    ...sales.map((s) => ({ clientId: s.clientId, clientName: nameOf(s.client), owed: owedOn(s), dueDate: due({ issuedAt: s.createdAt }), issuedAt: s.createdAt })),
   ].filter((doc) => doc.owed > 0);
 }
 

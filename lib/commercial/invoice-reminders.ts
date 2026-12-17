@@ -1,4 +1,5 @@
 import { OutboundMessageType } from "@prisma/client";
+import { DEFAULT_PAYMENT_TERMS_DAYS, invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 
 import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatMoney } from "@/lib/currency";
@@ -67,10 +68,12 @@ export function computeInvoiceDaysOverdue(args: {
   dueDate: Date | null;
   issuedAt: Date;
   now?: Date;
+  /** The business's days to pay, for an invoice with no due date (AK2a). */
+  paymentTermsDays?: number;
 }): number {
   const now = args.now ?? new Date();
-  const dueOrIssued = args.dueDate ?? args.issuedAt;
-  return Math.floor((now.getTime() - dueOrIssued.getTime()) / 86400000);
+  const due = invoiceDueDate(args, args.paymentTermsDays ?? DEFAULT_PAYMENT_TERMS_DAYS);
+  return Math.floor((now.getTime() - due.getTime()) / 86400000);
 }
 
 export function matchesOverdueAgingBucket(daysOverdue: number, bucket: OverdueAgingBucket): boolean {
@@ -144,6 +147,7 @@ export async function dispatchOverdueInvoiceReminder(
   const daysOverdue = computeInvoiceDaysOverdue({
     dueDate: invoice.dueDate,
     issuedAt: invoice.issuedAt,
+    paymentTermsDays: await paymentTermsDaysFor(orgId),
   });
   if (daysOverdue <= 0) {
     return {
@@ -286,9 +290,10 @@ async function bucketCandidates(scope: BucketReminderScope) {
     take: 200,
   });
   const baseCurrency = await orgBaseCurrency(scope.orgId);
+  const paymentTermsDays = await paymentTermsDaysFor(scope.orgId);
   const reached = (invoice: (typeof invoices)[number]) =>
     outstandingBalance(invoice, baseCurrency) > 0 &&
-    matchesOverdueAgingBucket(computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt }), scope.bucket);
+    matchesOverdueAgingBucket(computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt, paymentTermsDays }), scope.bucket);
   return { invoices, baseCurrency, reached };
 }
 

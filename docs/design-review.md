@@ -1710,3 +1710,54 @@ assessment report and the till receipt.
 - [x] AJ5a. "Walk-in" where the other documents say "Walk-in customer";
       "PAYMENT" in capitals.
       Done: "Walk-in customer". "Payment" keeps the small-capitals label style every document uses.
+
+## AK. Reports and Ask Duukar, read (2026-12-17)
+
+Reports (Money, Repairs, Sales, Team), Ask Duukar and the morning email on the
+test build. Each figure was checked against the database and against the
+other pages that show it. Money in, profit, owed, jobs in progress, jobs
+finished and jobs given out all agree.
+
+### Reports
+
+- [x] AK1a. Profit's caption is the margin after direct costs ("100% left
+      after direct costs, healthy"), not the profit's share of money in (18%).
+- [x] AK1b. "Left after direct costs" says "of money in less VAT" when there
+      is no VAT.
+- [x] AK1c. Two minus signs: "− UGX 1.4M" and "-UGX 505K".
+- [x] AK1d. Reports and Profit and loss name the same lines differently:
+      "Paid to outside technicians" / "External repairs", "Cost of items
+      sold" / "Cost of goods sold", "Running costs" / "Expenses".
+- [x] AK1e. Repairs: "2 days 12 hrs" runs out of its card.
+- [x] AK1f. Sales: "New clients 15" over "13 of 15 clients came back" mixes
+      two groups: clients added, and clients served.
+- [x] AK1g. "0 won of 1 leads".
+- [x] AK1h. Money by person adds up to UGX 820K against UGX 1.8M money in:
+      money credited to nobody is not shown.
+- [x] AK1i. Aged receivables: "1 client" counts "No client on the document".
+
+### Ask Duukar and the morning email
+
+- [x] AK2a. Overdue: the aged receivables report counts an invoice with no
+      due date from its issue date (UGX 2.5M overdue); Ask Duukar, the
+      dashboard line and the morning email count only invoices with a due
+      date (nothing overdue).
+- [x] AK2b. "Spent today UGX 0" over "UGX 0 expenses, UGX 0 to suppliers";
+      "Left over today" explains its sum.
+- [x] AK2c. "What to do next" repeats the findings above it, and adds steps
+      for things nobody looked at.
+- [x] AK2d. Checked, no change: the morning email names the business as
+      every client message does (the organisation's name).
+
+Decided (owner, 2026-12-17): an invoice with no due date is due "Days a
+client has to pay" after issue, on every page (`lib/finance/invoice-due.ts`);
+"What to do next" is removed, since each finding says what to do. Reports now
+use the Profit and loss names; Profit's caption is its share of money in;
+money by person has a "Not credited to anyone" row.
+
+### Templates
+
+- [x] AK3a. Under each message its code shows as "Ready for pickup nudge 1",
+      "Front desk approved", "Job created". Now named in words
+      (`lib/notifications/template-names.ts`), in the list and in "Message to
+      send".

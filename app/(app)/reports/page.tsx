@@ -549,6 +549,18 @@ export default async function ReportsPage({
     if (e) e.target = target;
   }
   const staffRevRows = [...staffRevenueMap.values()].sort((a, b) => b.total - a.total);
+  // Money that names nobody, so the table adds up to money in (AK1h).
+  const creditedSum = (pick: (r: (typeof staffRevRows)[number]) => number) => staffRevRows.reduce((sum, r) => sum + pick(r), 0);
+  const notCredited = {
+    name: "Not credited to anyone",
+    repairRev: Math.max(0, received.repairs - creditedSum((r) => r.repairRev)),
+    posRev: Math.max(0, received.pos - creditedSum((r) => r.posRev)),
+    invoiceRev: Math.max(0, received.otherInvoices - creditedSum((r) => r.invoiceRev)),
+    total: 0,
+    target: 0,
+  };
+  notCredited.total = notCredited.repairRev + notCredited.posRev + notCredited.invoiceRev;
+  const staffRevTableRows = notCredited.total > 0 && staffRevRows.length > 0 ? [...staffRevRows, notCredited] : staffRevRows;
   const teamTargetRevenue = periodTargets.team;
   // Measured on revenue (money received less refunds), as every target is.
   const teamTargetPct = percentOfTarget(byPerson.total, teamTargetRevenue);
@@ -627,14 +639,15 @@ export default async function ReportsPage({
   const turnaroundLabel = (hrs: number) => {
     const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     if (hrs < 24) return plural(Math.round(hrs), "hour");
-    const rest = Math.floor(hrs % 24);
-    return rest > 0 ? `${plural(Math.floor(hrs / 24), "day")} ${plural(rest, "hr")}` : plural(Math.floor(hrs / 24), "day");
+    // "2.5 days", not "2 days 12 hrs", which ran out of its card (AK1e).
+    const d = Math.round((hrs / 24) * 10) / 10;
+    return `${d} ${d === 1 ? "day" : "days"}`;
   };
 
   const tabExports = tab === "business" ? businessExports : tab === "operations" ? operationsExports : tab === "commercial" ? commercialExports : teamExports;
 
   const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-  const marginWord = grossMarginPct >= 60 ? "healthy" : grossMarginPct >= 40 ? "thin" : "low";
+  const netMarginPct = totalAllChannels > 0 ? Math.round((netProfit / totalAllChannels) * 100) : 0;
   const quoteWord = quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low";
   const moneyInNote =
     moneyInChangePct === null
@@ -707,14 +720,15 @@ export default async function ReportsPage({
           <Figures
             items={[
               { label: "Money in", value: formatMoneyCompact(totalAllChannels, currency), href: "/finance", sub: moneyInNote },
-              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: vatTotal !== 0 ? "Costs, running costs and VAT owed" : "Costs and running costs" },
+              { label: "Money out", value: formatMoneyCompact(totalAllChannels - netProfit, currency), sub: vatTotal !== 0 ? "Costs, expenses and VAT owed" : "Costs and expenses" },
               {
                 label: "Profit",
                 value: formatMoneyCompact(netProfit, currency),
                 loss: netProfit < 0,
                 href: "/finance/reports/pl",
-                sub: netProfit < 0 ? "More went out than came in" : `${grossMarginPct}% left after direct costs, ${marginWord}`,
-                note: netProfit < 0 ? undefined : <ToneNote tone={rateTone(grossMarginPct, 60, 40)}>{grossMarginPct}% left after direct costs, {marginWord}</ToneNote>,
+                // The profit's own share of money in: the caption used to be the
+                // margin after direct costs, 100% over a profit of 18% (AK1a).
+                sub: netProfit < 0 ? "More went out than came in" : `${netMarginPct}% of money in`,
               },
               {
                 label: "Owed to you",
@@ -744,14 +758,14 @@ export default async function ReportsPage({
                   ? [{ key: "vat", label: "VAT owed to the tax office", hint: "The VAT inside money in; not yours to keep", period: vatTotal, ytd: ytdVatTotal, kind: "negative" } as PlRow]
                   : []),
                 ...(cashOutExternal > 0 || ytdCashOutExternal > 0
-                  ? [{ key: "externalCost", label: "Paid to outside technicians", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
+                  ? [{ key: "externalCost", label: "External repairs", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
                   : []),
                 ...(cogsTotal > 0 || ytdCogsTotal > 0
-                  ? [{ key: "cogs", label: "Cost of items sold", hint: "What the stock you sold cost you", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
+                  ? [{ key: "cogs", label: "Cost of goods sold", hint: "What the stock you sold cost you", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
                   : []),
-                { key: "grossProfit", label: "Left after direct costs", hint: `${grossMarginPct}% of money in less VAT`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
+                { key: "grossProfit", label: "Left after direct costs", hint: vatTotal !== 0 || ytdVatTotal !== 0 ? `${grossMarginPct}% of money in less VAT` : `${grossMarginPct}% of money in`, period: grossProfit, ytd: ytdGrossProfit, kind: "subtotal" },
                 ...(expensesTotal > 0 || ytdExpensesTotal > 0
-                  ? [{ key: "expenses", label: "Running costs", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
+                  ? [{ key: "expenses", label: "Expenses", period: expensesTotal, ytd: ytdExpensesTotal, kind: "negative" } as PlRow]
                   : []),
                 ...(bankChargesTotal > 0 || ytdBankChargesTotal > 0
                   ? [{ key: "bankCharges", label: "Bank and transfer charges", hint: "Fees on payments to suppliers", period: bankChargesTotal, ytd: ytdBankChargesTotal, kind: "negative" } as PlRow]
@@ -775,7 +789,9 @@ export default async function ReportsPage({
                 }
                 const weight = row.kind === "total" ? "font-black" : "font-bold";
                 const ink = value < 0 ? lossText : "text-[var(--ink)]";
-                return <span className={`${weight} tabular-nums ${ink}`}>{formatMoneyCompact(value, currency)}</span>;
+                // One minus sign on the page: a loss prints "− UGX 505K", as the
+                // cost lines do, not "-UGX 505K" (AK1c).
+                return <span className={`${weight} tabular-nums ${ink}`}>{value < 0 ? "− " : ""}{formatMoneyCompact(Math.abs(value), currency)}</span>;
               }
 
               return (
@@ -801,7 +817,7 @@ export default async function ReportsPage({
                           <p className="min-w-0">{row.hint ?? ""}</p>
                           {period !== "year" ? (
                             <p className="shrink-0 whitespace-nowrap tabular-nums">
-                              {yearSoFarLabel}: {row.kind === "negative" ? "− " : ""}{formatMoneyCompact(row.ytd, currency)}
+                              {yearSoFarLabel}: {row.kind === "negative" || row.ytd < 0 ? "− " : ""}{formatMoneyCompact(Math.abs(row.ytd), currency)}
                             </p>
                           ) : null}
                         </div>
@@ -1050,14 +1066,16 @@ export default async function ReportsPage({
                 label: "New clients",
                 value: newClientsCount,
                 href: "/clients",
-                sub: uniqueClientsCount > 0 ? `${returningClientRows.length} of ${uniqueClientsCount} clients came back` : "Joined in this period",
+                // Added in the period; the clients served are a different group, so they
+                // are counted as such (AK1f).
+                sub: uniqueClientsCount > 0 ? `${uniqueClientsCount} served, ${returningClientRows.length} of them before` : "Added in this period",
               },
               {
                 label: "Leads won",
                 value: totalLeads > 0 ? `${leadConversion}%` : "—",
                 href: "/sales/leads",
-                sub: totalLeads > 0 ? `${wonLeads} won of ${totalLeads} leads` : "No leads yet",
-                note: totalLeads > 0 ? <ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} leads</ToneNote> : undefined,
+                sub: totalLeads > 0 ? `${wonLeads} won of ${totalLeads} ${totalLeads === 1 ? "lead" : "leads"}` : "No leads yet",
+                note: totalLeads > 0 ? <ToneNote tone={rateTone(leadConversion, 50, 25)}>{wonLeads} won of {totalLeads} {totalLeads === 1 ? "lead" : "leads"}</ToneNote> : undefined,
               },
               {
                 label: "Quotes accepted",
@@ -1089,7 +1107,7 @@ export default async function ReportsPage({
                 <DataTable
                   frameless
                   dense
-                  rows={staffRevRows}
+                  rows={staffRevTableRows}
                   getRowKey={(row) => row.name}
                   empty="Nobody has brought in money in this period yet."
                   renderMobileCard={(row) => (
