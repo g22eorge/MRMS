@@ -13,7 +13,11 @@ import { isCareDomain } from "@/lib/org";
  */
 export const DUUKAR_ANDROID_PACKAGE = "com.duukar.app";
 
-export const DUUKAR_ANDROID_FINGERPRINTS: readonly string[] = [];
+export const DUUKAR_ANDROID_FINGERPRINTS: readonly string[] = [
+  // Upload key (~/Duukar-Android/android.keystore, alias "android"), made 2026-12-17.
+  // Add Play's app signing key here once the app is in Play Console.
+  "4B:6C:75:F5:03:40:D4:D3:21:02:9E:0A:97:DF:21:49:0A:F1:EF:67:26:CA:5E:2C:71:2E:B0:90:AE:D9:38:13",
+];
 
 type AssetLink = {
   relation: string[];

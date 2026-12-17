@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DUUKAR_ANDROID_PACKAGE, assetLinksFor } from "@/lib/android-app";
+import { DUUKAR_ANDROID_FINGERPRINTS, DUUKAR_ANDROID_PACKAGE, assetLinksFor } from "@/lib/android-app";
 
 const PRINT = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
 
@@ -24,6 +24,12 @@ describe("/.well-known/assetlinks.json", () => {
 
   test("no fingerprint yet, no app listed", () => {
     expect(assetLinksFor("duukar.com", [])).toEqual([]);
+  });
+
+  test("the saved fingerprints are SHA-256 in the form Android reads", () => {
+    expect(DUUKAR_ANDROID_FINGERPRINTS.length).toBeGreaterThan(0);
+    for (const print of DUUKAR_ANDROID_FINGERPRINTS) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    expect(assetLinksFor("duukar.com")[0].target.sha256_cert_fingerprints).toEqual([...DUUKAR_ANDROID_FINGERPRINTS]);
   });
 
   test("the proxy lets Android read it without signing in", () => {
