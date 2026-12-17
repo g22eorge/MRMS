@@ -55,7 +55,8 @@ export async function AppFrame({
 }) {
   const { session, user, orgId, org } = workspace;
 
-  const isPlatformAdmin = checkIsPlatformAdmin(user.email);
+  // The console's rule: the address and the ADMIN role (AO).
+  const isPlatformAdmin = checkIsPlatformAdmin(user.email) && user.role === "ADMIN";
 
   // ── Billing enforcement ───────────────────────────────────────────────────
   // One definition of "read-only", the one every write is checked against

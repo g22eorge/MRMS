@@ -39,6 +39,7 @@ export function DocListToolbar({
   extra,
   phoneExtra,
   filters = [],
+  phoneFiltersInExtra = false,
   navLabel = "Filter by status",
 }: {
   action: string;
@@ -57,8 +58,12 @@ export function DocListToolbar({
   phoneExtra?: ReactNode;
   /** Dropdowns shown beside the search on a laptop and under it on a phone. */
   filters?: DocListFilter[];
+  /** On a phone, leave the dropdowns out of the toolbar: the page puts them
+   *  behind a Filters button in phoneExtra instead (AM1). */
+  phoneFiltersInExtra?: boolean;
   navLabel?: string;
 }) {
+  const phoneFilters = phoneFiltersInExtra ? [] : filters;
   const hiddenInputs = Object.entries(hidden)
     .filter(([, v]) => v)
     .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
@@ -133,14 +138,14 @@ export function DocListToolbar({
           {phonePrimary}
         </div>
         <div className={phoneExtra ? "relative flex items-center gap-2" : undefined}>
-          <div className={`${phoneExtra ? "min-w-0 flex-1" : ""} ${filters.length ? "grid grid-cols-2 gap-2" : ""}`.trim() || undefined}>
+          <div className={`${phoneExtra ? "min-w-0 flex-1" : ""} ${phoneFilters.length ? "grid grid-cols-2 gap-2" : ""}`.trim() || undefined}>
             <StatusSelect
               label={navLabel}
               className="w-full"
               active={tabs.find((t) => t.active)?.key ?? null}
               options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
             />
-            {filters.map((f) => (
+            {phoneFilters.map((f) => (
               <StatusSelect key={f.label} label={f.label} active={f.active} options={f.options} className="w-full" />
             ))}
           </div>

@@ -54,6 +54,6 @@ export function followUpDigest(names: string[]): string {
   const shown = names.slice(0, 3).join(", ");
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
   return names.length === 1
-    ? `${shown} is due a follow-up today.`
-    : `${names.length} leads are due a follow-up today: ${shown}${more}.`;
+    ? `${shown} is due a follow-up.`
+    : `${names.length} leads are due a follow-up: ${shown}${more}.`;
 }

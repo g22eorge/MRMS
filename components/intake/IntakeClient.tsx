@@ -729,7 +729,7 @@ export function IntakeClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search requests"
-              placeholder="Search client, phone, device or request number"
+              placeholder="Search name, phone or device"
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </div>

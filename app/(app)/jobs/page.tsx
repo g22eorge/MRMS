@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -559,6 +560,24 @@ export default async function JobsPage({
         navLabel="Show jobs"
         tabs={tabs}
         filters={listFilters}
+        phoneFiltersInExtra
+        phoneExtra={
+          // On a phone the dropdowns and the order sit behind a Filters
+          // button; in the open they filled a third of the screen (AM1).
+          <FilterDisclosure active={hasAdvancedFilters}>
+            <div className="space-y-2">
+              {[...listFilters, { label: "Order", active: sort === "job_number_desc" ? "job_number_desc" : "received_desc", options: orderOptions }].map((f) => (
+                <label key={f.label} className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  {f.label}
+                  <StatusSelect label={f.label} active={f.active} options={f.options} className="mt-1 w-full" />
+                </label>
+              ))}
+              {hasAdvancedFilters ? (
+                <Link href="/jobs" className="inline-block pt-1 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">Clear filters</Link>
+              ) : null}
+            </div>
+          </FilterDisclosure>
+        }
         extra={
           !isExternalTech ? (
             <>
@@ -582,20 +601,14 @@ export default async function JobsPage({
         }
       />
 
-      {/* Phone only: the order, and clearing a search. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">
-        <StatusSelect label="Order" active={sort === "job_number_desc" ? "job_number_desc" : "received_desc"} options={orderOptions} className="!h-9 text-[0.8125rem] font-medium" />
-        {q ? (
+      {/* Phone only: clearing a search. */}
+      {q ? (
+        <div className="flex flex-wrap items-center gap-2 lg:hidden">
           <Link href={clearSearchHref} className="px-1 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
             Clear search
           </Link>
-        ) : null}
-        {hasAdvancedFilters ? (
-          <Link href="/jobs" className="ml-auto px-1 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)]">
-            Clear filters
-          </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {hasAdvancedFilters ? (
         <div className="hidden justify-end lg:flex">
           <Link href="/jobs" className="text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Clear filters</Link>

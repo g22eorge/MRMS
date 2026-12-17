@@ -5,6 +5,7 @@
  * outbox like any other. It adds nobody to the campaign.
  */
 import { prisma } from "@/lib/prisma";
+import { phoneLookupVariants } from "@/lib/phone";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { campaignMessage } from "@/lib/campaigns/message";
 import { insideReplyWindow, replyWindowStart, whatsappKey } from "@/lib/campaigns/rules";
@@ -43,6 +44,16 @@ export async function sendCampaignTest(
   const recipient = testRecipient(campaign.type, typed);
   if ("error" in recipient) return { ok: false, error: recipient.error };
   const to = recipient.to;
+
+  // Someone who replied STOP gets no campaign, a test one included (AN3).
+  const match = campaign.type === "EMAIL"
+    ? { email: { equals: to, mode: "insensitive" as const } }
+    : { phone: { in: phoneLookupVariants(to) } };
+  const [optedClient, optedLead] = await Promise.all([
+    prisma.client.findFirst({ where: { orgId, campaignOptOutAt: { not: null }, ...match }, select: { id: true } }),
+    prisma.lead.findFirst({ where: { orgId, campaignOptOutAt: { not: null }, ...match }, select: { id: true } }),
+  ]);
+  if (optedClient || optedLead) return { ok: false, error: `Not sent: ${to} asked not to get offers.` };
 
   let wroteRecently = false;
   let template: { name: string; language: string } | null = null;

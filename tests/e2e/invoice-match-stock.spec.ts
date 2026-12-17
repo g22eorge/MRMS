@@ -6,7 +6,16 @@ import { docNo } from "../../lib/document-number-display";
 
 /** Goods on an invoice come from stock: asked when it is written, matched afterwards when it was not. */
 const prisma = new PrismaClient();
-test.afterAll(() => prisma.$disconnect());
+// Each run adds suppliers, and the plan allows 100 active ones: past that,
+// "Add supplier" is refused and these tests fail. Archive what the tests
+// made, as a person would, before and after.
+const archiveTestSuppliers = () =>
+  prisma.supplier.updateMany({ where: { name: { startsWith: "E2E " }, isActive: true }, data: { isActive: false } });
+test.beforeAll(archiveTestSuppliers);
+test.afterAll(async () => {
+  await archiveTestSuppliers();
+  await prisma.$disconnect();
+});
 
 async function stocked(orgId: string, name: string, qty: number) {
   // A freshly seeded database has no location until the app first needs one.

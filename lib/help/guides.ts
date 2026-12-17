@@ -91,11 +91,11 @@ export const GUIDES: Guide[] = [
     title: "Book in a repair",
     summary: "Opens a new job for a device a client has brought in.",
     steps: [
-      "Open Jobs and choose New Job, or go to the dashboard and tap New Job.",
-      "Step 1, Client Info: tap Find Existing Client to pick a client you already have, or type the new client's name and phone number.",
-      "Step 2, Device Info: enter the device type, brand and model, and any serial number.",
-      "Step 3, Issue: describe the fault in the client's words and note the condition of the device.",
-      "Step 4, Review: check the details, then create the job. The job page opens, ready for a technician.",
+      "Open Jobs and choose New job, or tap New job on the dashboard.",
+      "Client: search under Find a client, or type the new client's name and phone number.",
+      "Device: enter the device type, brand and model, any serial number, and its condition on arrival.",
+      "Issue: describe the fault in the client's words.",
+      "Review: check the details, then create the job. The job page opens, ready for a technician.",
     ],
     link: { href: "/jobs/new", label: "New job" },
   },
@@ -105,9 +105,9 @@ export const GUIDES: Guide[] = [
     title: "Accept a repair request sent from the website",
     summary: "Clients can send a repair request from your public page. Each one waits in Intake until someone accepts it.",
     steps: [
-      "Open Intake. New requests are listed under Repair Requests.",
+      "Open Intake. New requests are under Pending.",
       "Open a request to read what the client sent.",
-      "Tap Approve to turn it into a job. The client's details are carried over.",
+      "Tap Approve, then Convert to job. The client's details are carried over.",
     ],
     link: { href: "/intake", label: "Intake" },
   },
@@ -119,10 +119,10 @@ export const GUIDES: Guide[] = [
     steps: [
       "Open the job from the Jobs list.",
       "On the Work tab, record the diagnosis or the work done.",
-      "Use the Save and advance button to save and move the job to the next stage in one step, or change the status at the top of the job.",
+      "While diagnosing, Save & advance saves and moves the job on in one step. Otherwise change the status at the top of the job.",
       "When the device is fixed, set the job to Ready for pickup. When the client collects it, mark it Completed.",
     ],
-    note: "The History tab on the job shows every status change and every message sent about it.",
+    note: "The Messages tab shows what was sent to the client about the job.",
     link: { href: "/jobs", label: "Jobs" },
   },
   {
@@ -131,9 +131,9 @@ export const GUIDES: Guide[] = [
     title: "Raise a quotation and turn it into an invoice",
     summary: "Send the client a price first. When they agree, the quotation becomes the invoice without retyping.",
     steps: [
-      "Open Documents, then Quotations, and choose New Quotation.",
+      "Open Documents, then Quotations, and choose New quotation.",
       "Pick the client, add each line with its quantity and price, then choose Create Quotation.",
-      "Open the quotation and send it with the PDF, WhatsApp or Email buttons.",
+      "Open the quotation and use Download PDF, Send by WhatsApp or Send by email.",
       "When the client agrees, open the quotation and choose Convert to invoice.",
     ],
     link: { href: "/documents/quotations", label: "Quotations" },
@@ -144,7 +144,7 @@ export const GUIDES: Guide[] = [
     title: "Record a payment",
     summary: "Records money received against an invoice and produces a receipt.",
     steps: [
-      "Open Documents, then Receipts, and choose New Receipt.",
+      "Open Documents, then Receipts, and choose New receipt.",
       "Pick the invoice being paid. The amount still owed is shown.",
       "Enter the amount received and how it was paid (cash, mobile money, bank), then save.",
       "Open the receipt to print it or send it to the client.",
@@ -158,10 +158,10 @@ export const GUIDES: Guide[] = [
     title: "Make a counter sale",
     summary: "Sells products over the counter and takes the stock off the shelf count.",
     steps: [
-      "Open Point of Sale and choose New Sale.",
-      "Pick each product and tap Add. Use Custom item for something that is not in stock records.",
+      "Open Point of Sale and choose New sale.",
+      "Pick each product and tap Add item.",
       "Check the total, then take the payment.",
-      "Use Receipt PDF to print or share the receipt.",
+      "Use Print receipt to print or share the receipt.",
     ],
     note: "A product cannot be sold in a larger quantity than the stock on hand.",
     link: { href: "/pos", label: "Point of Sale" },
@@ -237,11 +237,11 @@ export const GUIDES: Guide[] = [
   {
     id: "theme",
     section: "Your account",
-    title: "Switch between light and dark",
+    title: "Change how the app looks",
     summary: "Pick the look that is easiest on your eyes.",
     steps: [
-      "Tap the theme button at the top of any page (the sun or moon).",
-      "Choose Light, Dark or System. System follows your phone or computer.",
+      "Tap your initials at the top of any page and open Appearance.",
+      "Choose System, Light, Black and gold or Navy and gold. System follows your phone or computer.",
     ],
   },
 
@@ -255,7 +255,7 @@ export const GUIDES: Guide[] = [
       "Open Settings, then Users, and choose Add.",
       "Enter the person's name and email, and pick their role.",
       "Create the account. The password you set is temporary: the person chooses their own the first time they sign in.",
-      "To stop someone's access, open their name in the list and choose Deactivate User.",
+      "To stop someone's access, open User actions beside their name and choose Archive user.",
     ],
     note: "Give each person their own account. Shared accounts hide who did what in the audit log.",
     link: { href: "/settings/users", label: "Users" },
@@ -267,7 +267,7 @@ export const GUIDES: Guide[] = [
     summary: "Your logo, address, bank details and terms appear on every quotation, invoice and receipt.",
     steps: [
       "Open Settings, then Branding.",
-      "Choose Upload Logo and pick an image (JPG or PNG).",
+      "Choose Upload logo and pick an image (JPG or PNG).",
       "Fill in the business name, address, phone and website. Add bank accounts under the payment details.",
       "Open the optional parts for VAT and signatures, colours, and terms and footer if you need them.",
       "Choose Save branding. Open any invoice PDF to see the result.",
@@ -277,11 +277,11 @@ export const GUIDES: Guide[] = [
   {
     id: "notifications",
     section: "Admin setup",
-    title: "Choose which alerts staff receive",
-    summary: "Decide which events raise a notification and when reminders go out.",
+    title: "Choose your alerts and reminders",
+    summary: "Decide which events raise a notification for you, and when reminders go out.",
     steps: [
       "Open Settings, then Notifications.",
-      "Tick the events you want to hear about, such as a new job or a delay note, and choose Save Preferences.",
+      "Tick the events you want to hear about, such as a new job or a delay note, and choose Save my notifications.",
       "Set the payment terms and quiet hours for reminders, then choose Save reminder settings.",
     ],
     link: { href: "/settings/notifications", label: "Notifications" },
@@ -294,7 +294,7 @@ export const GUIDES: Guide[] = [
     steps: [
       "Register your business number with Meta as a WhatsApp Business number. Meta must approve it before anything can be sent.",
       "Open Settings, then Notifications, then WhatsApp.",
-      "Enter the Business Number, Phone Number ID and Access Token from your Meta developer account.",
+      "Enter the Business number, Phone number ID and Access token from your Meta developer account.",
       "Choose Connect WhatsApp. Messages that could not be sent are listed under Outbox.",
     ],
     link: { href: "/settings/notifications/whatsapp", label: "WhatsApp settings" },
@@ -316,6 +316,8 @@ export const GUIDES: Guide[] = [
 /** Guides whose page has more than a role-list rule. */
 const EXTRA_RULES: Record<string, (user: AccessUser) => boolean> = {
   "book-in-repair": (user) => can.createJob(user),
+  // Approve and Convert to job need more than seeing Intake (AO).
+  "repair-requests": (user) => can.manageIntake(user),
   billing: (user) => can.viewBilling(user),
   // Its steps use the journal and the accounts list, which not everyone opens.
   "balance-too-high": (user) => canFollow("/finance/accounts", user),

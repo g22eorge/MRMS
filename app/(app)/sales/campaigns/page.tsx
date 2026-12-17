@@ -134,8 +134,12 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     const db = orgDb(actorOrgId);
     const id = fd.get("id") as string;
     const status = fd.get("status") as CampaignStatus;
+    if (!CAMPAIGN_STATUSES.includes(status)) return;
     const campaign = await db.campaign.findFirst({ where: { id, ...branchWhere(actor) } });
     if (!campaign) return;
+    // Back to draft only before anything has gone out: a draft can be edited,
+    // and the schedule sends a due draft (AN1).
+    if (status === "DRAFT" && (campaign.startedAt || (await db.campaignContact.count({ where: { campaignId: id, status: "SENT" } })) > 0)) return;
     const extra: Record<string, Date | null> = {};
     if (status === "ACTIVE" && !campaign.startedAt) extra.startedAt = new Date();
     if (status === "COMPLETED") extra.completedAt = new Date();
@@ -340,11 +344,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   );
 
   // The status changes and the delete, the same in a list row and on the record.
-  const campaignMenuItems = (c: { id: string; status: CampaignStatus }) => (
+  const campaignMenuItems = (c: { id: string; status: CampaignStatus; startedAt: Date | null }) => (
     <>
       <MenuSection label="Change status" />
       <div className="py-1">
-        {CAMPAIGN_STATUSES.filter((s) => s !== c.status).map((s) => (
+        {CAMPAIGN_STATUSES.filter((s) => s !== c.status && !(s === "DRAFT" && c.startedAt)).map((s) => (
           <form key={s} action={updateStatus}>
             <input type="hidden" name="id" value={c.id} />
             <input type="hidden" name="status" value={s} />

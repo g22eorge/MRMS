@@ -8,8 +8,9 @@ const mockQueryRaw = mock(async (): Promise<any[]> => []);
 const mockCheckRateLimit = mock(() => ({ allowed: true, retryAfterMs: 0 }));
 const mockAuthHandler = mock(async () => new Response('{"token":"abc"}', { status: 200, headers: { "content-type": "application/json" } }));
 
+const mockFindUser = mock(async (): Promise<{ role: string; orgId: string | null } | null> => ({ role: "ADMIN", orgId: null }));
 mock.module("@/lib/prisma", () => ({
-  prisma: { $queryRaw: mockQueryRaw },
+  prisma: { $queryRaw: mockQueryRaw, user: { findFirst: mockFindUser } },
 }));
 
 mock.module("@/lib/rate-limit", () => ({
@@ -89,8 +90,7 @@ describe("POST /api/login — success path", () => {
 
   it("proxies the BetterAuth 200 response to the caller", async () => {
     mockQueryRaw
-      .mockImplementationOnce(async () => [ACTIVE_USER])
-      .mockImplementationOnce(async (): Promise<[]> => []);
+      .mockImplementationOnce(async () => [ACTIVE_USER]);
     mockAuthHandler.mockImplementation(async () => makeBetterAuthResponse(200, '{"token":"abc"}'));
     const res = await POST(makePost({ email: "alice@example.com", password: "Pass1!" }));
     expect(res.status).toBe(200);
@@ -98,8 +98,7 @@ describe("POST /api/login — success path", () => {
 
   it("sets x-login-redirect header on success", async () => {
     mockQueryRaw
-      .mockImplementationOnce(async () => [ACTIVE_USER])
-      .mockImplementationOnce(async (): Promise<[]> => []);
+      .mockImplementationOnce(async () => [ACTIVE_USER]);
     mockAuthHandler.mockImplementation(async () => makeBetterAuthResponse(200, '{"token":"abc"}'));
     const res = await POST(makePost({ email: "alice@example.com", password: "Pass1!" }));
     expect(res.headers.get("x-login-redirect")).toBe("/dashboard");
@@ -110,8 +109,7 @@ describe("POST /api/login — success path", () => {
     // absolute URL here walks the user off the app the instant they sign in.
     for (const hostile of ["https://evil.example/", "//evil.example/", "/\\evil.example"]) {
       mockQueryRaw
-        .mockImplementationOnce(async () => [ACTIVE_USER])
-        .mockImplementationOnce(async (): Promise<[]> => []);
+        .mockImplementationOnce(async () => [ACTIVE_USER]);
       mockAuthHandler.mockImplementation(async () => makeBetterAuthResponse(200, '{"token":"abc"}'));
       const res = await POST(makePost({ email: "alice@example.com", password: "Pass1!", callbackURL: hostile }));
       expect(res.headers.get("x-login-redirect")).toBe("/dashboard");
@@ -120,8 +118,7 @@ describe("POST /api/login — success path", () => {
 
   it("keeps an in-app callbackURL", async () => {
     mockQueryRaw
-      .mockImplementationOnce(async () => [ACTIVE_USER])
-      .mockImplementationOnce(async (): Promise<[]> => []);
+      .mockImplementationOnce(async () => [ACTIVE_USER]);
     mockAuthHandler.mockImplementation(async () => makeBetterAuthResponse(200, '{"token":"abc"}'));
     const res = await POST(makePost({ email: "alice@example.com", password: "Pass1!", callbackURL: "/jobs/abc" }));
     expect(res.headers.get("x-login-redirect")).toBe("/jobs/abc");
@@ -129,8 +126,7 @@ describe("POST /api/login — success path", () => {
 
   it("forwards set-cookie from BetterAuth response", async () => {
     mockQueryRaw
-      .mockImplementationOnce(async () => [ACTIVE_USER])
-      .mockImplementationOnce(async (): Promise<[]> => []);
+      .mockImplementationOnce(async () => [ACTIVE_USER]);
     mockAuthHandler.mockImplementation(async () =>
       makeBetterAuthResponse(200, '{"token":"abc"}', "session=xyz; Path=/; HttpOnly"),
     );
@@ -139,13 +135,13 @@ describe("POST /api/login — success path", () => {
     expect(cookie).toContain("session=xyz");
   });
 
-  it("redirects platform admin to /platform (DB permission row)", async () => {
-    mockQueryRaw
-      .mockImplementationOnce(async () => [ACTIVE_USER])
-      .mockImplementationOnce(async () => [{ permission: "platform_admin" }]);
+  // A permission row alone does not open the console, so it does not send
+  // anyone there either (AO).
+  it("keeps someone with only a platform permission row on the dashboard", async () => {
+    mockQueryRaw.mockImplementationOnce(async () => [ACTIVE_USER]);
     mockAuthHandler.mockImplementation(async () => makeBetterAuthResponse(200, '{"token":"abc"}'));
     const res = await POST(makePost({ email: "alice@example.com", password: "Pass1!" }));
-    expect(res.headers.get("x-login-redirect")).toBe("/platform");
+    expect(res.headers.get("x-login-redirect")).toBe("/dashboard");
   });
 
   it("redirects platform admin via PLATFORM_ADMIN_EMAIL env var", async () => {

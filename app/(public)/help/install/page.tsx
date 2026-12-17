@@ -20,8 +20,7 @@ export default function InstallHelpPage() {
         <p className="mb-2 text-[0.8125rem] font-bold text-[#C9A227]/80">Help</p>
         <h1 className="text-2xl font-bold">Install the app</h1>
         <p className="mb-8 mt-2 text-sm leading-relaxed text-white/65">
-          There is nothing to download from an app store. You add the app from your browser and it opens from an icon,
-          full screen, like any other app. Choose your device.
+          No app store needed: add it from your browser.
         </p>
         <GuideList guides={[...INSTALL_GUIDES, ...notes]} onDark />
         <p className="mt-10 text-sm">

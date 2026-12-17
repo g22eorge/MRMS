@@ -34,7 +34,7 @@ export default async function PlatformAnnouncementsPage() {
 
   return (
     <div className="space-y-4">
-      <Panel title="New announcement" description="Every business sees it at the top of their pages as soon as it is published, or from its start date.">
+      <Panel title="New announcement" description="Shown to every business from its start date.">
         <form action={createAnnouncementAction} className="space-y-3">
           <div>
             <label htmlFor="title" className={platformLabelClass}>Title</label>

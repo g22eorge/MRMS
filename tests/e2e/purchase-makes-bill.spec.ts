@@ -6,7 +6,16 @@ import { docNo } from "../../lib/document-number-display";
 
 /** A purchase already received stocks the item, bills it once, and moves no money until it is paid. */
 const prisma = new PrismaClient();
-test.afterAll(() => prisma.$disconnect());
+// Each run adds suppliers, and the plan allows 100 active ones: past that,
+// "Add supplier" is refused and these tests fail. Archive what the tests
+// made, as a person would, before and after.
+const archiveTestSuppliers = () =>
+  prisma.supplier.updateMany({ where: { name: { startsWith: "E2E " }, isActive: true }, data: { isActive: false } });
+test.beforeAll(archiveTestSuppliers);
+test.afterAll(async () => {
+  await archiveTestSuppliers();
+  await prisma.$disconnect();
+});
 
 test("recording a purchase already received makes its supplier bill", async ({ page }) => {
   await signInAs(page.request, "admin");

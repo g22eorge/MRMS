@@ -2,21 +2,19 @@ import { getDeploymentContext } from "@/lib/deployment-context";
 import { EIS_ORG_ID } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import { checkIsPlatformAdmin } from "@/lib/platform-admin";
-import { PLATFORM_ADMIN_PERMISSION, PLATFORM_ROUTES } from "@/lib/platform/routes";
+import { PLATFORM_ROUTES } from "@/lib/platform/routes";
 
+/**
+ * The console's own rule (lib/platform-admin.ts), less two-step sign-in,
+ * which the callers check: a platform address with the ADMIN role. A
+ * permission row alone, or the address on another role, used to send people
+ * to a console that then turned them away (AO).
+ */
 export async function userHasPlatformConsoleAccess(email: string): Promise<boolean> {
-  if (checkIsPlatformAdmin(email)) return true;
-
+  if (!checkIsPlatformAdmin(email)) return false;
   try {
-    const rows = await prisma.$queryRaw<Array<{ permission: string }>>`
-      SELECT up.permission
-      FROM "UserPermission" up
-      INNER JOIN "User" u ON u.id = up."userId"
-      WHERE lower(u.email) = lower(${email})
-        AND up.permission = ${PLATFORM_ADMIN_PERMISSION}
-      LIMIT 1
-    `;
-    return rows.length > 0;
+    const user = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { role: true } });
+    return user?.role === "ADMIN";
   } catch {
     return false;
   }

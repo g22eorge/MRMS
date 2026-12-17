@@ -48,7 +48,7 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
   const person = { fullName: true, phone: true, email: true, campaignOptOutAt: true } as const;
   const contacts = await prisma.campaignContact.findMany({
     where: { campaignId: campaign.id, orgId, status: "PENDING" },
-    select: { id: true, lead: { select: person }, client: { select: person } },
+    select: { id: true, clientId: true, lead: { select: person }, client: { select: person } },
     orderBy: { createdAt: "asc" },
     take: BATCH_SIZE + 1,
   });
@@ -100,7 +100,7 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
     const message = campaignMessage(
       orgId,
       { name: campaign!.name, type, subject, body: campaign!.body },
-      { fullName: who?.fullName, to },
+      { fullName: who?.fullName, to, clientId: contact.clientId },
       { wroteRecently: wroteRecently.has(whatsappKey(to) ?? ""), template },
     );
     if ("skip" in message) return { outcome: "skipped", note: `${name}: ${message.skip}` };
@@ -140,7 +140,13 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
   const errors: string[] = [];
   const note = (msg: string) => { if (errors.length < 5) errors.push(msg); };
 
+  let stopped = false;
   for (let i = 0; i < batch.length; i += CHUNK_SIZE) {
+    // Paused or cancelled while this batch runs: the rest wait (AN2).
+    if (i > 0) {
+      const current = await prisma.campaign.findFirst({ where: { id: campaign.id, orgId }, select: { status: true } });
+      if (!current || current.status === "PAUSED" || current.status === "CANCELLED" || current.status === "COMPLETED") { stopped = true; break; }
+    }
     const results = await Promise.allSettled(batch.slice(i, i + CHUNK_SIZE).map(sendOne));
     for (const r of results) {
       if (r.status === "rejected") {
@@ -153,11 +159,12 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
     }
   }
 
+  // Only from draft: a pause or cancel made while this batch ran stands (AN2).
   if (sent > 0 && campaign.status === "DRAFT") {
-    await prisma.campaign.update({ where: { id: campaign.id }, data: { status: "ACTIVE", startedAt: new Date() } });
+    await prisma.campaign.updateMany({ where: { id: campaign.id, orgId, status: "DRAFT" }, data: { status: "ACTIVE", startedAt: new Date() } });
   }
 
-  return { sent, skipped, failed, remaining, errors };
+  return { sent, skipped, failed, remaining: remaining || stopped, errors };
 }
 
 /**
@@ -180,7 +187,8 @@ export function dueCampaignsWhere(now: Date) {
     org: orgsWithModule("SALES"),
     type: { not: "CALL" },
     OR: [
-      { status: "DRAFT" },
+      // Never one that has already sent (AN1).
+      { status: "DRAFT", startedAt: null },
       // Only a send time in the last day. Without the limit, the first run
       // after this rule shipped would send every old active campaign whose
       // time passed long ago; those wait for the Send button instead.

@@ -23,7 +23,7 @@ export const DOCUMENT_PROCEDURES: Procedure[] = [
       "Save as a draft while you are still working on it. Send it when it is ready; the status becomes SENT.",
     ],
     notes: [
-      "Quotation numbers are generated per workspace and per year. Each organisation has its own document code, so two businesses on the system never collide.",
+      "Quotation numbers are generated per workspace and per month, like QT-2612-0004. Each organisation has its own document code, so two businesses on the system never collide.",
     ],
     next: ["quote-followup", "quote-to-invoice"],
   },

@@ -33,12 +33,13 @@ export function RecordActionBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
-      {/* The back arrow and the title share a row, on a phone too. */}
+      {/* On a phone the top bar already has a back arrow, so this one shows
+          from the small breakpoint up (AM4). */}
       <div className="flex min-w-0 flex-1 basis-[14rem] items-center gap-3">
         <Link
           href={backHref}
           aria-label="Back"
-          className="btn-premium-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[0.8125rem]"
+          className="btn-premium-secondary hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[0.8125rem] sm:flex"
         >
           ←
         </Link>

@@ -57,8 +57,17 @@ async function checkPlatformAdmin(): Promise<NonNullable<PlatformUser> | null> {
   if (user.role !== "ADMIN") return null;
   // A reset password is known to whoever set it; no console until it is changed.
   if (user.mustChangePassword) return null;
+  // The console reaches every customer: a password alone is not enough, by
+  // any way of signing in (owner, 2026-12-17, AO).
+  if (!(await hasTwoStep(user.id))) return null;
 
   return user as NonNullable<PlatformUser>;
+}
+
+async function hasTwoStep(userId: string): Promise<boolean> {
+  const { prisma } = await import("@/lib/prisma");
+  const row = await prisma.user.findUnique({ where: { id: userId }, select: { twoFactorEnabled: true } });
+  return Boolean(row?.twoFactorEnabled);
 }
 
 /**
@@ -70,6 +79,8 @@ export async function requirePlatformAdmin(): Promise<NonNullable<PlatformUser>>
   if (!user) {
     const { user: current } = await getCurrentUserRole();
     if (current?.mustChangePassword) redirect("/change-password");
+    // The right account without two-step: where to turn it on.
+    if (current?.email && current.role === "ADMIN" && checkIsPlatformAdmin(current.email)) redirect("/settings/profile");
     redirect("/dashboard");
   }
   return user;

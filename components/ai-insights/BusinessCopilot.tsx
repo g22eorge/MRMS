@@ -298,7 +298,8 @@ export function BusinessCopilot({ starters }: { starters: string[] }) {
             Ask
           </button>
         </div>
-        <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Press Enter to ask.</p>
+        {/* Not on a phone, which has no Enter key to speak of (AM6). */}
+        <p className="mt-1 hidden text-[0.75rem] text-[var(--ink-muted)] sm:block">Press Enter to ask.</p>
       </form>
 
       {error && (

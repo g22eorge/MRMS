@@ -53,6 +53,8 @@ mock.module("@/lib/prisma", () => ({
         id: where.id,
         orgId: "org-tenant",
         email: `${where.id}@example.test`,
+        role: "ADMIN",
+        isActive: true,
       }),
     },
     $transaction: async (fn: (client: typeof tx) => Promise<void>) => fn(tx),
@@ -60,6 +62,7 @@ mock.module("@/lib/prisma", () => ({
 }));
 mock.module("@/lib/platform-admin", () => ({
   requirePlatformAdmin: async () => ({ id: "platform-admin", email: "admin@example.test", role: "ADMIN" }),
+  checkIsPlatformAdmin: (email: string) => email === "admin@example.test",
 }));
 mock.module("better-auth/crypto", () => ({ hashPassword: async (value: string) => `hashed:${value.length}` }));
 mock.module("@/lib/commercial/audit", () => ({ writeSystemAuditEvent: async () => undefined }));

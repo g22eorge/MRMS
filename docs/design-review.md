@@ -1825,3 +1825,91 @@ visits and outside technicians never do (`lib/field/visit-roles.ts`).
       and the database-wide run passed 5 seconds as the scratch database
       grew. Each run's jobs now finish before every earlier run's, and the
       test has 30 seconds (12 of 12 runs passed).
+
+## AM. Phone widths, walked (2026-12-17)
+
+Every main page at 390 px, as admin, front desk and an outside technician
+(41 loads). None runs off the side of the screen and none fails to load.
+What is wrong is smaller:
+
+- [x] AM1. Jobs: six filter boxes fill the first third of the screen before
+      the first job. Collections and Payables already keep theirs behind a
+      Filters button.
+- [x] AM2. My payouts (outside technician): the filter row is cut off at
+      both edges.
+- [x] AM3. Payables: a bill's line prints the whole number,
+      "EAGLE-INFO-SOLUTIONS-SB-2026-0002", cut short; staff screens use
+      `docNo()`.
+- [x] AM4. Schedule visit sits in a narrow box with wide margins, under a
+      second header card. New purchase order has a second back arrow under
+      the top bar's.
+- [x] AM5. Cut words: Collections' view picker ("Unpaid invoices (4"),
+      Intake's search hint ("device c").
+- [x] AM6. Ask Duukar says "Press Enter to ask." on a phone.
+- [x] AM7. Front desk's Ready to collect list prints phone numbers run
+      together ("+2567XXXXXXXX"); everywhere else spaces them.
+- [x] AM8. A job's Needs attention list explains each item ("Add an ETA so
+      the client knows when to expect progress.").
+
+Decided (owner, 2026-12-17): the Jobs filters and order sit behind a Filters
+button on a phone (`phoneFiltersInExtra` on the list toolbar); the Needs
+attention items keep their labels only. The record bar's own back arrow shows
+from the small breakpoint up, since the phone's top bar has one.
+
+## AN. Leads and campaigns, read (2026-12-17)
+
+Read against ADR-011 and the rules in AGENTS.md. Holding: every send goes
+through the outbox; STOP is checked when people are added and again when
+sending, and blocks campaigns only; WhatsApp free text only inside 24 hours;
+each contact is claimed before it is sent; Interest is calculated, not
+stored; who sees whose leads holds on the list, record, edits and export.
+
+- [x] AN1. A campaign that had sent could be marked Draft, edited, and the
+      schedule would send it again to everyone still waiting. Draft is now
+      offered and accepted only before anything has gone out, and a draft
+      the schedule has already run is never due again.
+- [x] AN2. Pausing or cancelling during a Send did not stop the batch, and
+      its end set the campaign back to Active. The batch now checks between
+      every ten, and only a draft becomes Active.
+- [x] AN3. A test send went to a number that had replied STOP. It now says
+      they asked not to get offers and sends nothing.
+- [x] AN4. A lead whose owner had left reminded nobody. It now goes to the
+      administrators, like a lead with no owner.
+- [x] AN5. Going stale keyed off the last write to the lead, so an opt-out
+      reply or a name tidy kept an unworked lead open. It now keys off what
+      was recorded on it.
+- [x] AN6. Campaign messages were not in the client's message history. A
+      message to a client is now linked to them.
+- [x] AN7. The WhatsApp note said everyone else gets the template, untrue
+      when none is set; the reminder said "today" for follow-ups weeks late.
+
+Decided (owner, 2026-12-17): Draft only before anything sends; a test send
+refuses a STOP number; campaign messages show in the client's history.
+
+## AO. The help guide and the platform console, read (2026-12-17)
+
+Holding: every console page and action checks the platform account on the
+server; console changes are audited and never deleted; viewing a customer is
+read-only; the help page only lists guides the reader can follow.
+
+- [x] AO1. The console let a platform account in with a password alone;
+      two-step sign-in was enforced only after Google. It is now required
+      by any way in, and the right account without it is sent to its
+      profile to turn it on.
+- [x] AO2. The admin password reset accepted any user on the server. It now
+      resets only an active customer administrator, or the platform account
+      itself.
+- [x] AO3. Sign-in sent people with only a platform permission row, or the
+      address on another role, to a console that turned them away; the
+      console links followed the address alone; the audit export copied the
+      check. All now use the console's rule.
+- [x] AO4. Help steps that no longer match the screens: the new job steps,
+      Approve then Convert to job, Save & advance, the Messages tab, the
+      Appearance menu, Archive user, Save my notifications, and button names
+      in sentence case. The repair request guide shows only to those who can
+      convert a request. Ask Duukar's note on quotation numbers is current.
+- [x] AO5. Explaining lines on the help page, the install page and three
+      console panels trimmed; "Create quotation", "Record payment", "Black
+      and gold", "Navy and gold".
+
+Decided (owner, 2026-12-17): the console requires two-step sign-in.

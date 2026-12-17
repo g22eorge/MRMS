@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { AUDIT_SOURCE_WORDS, auditCsvHeader, auditCsvPages } from "@/lib/audit/read";
 import { csvCell, csvDate, csvDateTime } from "@/lib/csv";
 import { loadOrgZone } from "@/lib/org-zone";
-import { checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { assertPlatformAdmin } from "@/lib/platform-admin";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,8 @@ export async function GET(req: NextRequest) {
   const { user } = await getCurrentUserRoleOptional();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const isPlatformAdmin = checkIsPlatformAdmin(user.email) && user.role === "ADMIN";
+  // The console's own check, two-step sign-in included (AO).
+  const isPlatformAdmin = Boolean(await assertPlatformAdmin());
   const scope = req.nextUrl.searchParams.get("scope") ?? "org";
   const action = req.nextUrl.searchParams.get("action")?.trim() ?? "";
   const requestedOrgId = req.nextUrl.searchParams.get("orgId")?.trim() ?? "";

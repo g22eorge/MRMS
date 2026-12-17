@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
+import { FilterDisclosure, filterCtrl } from "../../payout-followups/toolbar-parts";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -162,6 +163,32 @@ export default async function TechnicianPayoutsPage({
     </form>
   );
   const otherLinks = <Link href="/dashboard" className={quietLink}>Dashboard</Link>;
+  // On a phone the month and order sit behind a Filters button, like
+  // Collections; in one row they ran off both edges (AM2).
+  const phoneFilters = (
+    <FilterDisclosure active={Boolean(filters.month) || sort !== "newest"}>
+      <form method="GET" action="/technicians/payouts" className="space-y-2">
+        {q ? <input type="hidden" name="q" value={q} /> : null}
+        <input type="hidden" name="paid" value={paidFilter} />
+        <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+          Month finished
+          <input type="month" name="month" defaultValue={filters.month} className={`mt-1 ${filterCtrl}`} />
+        </label>
+        <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+          Order
+          <select name="sort" defaultValue={sort} className={`mt-1 ${filterCtrl}`}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="highest">Highest fee first</option>
+          </select>
+        </label>
+        <div className="flex items-center gap-2 pt-1">
+          <button type="submit" className="btn-premium-secondary cursor-pointer rounded-lg px-3 py-1.5 text-[0.8125rem]">Apply</button>
+          <Link href="/technicians/payouts" className="text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
+        </div>
+      </form>
+    </FilterDisclosure>
+  );
 
   // Per-row payout status — computed once, reused in the table and mobile card.
   type PayoutRow = (typeof jobs)[number];
@@ -223,7 +250,7 @@ export default async function TechnicianPayoutsPage({
           { key: "unpaid", label: "Unpaid" },
         ].map((s) => ({ ...s, href: paidTabHref(s.key), active: paidFilter === s.key }))}
         extra={<>{filterForm}{otherLinks}</>}
-        phoneExtra={<>{filterForm}{otherLinks}</>}
+        phoneExtra={phoneFilters}
       />
 
       <DataTable stickyHeader

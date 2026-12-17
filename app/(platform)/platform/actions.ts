@@ -15,7 +15,7 @@ import { flash, flashError } from "@/lib/flash";
 import { planLabel } from "@/lib/plan-labels";
 import { hashPassword } from "better-auth/crypto";
 import { setOrgAtSenderId } from "@/lib/org-whatsapp-config";
-import { requirePlatformAdmin } from "@/lib/platform-admin";
+import { checkIsPlatformAdmin, requirePlatformAdmin } from "@/lib/platform-admin";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { getCurrentUserRole } from "@/lib/session";
 import { PLATFORM_ROUTES, PLATFORM_STATUS_LABEL } from "@/lib/platform/routes";
@@ -49,8 +49,13 @@ export async function resetOrgAdminPasswordAction(
   if (password !== confirm) return { error: "Passwords do not match" };
   if (!userId) return { error: "No user specified" };
 
-  const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, orgId: true, email: true } });
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, orgId: true, email: true, role: true, isActive: true } });
   if (!target) return { error: "User not found" };
+  // The form offers a customer's administrators; the server holds to that,
+  // and leaves other platform accounts alone (AO).
+  if (target.id !== admin.id && (target.role !== "ADMIN" || !target.isActive || (target.email && checkIsPlatformAdmin(target.email)))) {
+    return { error: "Only an active administrator of a customer can be reset here" };
+  }
 
   const hashed = await hashPassword(password);
   await prisma.$transaction(async (tx) => {

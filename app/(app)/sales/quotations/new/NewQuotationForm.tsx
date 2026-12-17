@@ -97,7 +97,7 @@ export function NewQuotationForm({
   defaultTaxRate,
   defaultTaxLabel,
   initialData,
-    submitLabel = "Create Quotation",
+    submitLabel = "Create quotation",
   salesPeople,
   defaultSalesPersonId,
 }: Props) {

@@ -14,7 +14,6 @@ export default async function HelpPage() {
   return (
     <section className="mx-auto max-w-3xl space-y-6">
       {/* The page title comes from the app header. */}
-      <p className="text-[0.875rem] text-[var(--ink-muted)]">Short step-by-step guides. Tap a guide to open it.</p>
       <GuideList guides={guides} />
     </section>
   );

@@ -1318,7 +1318,6 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[var(--ink)]">{item.label}</p>
-                    <p className="text-[0.75rem] text-[var(--ink-muted)]">{item.action}</p>
                   </div>
                 </button>
               ))}
@@ -1461,7 +1460,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               {attentionItems.map((item) => (
                 <button key={item.label} type="button" onClick={() => setActive(item.tab)} className="flex w-full items-start gap-2.5 rounded-lg bg-amber-500/8 px-3 py-2 text-left transition hover:bg-amber-500/12">
                   <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-                  <div><p className="text-[0.75rem] font-semibold text-[var(--ink)]">{item.label}</p><p className="text-[0.6875rem] leading-snug text-[var(--ink-muted)]">{item.action}</p></div>
+                  <div><p className="text-[0.75rem] font-semibold text-[var(--ink)]">{item.label}</p></div>
                 </button>
               ))}
             </div>
@@ -2193,7 +2192,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                               router.refresh();
                             });
                           }}
-                        >Record Payment</button>
+                        >Record payment</button>
                         <button type="button" onClick={() => setShowAddPaymentForm(false)} disabled={isFinancialPending}
                           className="px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)]">Cancel</button>
                       </div>

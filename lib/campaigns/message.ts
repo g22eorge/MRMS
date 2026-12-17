@@ -23,10 +23,11 @@ export const NO_WHATSAPP_ROUTE =
 export function campaignMessage(
   orgId: string,
   campaign: CampaignText,
-  person: { fullName: string | null | undefined; to: string },
+  person: { fullName: string | null | undefined; to: string; clientId?: string | null },
   whatsapp: WhatsAppRoute,
 ): SendMessageInput | { skip: string } {
-  const common = { orgId, type: "CAMPAIGN_MESSAGE", onFailure: "dead" } as const;
+  // Linked to the client when there is one, so it shows in their messages (AN).
+  const common = { orgId, type: "CAMPAIGN_MESSAGE", onFailure: "dead", ...(person.clientId ? { clientId: person.clientId } : {}) } as const;
   const body = personalised(campaign.body, person.fullName);
   const to = person.to;
 

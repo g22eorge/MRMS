@@ -480,7 +480,7 @@ export default async function PayablesPage({
 
   // One menu for a payables row: the pay form, then the links.
   const payablesMenu = (r: CreditorRow, withTechPay: boolean) => (
-    <RowActionsMenu label={`Actions for ${r.ref}`}>
+    <RowActionsMenu label={`Actions for ${docNo(r.ref)}`}>
       {r.kind !== "TECH" || withTechPay ? (
         <>
           <MenuSection label={r.kind === "BILL" ? "Pay this bill" : r.kind === "EXPENSE" ? "Pay this expense" : "Pay the technician"} />
@@ -891,7 +891,7 @@ export default async function PayablesPage({
                     <p className="shrink-0 text-[0.9375rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(r.balance, r.currency)}</p>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem]">
-                    <p className="truncate text-[var(--ink-muted)]">{kindLabel(r)}, <span className="mono">{r.ref}</span></p>
+                    <p className="truncate text-[var(--ink-muted)]">{kindLabel(r)}, <span className="mono">{docNo(r.ref)}</span></p>
                     <StatusBadge tone={maturityTone(r)}>{r.ageLabel}</StatusBadge>
                   </div>
                 </MaybeLink>
@@ -905,7 +905,7 @@ export default async function PayablesPage({
                 cell: (r) => (
                   <MaybeLink href={rowHref(r)} open={canFollow(rowHref(r), user)} className="block min-w-0">
                     <span className="block max-w-[16rem] truncate whitespace-nowrap font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{r.creditor}</span>
-                    <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{r.ref}</span>
+                    <span className="mono block text-[0.75rem] text-[var(--ink-muted)]">{docNo(r.ref)}</span>
                   </MaybeLink>
                 ),
               },

@@ -189,7 +189,7 @@ export async function createJobAction(
     if (existingClient && wouldRename(existingClient, names) && parsed.data.renameClientId !== existingClient.id) {
       return {
         error: can.viewClientInfo(user)
-          ? `That number belongs to ${clientDisplayName(existingClient)}. Go back to Client Info and choose which client this is.`
+          ? `That number belongs to ${clientDisplayName(existingClient)}. Go back to Client and choose which client this is.`
           : "That number belongs to another client. Check it.",
       };
     }

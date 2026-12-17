@@ -81,11 +81,12 @@ test("the owner is reminded once a day of the leads due, and not of anyone else'
   const notes = await db.notification.findMany({ where: { orgId, type: "LEAD_FOLLOW_UP" } });
   expect(notes).toHaveLength(1);
   expect(notes[0].userId).toBe(ownerId);
-  expect(notes[0].message).toBe("2 leads are due a follow-up today: Amina, Brian.");
+  expect(notes[0].message).toBe("2 leads are due a follow-up: Amina, Brian.");
   expect(await db.notification.count({ where: { userId: colleague.id } })).toBe(0);
 });
 
-test("a lead nobody owns is put to the administrators; an archived owner is not reminded", async () => {
+// A lead whose owner has left goes to the administrators too (AN4).
+test("a lead nobody owns, or whose owner left, is put to the administrators", async () => {
   const { orgId } = await org();
   const admin = await createUser(db, orgId, { role: "ADMIN" });
   const gone = await createUser(db, orgId, { role: "SALES", isActive: false });
@@ -95,5 +96,5 @@ test("a lead nobody owns is put to the administrators; an archived owner is not 
   await runLeadsForOrg(orgId, now);
 
   const notes = await db.notification.findMany({ where: { orgId, type: "LEAD_FOLLOW_UP" } });
-  expect(notes.map((n) => [n.userId, n.message])).toEqual([[admin.id, "Orphan is due a follow-up today."]]);
+  expect(notes.map((n) => [n.userId, n.message])).toEqual([[admin.id, "2 leads are due a follow-up: Orphan, Theirs."]]);
 });

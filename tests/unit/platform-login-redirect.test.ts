@@ -14,25 +14,28 @@ mock.module("@/lib/deployment-context", () => ({
 
 const { resolveLoginRedirect, userHasPlatformConsoleAccess } = await import("../../lib/platform/login-redirect");
 
+// The console's own rule: a platform address with the ADMIN role. A
+// permission row alone no longer counts; the console turned such people away.
 describe("userHasPlatformConsoleAccess()", () => {
   afterEach(() => {
     delete process.env.PLATFORM_ADMIN_EMAIL;
-    mockQueryRaw.mockReset();
+    mockFindUser.mockReset();
   });
 
-  it("returns true for configured platform admin email", async () => {
+  it("returns true for a configured platform address on an administrator", async () => {
     process.env.PLATFORM_ADMIN_EMAIL = "admin@example.com";
+    mockFindUser.mockImplementation(async () => ({ orgId: null, role: "ADMIN" }) as never);
     expect(await userHasPlatformConsoleAccess("admin@example.com")).toBe(true);
-    expect(mockQueryRaw.mock.calls.length).toBe(0);
   });
 
-  it("returns true when platform_admin permission exists", async () => {
+  it("returns false for the address on another role", async () => {
+    process.env.PLATFORM_ADMIN_EMAIL = "admin@example.com";
+    mockFindUser.mockImplementation(async () => ({ orgId: null, role: "MANAGER" }) as never);
+    expect(await userHasPlatformConsoleAccess("admin@example.com")).toBe(false);
+  });
+
+  it("returns false for any other address, whatever its permissions", async () => {
     mockQueryRaw.mockImplementation(async () => [{ permission: "platform_admin" }]);
-    expect(await userHasPlatformConsoleAccess("ops@example.com")).toBe(true);
-  });
-
-  it("returns false when no email match and no permission", async () => {
-    mockQueryRaw.mockImplementation(async () => []);
     expect(await userHasPlatformConsoleAccess("ops@example.com")).toBe(false);
   });
 });
@@ -45,13 +48,14 @@ describe("resolveLoginRedirect()", () => {
 
   it("sends platform admins to /platform", async () => {
     process.env.PLATFORM_ADMIN_EMAIL = "admin@example.com";
+    mockFindUser.mockImplementation(async () => ({ orgId: null, role: "ADMIN" }) as never);
     expect(await resolveLoginRedirect("admin@example.com", "/dashboard")).toBe("/platform");
   });
 
   it("opens the shop for care's own admin on the care deployment", async () => {
     process.env.PLATFORM_ADMIN_EMAIL = "admin@example.com";
     deploymentMode = "CARE_SINGLE_TENANT";
-    mockFindUser.mockImplementation(async () => ({ orgId: "org_eis_01" }));
+    mockFindUser.mockImplementation(async () => ({ orgId: "org_eis_01", role: "ADMIN" }) as never);
     try {
       expect(await resolveLoginRedirect("admin@example.com", "/dashboard")).toBe("/dashboard");
     } finally {
@@ -63,7 +67,7 @@ describe("resolveLoginRedirect()", () => {
   it("still sends an outside platform admin to the console on care", async () => {
     process.env.PLATFORM_ADMIN_EMAIL = "admin@example.com";
     deploymentMode = "CARE_SINGLE_TENANT";
-    mockFindUser.mockImplementation(async () => ({ orgId: null }));
+    mockFindUser.mockImplementation(async () => ({ orgId: null, role: "ADMIN" }) as never);
     try {
       expect(await resolveLoginRedirect("admin@example.com", "/dashboard")).toBe("/platform");
     } finally {

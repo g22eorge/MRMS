@@ -367,7 +367,8 @@ export default async function PayoutFollowupsPage({
         navLabel="Show"
         tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
         extra={<>{filterPanel}{exportLink}</>}
-        phoneExtra={<>{exportLink}{filterPanel}</>}
+        // No Export on a phone: beside the picker it cut its words short (AM5).
+        phoneExtra={filterPanel}
       />
 
       {/* ── Unpaid invoices ────────────────────────────────────────────────── */}

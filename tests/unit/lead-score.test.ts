@@ -45,10 +45,10 @@ describe("how likely a lead is to buy", () => {
 
 describe("the follow-up reminder", () => {
   test("names one lead", () => {
-    expect(followUpDigest(["Amina K"])).toBe("Amina K is due a follow-up today.");
+    expect(followUpDigest(["Amina K"])).toBe("Amina K is due a follow-up.");
   });
 
   test("counts many and names the first three", () => {
-    expect(followUpDigest(["A", "B", "C", "D", "E"])).toBe("5 leads are due a follow-up today: A, B, C and 2 more.");
+    expect(followUpDigest(["A", "B", "C", "D", "E"])).toBe("5 leads are due a follow-up: A, B, C and 2 more.");
   });
 });

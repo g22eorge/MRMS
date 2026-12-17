@@ -124,7 +124,7 @@ export default async function PaymentsPage({
       {/* These answer what the list cannot: whether money can be taken at all,
           each business against its subscription, and whether one Pesapal
           payment was applied. */}
-      <Panel title="Checks" description="For when a payment looks wrong. Each opens a technical report in a new tab.">
+      <Panel title="Checks" description="Each opens a report in a new tab.">
         <div className="flex flex-wrap gap-2">
           <Button href="/api/admin/pesapal-health" external target="_blank" rel="noopener" variant="secondary" size="sm">Can payments be taken?</Button>
           <Button href="/api/admin/billing-reconcile" external target="_blank" rel="noopener" variant="secondary" size="sm">Payments against subscriptions</Button>

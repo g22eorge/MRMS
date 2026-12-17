@@ -82,7 +82,7 @@ export default async function ScheduleVisitPage({
   const heading = type === "COLLECTION" ? "Schedule collection" : type === "DELIVERY" ? "Schedule delivery" : "Schedule visit";
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto w-full max-w-2xl space-y-4">
       <PageHeader
         title={linkedJob ? `${heading} for job ${linkedJob.jobNumber}` : heading}
         actions={<Button href="/field" variant="secondary" size="sm">All visits</Button>}

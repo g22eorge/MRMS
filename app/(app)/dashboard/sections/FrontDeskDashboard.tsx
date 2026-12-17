@@ -1,4 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
+import { formatPhoneDisplay } from "@/lib/phone";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn } from "@/lib/date-ranges";
 import { CREDIT_NOTE_AMOUNT_SELECT, jobAmountOwed } from "@/lib/commercial/amount-owed";
@@ -145,7 +146,7 @@ export async function FrontDeskDashboard({
       key: job.id,
       href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
       title: job.client?.fullName || deviceName(job.brand, job.model, job.jobNumber),
-      sub: `${deviceName(job.brand, job.model)} · ${job.jobNumber}${job.client?.phone ? ` · ${job.client.phone}` : ""}`,
+      sub: `${deviceName(job.brand, job.model)} · ${job.jobNumber}${job.client?.phone ? ` · ${formatPhoneDisplay(job.client.phone)}` : ""}`,
       right: !showMoney ? null : owed > 0 ? `${formatMoney(owed, baseCurrency)} due` : "Paid",
       rightSub: waiting.days === 0 ? "ready today" : `waiting ${waiting.label}`,
       tone: !showMoney ? (waiting.days >= 7 ? "crit" : null) : owed > 0 ? (waiting.days >= 7 ? "crit" : "warn") : "good",
@@ -159,7 +160,7 @@ export async function FrontDeskDashboard({
       key: job.id,
       href: `/jobs/${linkRef(job.jobNumber, job.id)}`,
       title: job.client?.fullName || job.jobNumber,
-      sub: `${deviceName(job.brand, job.model)} · ${job.client?.phone ?? job.jobNumber}`,
+      sub: `${deviceName(job.brand, job.model)} · ${job.client?.phone ? formatPhoneDisplay(job.client.phone) : job.jobNumber}`,
       right: since.days === 0 ? "quoted today" : `${since.label}`,
       rightSub: contacted ? (contacted.days === 0 ? "called today" : `last call ${contacted.label} ago`) : "not called yet",
       tone: since.days >= 3 ? "crit" : since.days >= 1 ? "warn" : null,

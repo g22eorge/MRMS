@@ -28,7 +28,7 @@ export function messageNotes(type: CampaignType, body: string, name: string = EX
     return {
       length: null,
       warnings: [
-        `Someone who wrote to you in the last 24 hours gets this as typed, with "${OPT_OUT_LINE}" under it. Everyone else gets it through your approved template.`,
+        `Sent as typed, with "${OPT_OUT_LINE}", to anyone who wrote in the last 24 hours; everyone else only through your approved template.`,
         ...(/\n/.test(body.trim()) ? ["Through the template, new lines become spaces."] : []),
         ...(text.length > 1000 ? ["Through the template, anything after 1,000 characters is cut off."] : []),
       ],

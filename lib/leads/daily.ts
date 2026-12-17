@@ -29,7 +29,9 @@ async function markQuietLeadsStale(orgId: string, now: Date): Promise<number> {
     where: {
       orgId,
       status: { in: OPEN_LEAD_STATUSES },
-      updatedAt: { lt: cutoff },
+      // Quiet means nothing recorded, not "no row write": an opt-out reply or
+      // a name tidy touches updatedAt without anyone working the lead (AN5).
+      createdAt: { lt: cutoff },
       activities: { none: { createdAt: { gte: cutoff } } },
       OR: [{ followUpAt: null }, { followUpAt: { lt: now } }],
     },
@@ -42,7 +44,7 @@ async function markQuietLeadsStale(orgId: string, now: Date): Promise<number> {
     // The status is part of the claim, so a lead someone moved a moment ago
     // is left alone.
     const changed = await prisma.lead.updateMany({
-      where: { id: lead.id, orgId, status: { in: OPEN_LEAD_STATUSES }, updatedAt: { lt: cutoff } },
+      where: { id: lead.id, orgId, status: { in: OPEN_LEAD_STATUSES }, activities: { none: { createdAt: { gte: cutoff } } } },
       data: { status: "STALE", closedAt: now, convertedAt: null, lostReason: null },
     });
     if (changed.count === 0) continue;
@@ -70,11 +72,16 @@ async function remindFollowUps(orgId: string, now: Date): Promise<number> {
   });
   if (due.length === 0) return 0;
 
+  // An owner who can no longer sign in counts as no owner (AN4).
+  const owners = [...new Set(due.map((l) => l.assignedToId ?? l.createdById).filter((id): id is string => Boolean(id)))];
+  const signedIn = new Set(
+    (await prisma.user.findMany({ where: { orgId, id: { in: owners }, isActive: true }, select: { id: true } })).map((u) => u.id),
+  );
   const byOwner = new Map<string, string[]>();
   const ownerless: string[] = [];
   for (const lead of due) {
     const owner = lead.assignedToId ?? lead.createdById;
-    if (owner) byOwner.set(owner, [...(byOwner.get(owner) ?? []), lead.fullName]);
+    if (owner && signedIn.has(owner)) byOwner.set(owner, [...(byOwner.get(owner) ?? []), lead.fullName]);
     else ownerless.push(lead.fullName);
   }
   // A lead nobody owns is the administrators' to hand out.

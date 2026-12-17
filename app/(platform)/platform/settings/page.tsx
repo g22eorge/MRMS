@@ -96,7 +96,7 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
 
       <AnthropicSettingsForm configured={aiFormConfigured} />
 
-      <Panel title="Plan prices" description="Quoted and charged everywhere. A price changes with a release of the system." flush>
+      <Panel title="Plan prices" description="Changed only by a release." flush>
         <DataTable
           frameless
           rows={Object.keys(planPrices)}
