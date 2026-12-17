@@ -350,7 +350,7 @@ export async function loadNeedsActionData(params: {
       // Shown on its own only when nothing is overdue, so the no-due-date
       // invoices are not lost when the overdue row is empty.
       if (overdueInvCount === 0 && noDueCount > 0) {
-        rows.push({ key: "no-due-date", label: "Owed, no due date", sub: `${plural(noDueCount, "invoice")} · can never show as overdue`, count: noDueCount, amount: roundMoney(noDueAmount, baseCurrency), sev: "warn", href: "/documents/invoices?status=ISSUED" });
+        rows.push({ key: "no-due-date", label: "Owed, no due date", sub: plural(noDueCount, "invoice"), count: noDueCount, amount: roundMoney(noDueAmount, baseCurrency), sev: "warn", href: "/documents/invoices?status=ISSUED" });
       }
     }
     if (jobs) {

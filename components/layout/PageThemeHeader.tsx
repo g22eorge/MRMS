@@ -39,8 +39,9 @@ function pageMeta(pathname: string) {
   if (pathname === "/reports") return { title: "Reports" };
   if (pathname === "/ai-insights") return { title: "Ask Duukar" };
   if (pathname === "/inventory") return { title: "Inventory" };
-  if (pathname === "/payout-followups") return { title: "Collections & Payouts", description: "Collect client payments, pay external techs, track supplier bills." };
-  if (pathname === "/technicians") return { title: "Technician portal" };
+  if (pathname === "/payout-followups") return { title: "Collections" };
+  if (pathname === "/technicians") return { title: "Technicians" };
+  if (parts[0] === "field") return { title: "Field visits" };
   if (pathname === "/technicians/payouts") return { title: "Technician Payouts" };
   if (pathname === "/settings/users") return { title: "Users" };
   if (pathname === "/documents/receipts") return { title: "Receipts" };
@@ -59,7 +60,7 @@ function pageMeta(pathname: string) {
   if (pathname === COMMUNICATIONS_ROUTES.templates) return { title: "Templates" };
   if (pathname === COMMUNICATIONS_ROUTES.whatsapp) return { title: "WhatsApp" };
   if (pathname.startsWith("/communications")) return { title: "Communications" };
-  if (pathname === "/intake") return { title: "Repair requests" };
+  if (pathname === "/intake") return { title: "Intake" };
   if (pathname === "/documents/credit-notes") return { title: "Credit Notes" };
   if (pathname === "/documents/refunds") return { title: "Refunds" };
   if (pathname === "/documents/delivery-notes") return { title: "Delivery Notes" };

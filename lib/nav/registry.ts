@@ -24,12 +24,12 @@ const defs = [
   { href: "/intake", label: "Intake" },
   { href: "/technicians", label: "Technicians", shortLabel: "Techs" },
   { href: "/technicians/payouts", label: "My Payouts" },
-  { href: "/field", label: "Field" },
-  { href: "/field/new", label: "New Field Visit" },
+  { href: "/field", label: "Field visits" },
+  { href: "/field/new", label: "New field visit" },
   { href: "/complaints", label: "Complaints" },
   { href: "/warranty", label: "Warranty" },
   { href: "/clients", label: "Clients" },
-  { href: "/service", label: "Service Hub" },
+  { href: "/service", label: "Service hub" },
 
   // Stock & supply
   { href: "/inventory", label: "Inventory" },

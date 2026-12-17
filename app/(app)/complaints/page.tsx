@@ -263,7 +263,7 @@ export default async function ComplaintsPage({
                   Clients rated us <span className="font-bold tabular-nums text-[var(--ink)]">{feedback.average} out of 5</span> across {feedback.ratings} {feedback.ratings === 1 ? "job" : "jobs"}
                 </p>
               ) : (
-                <p>No ratings yet. Clients are asked to rate each job when it is completed.</p>
+                <p>No ratings yet.</p>
               )}
               {feedback.ratings > 0 && feedback.low > 0 ? (
                 <p className="font-semibold text-red-600 dark:text-red-400">{feedback.low} rated 1 or 2</p>
@@ -313,12 +313,7 @@ export default async function ComplaintsPage({
           qSearch || filterStatus ? (
             "No complaints match this view."
           ) : (
-            <div className="space-y-2">
-              <p>No complaints yet.</p>
-              <a href="/feedback" target="_blank" rel="noreferrer" className="inline-block text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">
-                Open the feedback form
-              </a>
-            </div>
+            "No complaints yet."
           )
         }
         className="panel-shadow"

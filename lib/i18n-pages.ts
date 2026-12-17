@@ -398,7 +398,9 @@ Priority | Kipaumbele | Priorité
 Completed This Month | Zilizokamilika mwezi huu | Terminées ce mois-ci
 Completed MTD | Zilizokamilika mwezi huu | Terminées ce mois
 Field Visits | Ziara za nje | Visites sur site
+Field visits | Ziara za nje | Visites sur site
 New Field Visit | Ziara mpya | Nouvelle visite
+New field visit | Ziara mpya | Nouvelle visite
 Linked Job | Kazi inayohusiana | Réparation liée
 Recent Assigned Jobs | Kazi za karibuni ulizopangiwa | Réparations attribuées récentes
 No assigned jobs yet. | Bado hujapangiwa kazi. | Aucune réparation attribuée.

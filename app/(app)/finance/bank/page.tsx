@@ -508,6 +508,7 @@ export default async function BankPage({
                     {
                       key: "description",
                       header: "Description",
+                      className: "min-w-[13rem]",
                       cell: (tx) => (
                         <>
                           <p className="font-medium text-[var(--ink)]">{tx.description}</p>
@@ -541,7 +542,10 @@ export default async function BankPage({
                       key: "balance",
                       header: "Balance",
                       align: "right",
-                      className: "whitespace-nowrap tabular-nums",
+                      // Gives way on a laptop, like the date: the account's
+                      // balance is on its card beside the table.
+                      headerClassName: "hidden 2xl:table-cell",
+                      className: "hidden whitespace-nowrap tabular-nums 2xl:table-cell",
                       cell: (tx) => {
                         const rb = balanceById.get(tx.id);
                         return (

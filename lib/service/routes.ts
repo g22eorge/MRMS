@@ -14,7 +14,7 @@ export type ServiceNavKey = "overview" | "field" | "technicians" | "complaints";
 
 export const SERVICE_NAV: Array<{ key: ServiceNavKey; href: string; label: string }> = [
   { key: "overview", href: SERVICE_ROUTES.home, label: "Overview" },
-  { key: "field", href: SERVICE_ROUTES.field, label: "Field Visits" },
+  { key: "field", href: SERVICE_ROUTES.field, label: "Field visits" },
   { key: "technicians", href: SERVICE_ROUTES.technicians, label: "Technicians" },
   { key: "complaints", href: SERVICE_ROUTES.complaints, label: "Complaints" },
 ];

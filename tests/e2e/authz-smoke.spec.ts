@@ -99,7 +99,7 @@ test("admin sees admin navigation and can open user settings", async ({ page }) 
 
   // The Add User panel is toggled by client state now, not ?add=1 — clicking the
   // opener is what reveals the create form.
-  await page.getByRole("button", { name: "+ Add" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("button", { name: "Create" }).first()).toBeVisible();
 });
 

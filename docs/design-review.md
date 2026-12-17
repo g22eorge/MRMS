@@ -1346,3 +1346,47 @@ Ask Duukar.
       for Pickup"); "New Job". (Done: "Awaiting approval", "In repair", "Ready for pickup", "New job" (translations kept).)
 - [x] AD4c. Needs action ends with a paragraph listing what else is clear. (Done: Removed; a card with nothing waiting says "Nothing waiting.")
 - [x] AD4d. Ask Duukar on a phone puts the question box under every list. (Done: The question box comes first on a phone and a tablet.)
+
+
+## AE. Service, walked (2026-12-17)
+
+Walked on the test build at 1280x900 and 375x812: the Service hub, Intake,
+Technicians, Field visits (list and new), Complaints, Warranty, Collections and
+Payables. Four small items left over from AD are at the end.
+
+### AE1. Names
+
+- [x] AE1a. Pages are not headed with their menu or tab name: Intake is
+      "Repair requests", Technicians is "Technician portal", Field visits is
+      "Field", and Collections is "Collections & Payouts" with a subtitle that
+      is no longer true (payouts and supplier bills moved to Payables). (Done: Headed "Intake", "Technicians", "Field visits" and "Collections" (no subtitle), each its menu or tab name.)
+- [x] AE1b. Title case left over: "Service Hub" in the menu, "Field Visits" in
+      the hub tabs, "New Field Visit", and the job status badge "In Repair"
+      (every other status is sentence case). (Done: "Service hub", "Field visits", "New field visit", "In repair" (translations kept).)
+
+### AE2. Technicians
+
+- [x] AE2a. The job table prints dates as "01/12/2026"; every other list says
+      "1 Dec 2026". (Done: "1 Dec 2026", the list format.)
+
+### AE3. Complaints
+
+- [x] AE3a. With no complaints the page offers the feedback form twice (the
+      toolbar button and a link in the empty list). (Done: The empty list says only "No complaints yet."; the toolbar button stays.)
+- [x] AE3b. The ratings card explains how ratings work ("Clients are asked to
+      rate each job when it is completed."). (Done: "No ratings yet.")
+
+### AE4. Field visits
+
+- [x] AE4a. With no visits this month, two empty breakdown cards sit under the
+      empty list. (Done: The breakdown cards show only once a visit has been booked this month.)
+- [x] AE4b. Schedule visit: Cancel is plain text beside the button. (Done: Cancel is a secondary button, as on the other forms.)
+
+### AE5. Left over from AD
+
+- [x] AE5a. Bank: the description column wraps one transaction over five lines
+      at laptop width. (Done: The description has room; at laptop width the running balance gives way, as the date already did (the account's balance is on its card beside the table).)
+- [x] AE5b. Users: the add button reads "+ Add". (Done: "Add".)
+- [x] AE5c. Outbox and Templates each repeat the side menu with a "My
+      notifications" button. (Done: Removed from both; Templates keeps only its two admin actions.)
+- [x] AE5d. Dashboard: the "Owed, no due date" line is cut off. (Done: The line under it gives only the number of invoices.)

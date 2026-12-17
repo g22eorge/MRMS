@@ -296,11 +296,6 @@ export default async function OutboxPage({
         placeholder="Search by who it was sent to or what went wrong"
         phonePlaceholder="Search messages"
         tabs={tabs}
-        extra={
-          <Link href={COMMUNICATIONS_ROUTES.preferences} className="btn-premium-secondary inline-flex h-9 items-center rounded-[10px] px-3 text-[0.8125rem] font-semibold">
-            My notifications
-          </Link>
-        }
         primary={retryForm("btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold")}
         phonePrimary={retryForm("btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold")}
       />

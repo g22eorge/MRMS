@@ -12,7 +12,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { JobStatusBadge, statusStripClass } from "@/components/jobs/JobStatusBadge";
 import { JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, ACTIVE_JOB_STATUSES } from "@/lib/job-status";
-import { formatEATDate } from "@/lib/date-eat";
+import { formatEATMediumDate } from "@/lib/date-eat";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
@@ -533,7 +533,7 @@ export default async function TechniciansPage({
               header: "Received",
               headerClassName: "hidden xl:table-cell",
               className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
-              cell: (job) => formatEATDate(job.receivedAt),
+              cell: (job) => formatEATMediumDate(job.receivedAt),
             },
             {
               key: "age",

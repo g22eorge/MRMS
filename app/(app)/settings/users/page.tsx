@@ -1596,8 +1596,8 @@ export default async function UsersPage({
               href: `/settings/users${entry.key === "archived" ? "?view=archived" : ""}`,
               active: view === entry.key,
             }))}
-            primary={<DisclosureButton label="+ Add" openLabel="Close" className={addButtonClass} />}
-            phonePrimary={<DisclosureButton label="+ Add" openLabel="Close" className={addButtonPhoneClass} />}
+            primary={<DisclosureButton label="Add" openLabel="Close" className={addButtonClass} />}
+            phonePrimary={<DisclosureButton label="Add" openLabel="Close" className={addButtonPhoneClass} />}
           />
 
           <DataTable

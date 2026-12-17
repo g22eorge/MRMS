@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { buttonClasses } from "@/components/ui/Button";
 import type { FieldVisitType } from "@prisma/client";
 
 import { scheduleVisit } from "../actions";
@@ -202,10 +203,7 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
         >
           {isPending ? "Saving…" : "Schedule visit"}
         </button>
-        <Link
-          href="/field"
-          className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline"
-        >
+        <Link href="/field" className={buttonClasses("secondary", "md")}>
           Cancel
         </Link>
       </div>

@@ -3,7 +3,6 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { JobStatus, OutboundMessageChannel, OutboundMessageType, Prisma } from "@prisma/client";
@@ -486,18 +485,11 @@ export default async function NotificationTemplatesPage({
   const knownKeys = [...new Set(Object.values(OutboundMessageType).map(String))].sort();
   const templateKeys = [...new Set(templates.map((t) => t.key))].sort();
 
-  // Outbox and WhatsApp live in the Settings tabs, so this row holds only the
-  // way back to a person's own choices and the two admin clean-up actions.
-  const topNav = (
+  // The side menu is the way to the other notification pages, so this row
+  // holds only the two admin clean-up actions.
+  const topNav = user.role === "ADMIN" ? (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-      <Link
-        href={COMMUNICATIONS_ROUTES.preferences}
-        className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
-      >
-        My notifications
-      </Link>
-      {user.role === "ADMIN" ? (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
           <form action={bulkReplaceBrandName}>
             <SubmitButton bare pendingLabel="Working" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
               title="Puts your business name wherever a message still has a stand-in such as Your Repair Team">
@@ -509,10 +501,9 @@ export default async function NotificationTemplatesPage({
             action={deduplicateTemplates}
             confirm={{ title: "Remove duplicate messages?", description: "Where a message exists twice for the same way of sending, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
           />
-        </div>
-      ) : null}
+      </div>
     </div>
-  );
+  ) : null;
 
   const channelWords = (channel: OutboundMessageChannel) => (channel === "WHATSAPP" ? "WhatsApp" : channel === "EMAIL" ? "Email" : plainCode(channel));
   const approvedWords = (t: (typeof templates)[number]) =>

@@ -41,7 +41,7 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
     dot: "bg-emerald-500",
     badge: "border-emerald-400/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     strip: "bg-emerald-500",
-    label: "In Repair",
+    label: "In repair",
     help: "Repair is actively in progress.",
   },
   READY_FOR_PICKUP: {

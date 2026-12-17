@@ -393,7 +393,7 @@ export default async function FieldPage({
       />
 
       {/* This month, for the people who plan the visits. */}
-      {isManager && (
+      {isManager && typeBreakdown.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-3">
           <div className={cardClass}>
             <p className={cardHead}>Visits by type this month</p>
