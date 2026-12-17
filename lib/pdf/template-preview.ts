@@ -70,7 +70,7 @@ const SAMPLE = {
   termsText:       "Payment is due on collection.\nAll repairs carry a 30-day limited warranty on parts and labour.\nWe are not liable for pre-existing software issues.",
   footerText:      "Thank you for your business.",
   signatureCompanyLabel: "Authorised by the business",
-  signatureClientLabel:  "Client Signature",
+  signatureClientLabel:  "Client signature",
   documentTitle:   "INVOICE",
 };
 

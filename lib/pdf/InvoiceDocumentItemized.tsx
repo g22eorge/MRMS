@@ -161,7 +161,7 @@ export function InvoiceDocumentItemized(props: Props) {
           </View>
           <View style={s.titleWrap}>
             <Text style={s.title}>{props.documentTitle}</Text>
-            <Text style={s.docNo}>#{docNumber}</Text>
+            <Text style={s.docNo}>{docNumber}</Text>
             <Text style={s.docNo}>Issued {props.dateIssued}</Text>
             {props.isPaid
               ? <Text style={s.paid}>PAID</Text>
@@ -259,7 +259,7 @@ export function InvoiceDocumentItemized(props: Props) {
           ) : null}
           {props.paymentTo ? (
             <View style={s.footCol}>
-              <Text style={s.footLbl}>Payment To</Text>
+              <Text style={s.footLbl}>Pay to</Text>
               {props.paymentTo.split(/\n\s*\n/).map((block, bi) => (
                 <View key={bi} style={bi > 0 ? { marginTop: 4 } : {}}>
                   {block.split("\n").map((line, i) => (

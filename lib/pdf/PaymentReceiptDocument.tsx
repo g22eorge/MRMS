@@ -2,7 +2,7 @@
  * Payment receipt — Eagle Info house style (delegates to EagleInfoDocument so it
  * matches the official invoice/estimate/receipt layout: navy line-item header,
  * orange top rule, Receipt Date / Payment Method / Reference meta, and the DFCU
- * "Payment To" block).
+ * "Pay to" block).
  */
 import { EagleInfoDocument, type EagleInfoLineItem } from "./EagleInfoDocument";
 import { receiptTerms } from "@/lib/quote-terms";
@@ -91,16 +91,16 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       docDate={receivedAt}
       topRuleColor="#f97316"
       metaRows={[
-        { label: "Receipt Date", value: receivedAt },
+        { label: "Receipt date", value: receivedAt },
         // "Mobile money", not the stored code in capitals.
-        { label: "Payment Method", value: methodWords(method) },
+        { label: "Payment method", value: methodWords(method) },
         // Only a real reference. Cash has none, and the old fallback invented
         // "REF-<receipt number>", which reads like a transaction id the customer
         // could quote back to a bank and cannot.
         ...(reference ? [{ label: "Reference", value: reference }] : []),
         { label: "For", value: forLabel },
       ]}
-      clientLabel="Received From"
+      clientLabel="Received from"
       // No client on the payment prints no name; never a dash in its place.
       clientName={clientOrganization || clientName || ""}
       clientAttn={clientOrganization ? clientName || null : null}
@@ -108,7 +108,7 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       clientPhone={clientPhone || null}
       clientAddress={clientAddress || null}
       clientAccountNumber={clientAccountNumber || null}
-      headlineLabel="Amount Received"
+      headlineLabel="Amount received"
       headlineAmount={amountLabel}
       // The amount RECEIVED, not the document total: this line exists so the
       // figure the customer handed over cannot be altered by adding a digit,
@@ -123,8 +123,8 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
       // The lines are the invoice's, so the totals say so: what the invoice
       // came to and what has been paid on it so far, beside the amount this
       // receipt is for in the header.
-      totalLabel="Invoice Total"
-      paymentMadeLabel="Paid to Date"
+      totalLabel="Invoice total"
+      paymentMadeLabel="Paid to date"
       totalAmount={columnTotal}
       paymentMade={paidLabel || amountLabel}
       balanceDue={balanceLabel || zeroLabel}

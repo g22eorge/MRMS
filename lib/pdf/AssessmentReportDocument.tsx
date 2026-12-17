@@ -120,7 +120,7 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
         {/* Who it is for, and what it is about */}
         <View style={house.band} wrap={false}>
           <View style={house.bandLeft}>
-            <Text style={house.label}>Prepared For</Text>
+            <Text style={house.label}>Prepared for</Text>
             {/* The organisation is the account; the person is the contact on it. */}
             {forOrg || forName ? <Text style={house.partyName}>{forOrg || forName}</Text> : null}
             {forOrg && forName ? <Text style={house.partyAttn}>Attn: {forName}</Text> : null}
@@ -129,7 +129,7 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
           </View>
           <View style={house.bandRight}>
             <View style={house.metaRow}>
-              <Text style={house.metaLabel}>Repair Job</Text>
+              <Text style={house.metaLabel}>Job number</Text>
               <Text style={house.metaValue}>{p.jobNumber}</Text>
             </View>
             <View style={house.metaRow}>
@@ -139,18 +139,18 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
           </View>
         </View>
 
-        <Text style={house.sectionLabel}>Device Issue</Text>
+        <Text style={house.sectionLabel}>Device issue</Text>
         <Text style={s.para}>{p.deviceIssue}</Text>
 
-        <Section n={(n += 1)} title="Assessment Findings">
+        <Section n={(n += 1)} title="Assessment findings">
           {p.findings.map((para, i) => <Text key={i} style={s.para}>{para}</Text>)}
         </Section>
 
-        <Section n={(n += 1)} title="Recommended Solution">
+        <Section n={(n += 1)} title="Recommended solution">
           {p.recommendedSolution ? <Text style={s.para}>{p.recommendedSolution}</Text> : null}
           {p.repairScope.length > 0 ? (
             <>
-              <Text style={s.subLabel}>Repair Scope</Text>
+              <Text style={s.subLabel}>Repair scope</Text>
               <View style={house.tableHead}>
                 <Text style={[house.th, s.colL]}>Component</Text>
                 <Text style={[house.th, s.colR]}>Specification</Text>
@@ -166,12 +166,12 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
         </Section>
 
         {p.repairRecommendation ? (
-          <Section n={(n += 1)} title="Repair Recommendation">
+          <Section n={(n += 1)} title="Repair recommendation">
             <Text style={s.para}>{p.repairRecommendation}</Text>
           </Section>
         ) : null}
 
-        <Section n={(n += 1)} title="Estimated Repair Cost">
+        <Section n={(n += 1)} title="Estimated repair cost">
           <View style={house.tableHead}>
             <Text style={[house.th, s.colL]}>Description</Text>
             <Text style={[house.th, s.colR, { textAlign: "right" }]}>Amount</Text>
@@ -189,13 +189,13 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
         </Section>
 
         {p.warranty.length > 0 ? (
-          <Section n={(n += 1)} title="Warranty & Support">
+          <Section n={(n += 1)} title="Warranty and support">
             {p.warranty.map((para, i) => <Text key={i} style={s.para}>{para}</Text>)}
           </Section>
         ) : null}
 
         <View style={s.prepared} wrap={false}>
-          <Text style={house.sectionLabel}>Prepared By</Text>
+          <Text style={house.sectionLabel}>Prepared by</Text>
           <Text style={s.preparedName}>{p.preparedByOrg}</Text>
           <Text style={s.preparedLine}>{p.preparedByDept}</Text>
           <Text style={s.preparedLine}>{p.dateText}</Text>

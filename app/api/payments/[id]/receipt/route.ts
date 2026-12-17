@@ -121,7 +121,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     ?? null;
 
   // Cumulative paid + outstanding balance on the linked invoice/sale, so the
-  // receipt shows real "Payment Made" and "Balance Due" (not a hardcoded zero).
+  // receipt shows real "Amount paid" and "Balance due" (not a hardcoded zero).
   // Balance is total - credited - net paid (lib/commercial/amount-owed).
   const docTotal = payment.invoice?.totalAmount ?? payment.sale?.totalAmount ?? null;
   const parentDoc = payment.invoice ?? payment.sale ?? null;

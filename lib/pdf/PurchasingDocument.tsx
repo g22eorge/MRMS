@@ -119,7 +119,7 @@ export function PurchasingDocument(props: PurchasingDocumentProps) {
           <HouseLetterhead companyName={companyName} companyLogoUrl={branding.companyLogoUrl} lines={letterhead} />
           <View style={house.headerRight}>
             <Text style={title.length > 14 ? [house.docTitle, s.titleLong] : house.docTitle}>{title}</Text>
-            <Text style={paidStamp || statusMark ? [house.docNumber, { marginBottom: 5 }] : house.docNumber}>#{number}</Text>
+            <Text style={paidStamp || statusMark ? [house.docNumber, { marginBottom: 5 }] : house.docNumber}>{number}</Text>
             {paidStamp ? <Text style={s.paidStamp}>{paidStamp}</Text> : null}
             {statusMark ? <Text style={s.statusMark}>{statusMark}</Text> : null}
             {headline && hasValue(headline.value) ? (

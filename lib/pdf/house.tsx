@@ -197,7 +197,7 @@ export function HouseDocHead({
   return (
     <View style={house.headerRight}>
       <Text style={house.docTitle}>{docTitle}</Text>
-      <Text style={house.docNumber}>#{docNumber}</Text>
+      <Text style={house.docNumber}>{docNumber}</Text>
       {cardLabel && cardValue ? (
         <View style={[house.card, { borderLeftColor: accent || NAVY }]}>
           <Text style={house.cardLabel}>{cardLabel}</Text>
@@ -218,7 +218,7 @@ export function HousePageFooter({ companyName, docTitle, docNumber }: {
   return (
     <View style={house.pageFoot} fixed>
       <Text style={house.pageFootText}>
-        {[companyName, `${docTitle} #${docNumber}`].filter(Boolean).join("   ·   ")}
+        {[companyName, `${docTitle} ${docNumber}`].filter(Boolean).join("   ·   ")}
       </Text>
       <Text
         style={house.pageFootText}

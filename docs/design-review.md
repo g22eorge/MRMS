@@ -1591,3 +1591,60 @@ account emails a subscriber gets. Clients get no system SMS. Nothing was sent.
 - [x] AH4b. The seed added another copy of each shared template on every run
       (57 of each in the gate database): the compound key cannot look up a
       null org. Done: it keeps one, updates it and drops the copies.
+- [x] AH4c. The AH push failed the deploy gate: with no sender address
+      configured, as on GitHub, a client email got an empty From. It never
+      reached production. Done: the default alerts address under the
+      business's name; tested with and without the email settings.
+
+## AI. Printed documents, read (2026-12-17)
+
+Rendered from the gate build's test data and read as a client: invoice (paid,
+issued, with a client, from a job), quotation (sale and repair), payment
+receipt, sale receipt, job card, statement, delivery note, credit note,
+refund and purchase order. The assessment report and the till receipt were
+read in the code only: the test data has no published report, and the till
+layout is a template choice.
+
+### AI1. Words
+
+- [x] AI1a. Labels are in Title Case and only some end in a colon: "Sub
+      Total", "Balance Due", "Invoice Date:", "Valid Until:", "Receipt Date",
+      "Credit Remaining", "Walk-in Customer", "Device Repair —"; the
+      assessment report ("Prepared For", "Total Replacement Cost:") and the
+      till receipt ("TOTAL", "Thank you! Please come again") the same.
+      Done: sentence case on every document, the assessment report and the till receipt; no colons.
+- [x] AI1b. Every number has a "#" in front: "#EAGLE-INFO-TECH-INV-2612-0018".
+      Done: numbers print without "#", in the header and the footer.
+- [x] AI1c. The job card calls the job number "Repair ID" and prints the
+      device type as its code ("MAC").
+      Done: "Job number", and the device type as people say it ("Mac").
+- [x] AI1d. A repair quotation shows the job number as "SKU: EIS-4/2025/0004"
+      under the line.
+      Done: "Job number: EIS-4/2025/0004".
+- [x] AI1e. One thing, several words: "Amount paid", "Payment made", "Paid to
+      date"; "To", "Bill to", "Received from"; "Dispatched by" on a note
+      made by the person who delivered it.
+      Done: "Amount paid" on invoices and sale receipts ("Paid to date" stays on a payment receipt, where it means the invoice so far); "Handed over by" on the delivery note.
+- [x] AI1f. "Attn: Bello Devices Ltd" under "Bello Devices Ltd" when the
+      contact is the company itself.
+      Done: no "Attn:" line that repeats the name above it.
+
+### AI2. What the paper says
+
+- [x] AI2a. A job invoice prints "Terms: Net 30 days", taken from how long a
+      quotation stays valid (`lib/pdf/generate-invoice.ts`), prints no due
+      date, and its own terms say payment is due on receipt when no due date
+      is shown.
+      Done: the terms row is gone; a due date prints only when the invoice has one.
+- [x] AI2b. A quotation prints the repair terms and the goods terms whatever
+      it quotes: five office laptops come with "a repair starts only after
+      you approve the quoted price".
+      Done: a repair quotation carries the repair terms, a sale quotation the goods terms.
+- [x] AI2c. An invoice or payment receipt with no client prints an empty
+      "Bill to" or "Received from" box; the sale receipt says "Walk-in
+      customer".
+      Done: "Walk-in customer" when nobody is on file.
+- [x] AI2d. A sale receipt with no payment reference makes one up:
+      "REF-SL-EIS-05/2025/0005". The payment receipt stopped doing this on
+      2026-12-07.
+      Done: the reference row prints only when the payment has one.

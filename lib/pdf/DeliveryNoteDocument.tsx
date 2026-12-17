@@ -81,7 +81,7 @@ export function DeliveryNoteDocument({
   });
 
   return (
-    <Document title={`Delivery Note ${deliveryNoteNumber}`}>
+    <Document title={`Delivery note ${deliveryNoteNumber}`}>
       <Page size="A4" style={house.page}>
         <HouseTopRule />
         <View style={house.headPad} />
@@ -89,7 +89,7 @@ export function DeliveryNoteDocument({
         <View style={house.header}>
           <HouseLetterhead companyName={branding.companyName} companyLogoUrl={branding.companyLogoUrl} lines={lines} />
           <HouseDocHead
-            docTitle="Delivery Note"
+            docTitle="Delivery note"
             docNumber={deliveryNoteNumber}
             cardLabel="Reference"
             cardValue={hasValue(saleRef) ? softBreaks(saleRef) : null}
@@ -100,7 +100,7 @@ export function DeliveryNoteDocument({
         {/* Who received it, and who released it */}
         <View style={house.band} wrap={false}>
           <View style={house.bandCol}>
-            <Text style={house.label}>Delivered To</Text>
+            <Text style={house.label}>Delivered to</Text>
             {/* Only what has a value; an empty line is left out, not dashed. */}
             {hasValue(clientName) ? <Text style={house.partyName}>{tidyText(clientName)}</Text> : null}
             {hasValue(clientAttn) ? <Text style={house.partyAttn}>Attn: {tidyText(clientAttn)}</Text> : null}
@@ -109,7 +109,7 @@ export function DeliveryNoteDocument({
             {clientAccountNumber ? <Text style={house.partyLine}>Account: {clientAccountNumber}</Text> : null}
           </View>
           <View style={house.bandColDivided}>
-            <Text style={house.label}>Dispatch</Text>
+            <Text style={house.label}>Delivery</Text>
             {/* The date it changed hands. It was passed in and never printed,
                 so the note could not show when the goods were delivered. */}
             {deliveredAt ? (
@@ -145,7 +145,7 @@ export function DeliveryNoteDocument({
               </View>
             ) : null}
             <View style={house.metaRow}>
-              <Text style={house.metaLabel}>Dispatched by</Text>
+              <Text style={house.metaLabel}>Handed over by</Text>
               <Text style={house.metaValue}>{deliveredByName}</Text>
             </View>
             <View style={house.metaRow}>
@@ -189,7 +189,7 @@ export function DeliveryNoteDocument({
             <View style={s.sigCol}>
               <Text style={s.sigName}>{deliveredByName}</Text>
               <View style={s.sigLine} />
-              <Text style={s.sigLabel}>Dispatched by</Text>
+              <Text style={s.sigLabel}>Handed over by</Text>
             </View>
             <View style={s.sigCol}>
               <Text style={s.sigName}>{receivedByName}</Text>
@@ -201,7 +201,7 @@ export function DeliveryNoteDocument({
           </View>
         </View>
 
-        <HousePageFooter companyName={branding.companyName} docTitle="Delivery Note" docNumber={deliveryNoteNumber} />
+        <HousePageFooter companyName={branding.companyName} docTitle="Delivery note" docNumber={deliveryNoteNumber} />
       </Page>
     </Document>
   );

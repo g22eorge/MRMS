@@ -63,7 +63,7 @@ export function LineItemsTable({
   subtotalValue,
   vatLabel,
   vatValue,
-  totalLabel = "Total Amount Payable",
+  totalLabel = "Total payable",
   totalValue,
 }: {
   items:         PdfLineItem[];
@@ -85,7 +85,7 @@ export function LineItemsTable({
         <View style={s.thead}>
           <Text style={[s.th, s.colDesc]}>Description</Text>
           <Text style={[s.th, s.colQty]}>Qty</Text>
-          <Text style={[s.th, s.colPrice]}>Unit Price</Text>
+          <Text style={[s.th, s.colPrice]}>Unit price</Text>
           {hasDiscount ? <Text style={[s.th, s.colDisc]}>Disc.</Text> : null}
           <Text style={[s.th, s.colTotal]}>Total</Text>
         </View>

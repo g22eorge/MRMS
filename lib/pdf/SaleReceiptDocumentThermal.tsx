@@ -99,7 +99,7 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         <View style={s.dashedDiv} />
 
         {/* ── Receipt meta ── */}
-        <Text style={s.receiptLbl}>RECEIPT</Text>
+        <Text style={s.receiptLbl}>Receipt</Text>
         <View style={s.metaRow}><Text style={s.metaLbl}>No.</Text><Text style={s.metaVal}>{sale.saleNumber}</Text></View>
         <View style={s.metaRow}><Text style={s.metaLbl}>Date</Text><Text style={s.metaVal}>{formatEATDocDateTime(sale.createdAt)}</Text></View>
         <View style={s.metaRow}><Text style={s.metaLbl}>Customer</Text><Text style={s.metaVal}>{saleCustomerName(sale, "Walk-in")}</Text></View>
@@ -129,7 +129,7 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         {sale.discountAmount > 0 ? <View style={s.totalRow}><Text style={s.totalLbl}>Discount</Text><Text style={s.totalVal}>-{formatMoney(sale.discountAmount, currency)}</Text></View> : null}
         {sale.vatAmount > 0       ? <View style={s.totalRow}><Text style={s.totalLbl}>VAT{branding?.vatRatePercent ? ` (${branding.vatRatePercent}%)` : ""}</Text><Text style={s.totalVal}>{formatMoney(sale.vatAmount, currency)}</Text></View>           : null}
         <View style={s.dashedDiv} />
-        <View style={s.grandRow}><Text style={s.grandLbl}>TOTAL</Text><Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text></View>
+        <View style={s.grandRow}><Text style={s.grandLbl}>Total</Text><Text style={s.grandVal}>{formatMoney(sale.totalAmount, currency)}</Text></View>
         {settle.rows.map((r) => (
           <View style={s.totalRow} key={r.label}><Text style={s.totalLbl}>{r.label}</Text><Text style={s.totalVal}>{r.value}</Text></View>
         ))}
@@ -152,9 +152,9 @@ export function SaleReceiptDocumentThermal({ sale, branding, baseCurrency }: { s
         <View style={s.dashedDiv} />
 
         {/* ── Footer ── */}
-        <Text style={s.thanks}>Thank you!</Text>
+        <Text style={s.thanks}>Thank you</Text>
         {branding?.companyWebsite ? <Text style={s.website}>{branding.companyWebsite}</Text> : null}
-        <Text style={s.farewell}>Please come again</Text>
+        <Text style={s.farewell}>Please come again.</Text>
         {/* Only if the estimate of the roll's length fell short and it ran over. */}
         <Text
           fixed

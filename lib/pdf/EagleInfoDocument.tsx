@@ -195,15 +195,15 @@ export type EagleInfoDocumentProps = {
   companyLogoUrl?: string | null;
 
   // Document meta
-  docTitle: string;          // "Quotation" | "Invoice" | "Receipt" | "Credit Note"
+  docTitle: string;          // "Quotation" | "Invoice" | "Receipt" | "Credit note"
   docNumber: string;
   docDate: string;
-  primaryDateLabel?: string; // overrides the "<docTitle> Date:" row label, e.g. "Inv Date:"
+  primaryDateLabel?: string; // overrides the "<docTitle> Date:" row label, e.g. "Invoice date"
   terms?: string | null;     // "30 Days"
-  /** Label for the terms row: "Valid Until:" on a quotation, "Method:" on a refund. */
+  /** Label for the terms row: "Valid until" on a quotation, "Method" on a refund. */
   termsLabel?: string | null;
   dueDate?: string | null;
-  /** Label for the due-date row: "Estimated Time:" on a repair quotation. */
+  /** Label for the due-date row: "Estimated time" on a repair quotation. */
   dueDateLabel?: string | null;
   /** A word stamped under the number, e.g. "Paid". Never put it in the due-date row. */
   paidStamp?: string | null;
@@ -213,7 +213,7 @@ export type EagleInfoDocumentProps = {
   topRuleColor?: string | null;  // full-width accent bar at the very top (e.g. receipts)
 
   // Client
-  clientLabel?: string;      // "To" (default) | "Bill To"
+  clientLabel?: string;      // "To" (default) | "Bill to"
   clientName: string;
   /** The person to address inside a company — printed as "Attn: …". */
   clientAttn?: string | null;
@@ -240,14 +240,14 @@ export type EagleInfoDocumentProps = {
   /** "Refunded" on a credit note. */
   paymentMadeLabel?: string | null;
   balanceDue: string;
-  /** "Credit Remaining" on a credit note. */
+  /** "Credit remaining" on a credit note. */
   balanceDueLabel?: string | null;
   /**
    * False where nothing is owed: a quotation has no payment and no balance
    * yet, and a refund is money already returned.
    */
   showBalance?: boolean;
-  /** Header-card overrides. A receipt leads with "Amount Paid", not a nil balance. */
+  /** Header-card overrides. A receipt leads with "Amount paid", not a nil balance. */
   headlineLabel?: string | null;
   /** The total written out, printed under the totals block when supplied. */
   amountInWords?: string | null;
@@ -276,14 +276,14 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
     notes, closingNote, paymentTo, termsText, promo,
   } = props;
 
-  // A row with nothing in it ("Terms: -") reads as a form left unfinished,
+  // A row with nothing in it ("Terms -") reads as a form left unfinished,
   // so only the rows that carry a value are printed.
   const dateRows = (metaRows && metaRows.length > 0
     ? metaRows
     : [
-        { label: primaryDateLabel || `${docTitle} Date:`, value: docDate },
-        { label: termsLabel || "Terms:",       value: terms ?? "" },
-        { label: dueDateLabel || "Due Date:",  value: dueDate ?? "" },
+        { label: primaryDateLabel || `${docTitle} date`, value: docDate },
+        { label: termsLabel || "Terms",       value: terms ?? "" },
+        { label: dueDateLabel || "Due date",  value: dueDate ?? "" },
       ]).filter((row) => row.value && row.value.trim() && row.value.trim() !== "-")
     // An empty field is left out, whatever placeholder the caller had for it.
     .filter((row) => hasValue(row.value))
@@ -298,13 +298,19 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
   const partyLine = (v?: string | null) => (hasValue(v) ? tidyText(v) : "");
   const party = {
     name: partyLine(clientName),
-    attn: partyLine(clientAttn),
+    // No "Attn:" line that only repeats the name above it (AI1f).
+    attn: partyLine(clientAttn).toLowerCase() === partyLine(clientName).toLowerCase() ? "" : partyLine(clientAttn),
     email: partyLine(clientEmail),
     phone: partyLine(clientPhone),
     address: partyLine(clientAddress),
     account: partyLine(clientAccountNumber),
     location: partyLine(clientLocation),
   };
+  // Nobody on file: say so, as the sale receipt does, rather than print an
+  // empty "Bill to" box (design review AI2c).
+  if (!party.name && !party.email && !party.phone && !party.address && !party.account && !party.location) {
+    party.name = "Walk-in customer";
+  }
 
   // Receipts pass their own colour; everything else takes the house navy. This
   // is the single hue that moves, and it appears in exactly three places: the
@@ -329,7 +335,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
   ].filter((l) => l && l.trim());
 
   // Bank details: one or more accounts, each a block of lines. Blank lines
-  // separate accounts (so "Payment To" can list multiple bank accounts).
+  // separate accounts (so "Pay to" can list multiple bank accounts).
   const bankBlocks = (paymentTo ?? "")
     .split(/\n\s*\n/)
     .map((block) => block.split("\n").map((l) => l.trim()).filter(Boolean))
@@ -359,10 +365,10 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
           {/* Right: doc type + the headline number */}
           <View style={s.headerRight}>
             <Text style={s.docTitle}>{docTitle}</Text>
-            <Text style={paidStamp ? [s.docNumber, { marginBottom: 5 }] : s.docNumber}>#{docNumber}</Text>
+            <Text style={paidStamp ? [s.docNumber, { marginBottom: 5 }] : s.docNumber}>{docNumber}</Text>
             {paidStamp ? <Text style={s.paidStamp}>{paidStamp}</Text> : null}
             <View style={[s.balanceBox, { borderLeftColor: accent }]}>
-              <Text style={s.balanceLabel}>{headlineLabel || "Balance Due"}</Text>
+              <Text style={s.balanceLabel}>{headlineLabel || "Balance due"}</Text>
               <Text style={s.balanceAmount}>{headlineAmount || balanceDue}</Text>
             </View>
           </View>
@@ -444,7 +450,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
           <View style={s.totalsWrap}>
             {subTotal ? (
               <View style={s.totalRow}>
-                <Text style={s.totalLabel}>Sub Total</Text>
+                <Text style={s.totalLabel}>Subtotal</Text>
                 <Text style={s.totalValue}>{subTotal}</Text>
               </View>
             ) : null}
@@ -478,13 +484,13 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
             ) : null}
             {paymentMade ? (
               <View style={s.totalRow}>
-                <Text style={s.totalLabel}>{paymentMadeLabel || "Payment Made"}</Text>
+                <Text style={s.totalLabel}>{paymentMadeLabel || "Amount paid"}</Text>
                 <Text style={s.totalValue}>{paymentMade}</Text>
               </View>
             ) : null}
             {showBalance ? (
               <View style={[s.balanceDueRow, { borderLeftColor: accent }]}>
-                <Text style={s.totalLabelBold}>{balanceDueLabel || "Balance Due"}</Text>
+                <Text style={s.totalLabelBold}>{balanceDueLabel || "Balance due"}</Text>
                 <Text style={s.totalValueBold}>{balanceDue}</Text>
               </View>
             ) : null}
@@ -549,7 +555,7 @@ export function EagleInfoDocument(props: EagleInfoDocumentProps) {
             when a document runs to more than one page. */}
         <View style={s.pageFoot} fixed>
           <Text style={s.pageFootText}>
-            {[companyName, `${docTitle} #${docNumber}`].filter(Boolean).join("   ·   ")}
+            {[companyName, `${docTitle} ${docNumber}`].filter(Boolean).join("   ·   ")}
           </Text>
           <Text
             style={s.pageFootText}

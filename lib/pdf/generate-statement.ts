@@ -137,7 +137,7 @@ export async function generateStatementBuffer(
       outstanding: money(statement.totals.outstanding),
     },
     isSettled: statement.totals.outstanding <= 0,
-    balanceLabel: statement.totals.outstanding < 0 ? "Credit Balance" : "Balance Due",
+    balanceLabel: statement.totals.outstanding < 0 ? "Credit balance" : "Balance due",
   });
 
   const buffer = await renderToBuffer(element as never);

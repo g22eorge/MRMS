@@ -83,7 +83,7 @@ export function purchaseRequestBody(request: PurchaseRequestRecord, currency: st
   const total = lines.reduce((sum, line) => sum + (line.value ?? 0), 0);
   const supplier = supplierParty(request.supplier, "Suggested supplier");
   return {
-    title: "Purchase Request",
+    title: "Purchase request",
     number: request.requestNumber,
     statusMark: request.status === "DRAFT" ? "Draft: not yet submitted" : NOT_FINAL[request.status] ?? null,
     headline: total > 0 ? { label: "Estimated value", value: formatMoney(total, currency) } : null,
@@ -150,7 +150,7 @@ export const PURCHASE_ORDER_TERMS = [
 export function purchaseOrderBody(order: PurchaseOrderRecord, currency: string, business: { name: string; address: string }): Body {
   const total = order.items.reduce((sum, item) => sum + item.qtyOrdered * item.unitCost, 0);
   return {
-    title: "Purchase Order",
+    title: "Purchase order",
     number: poNumber(order),
     statusMark: NOT_FINAL[order.status] ?? null,
     headline: { label: "Order value", value: formatMoney(total, currency) },
@@ -212,7 +212,7 @@ export function goodsReceivedBody(grn: GoodsReceivedRecord): Body {
   const received = grn.items.reduce((sum, item) => sum + item.quantity, 0);
   const location = `${grn.location.name}${grn.location.code ? ` (${grn.location.code})` : ""}`;
   return {
-    title: "Goods Received Note",
+    title: "Goods received note",
     number: grn.grnNumber,
     statusMark: NOT_FINAL[grn.status] ?? null,
     headline: { label: "Received into", value: location, isText: true },
@@ -265,7 +265,7 @@ export function supplierBillBody(bill: SupplierBillRecord, currency: string): Bo
   const settled = bill.status !== "DRAFT" && bill.status !== "CANCELLED"
     && (bill.status === "PAID" || (bill.totalAmount > 0 && balance === 0));
   return {
-    title: "Supplier Bill",
+    title: "Supplier bill",
     number: bill.billNumber,
     paidStamp: settled ? "Paid" : null,
     statusMark: NOT_FINAL[bill.status] ?? null,

@@ -8,6 +8,12 @@ export const DEVICE_TYPES = [
   { value: "OTHER", label: "Other" },
 ] as const;
 
+/** A device type as people say it; the stored code when it is not one of ours. */
+export function deviceTypeLabel(value: string | null | undefined): string {
+  if (!value) return "";
+  return DEVICE_TYPES.find((d) => d.value === value)?.label ?? value.replaceAll("_", " ");
+}
+
 export const SERVICE_TYPES = [
   { value: "HARDWARE", label: "Hardware repair" },
   { value: "SOFTWARE", label: "Software service only" },

@@ -236,11 +236,11 @@ export async function generateAssessmentBuffer(params: {
     repairScope,
     repairRecommendation,
     costRows,
-    totalCostLabel: "Total Replacement Cost:",
+    totalCostLabel: "Total replacement cost",
     totalCostValue,
     warranty,
     preparedByOrg: branding.companyName,
-    preparedByDept: "Technical Department",
+    preparedByDept: "Technical department",
     dateText: formatEATDocDate(new Date()),
     footerText,
   });

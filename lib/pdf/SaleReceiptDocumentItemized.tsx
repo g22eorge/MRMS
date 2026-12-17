@@ -173,7 +173,7 @@ export function SaleReceiptDocumentItemized({ sale, branding, baseCurrency }: { 
             {branding?.companyTaxId ? <Text style={s.coLine}>TIN: {branding.companyTaxId}</Text> : null}
           </View>
           <View style={s.docSide}>
-            <Text style={s.docType}>RECEIPT</Text>
+            <Text style={s.docType}>Receipt</Text>
             <Text style={s.docNum}>{sale.saleNumber}</Text>
             <Text style={s.docMeta}>{fmtDate(sale.createdAt)}</Text>
             <Text style={s.docMeta}>{methodWords(sale.status)}</Text>

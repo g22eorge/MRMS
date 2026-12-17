@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { deviceTypeLabel } from "@/lib/jobs/intake-options";
 import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 
@@ -122,7 +123,7 @@ export async function generateJobCardBuffer(
     clientOrganization: compactText(job.client.organization, 40),
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
-    deviceType: prettyEnum(job.deviceType),
+    deviceType: deviceTypeLabel(job.deviceType),
     deviceLabel: compactText(printedDeviceName(job.brand, job.model), 45),
     serialOrImei: compactText(job.serialOrImei, 30),
     accessories: compactText(job.accessories, 45),

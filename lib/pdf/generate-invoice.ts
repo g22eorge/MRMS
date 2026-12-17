@@ -129,7 +129,6 @@ export async function generateInvoiceBuffer(
   const issuedAtDate = invoiceRecord?.issuedAt ?? job.invoiceIssuedAt ?? new Date();
   const dueDate = new Date(issuedAtDate);
   dueDate.setDate(dueDate.getDate() + branding.quoteValidityDays);
-  const paymentTerms = branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt";
   const logoUrl = await resolveInvoiceLogo(orgId);
   const normalizedFooterText = (branding.footerText ?? "").trim();
   // Print the quotation number the customer actually received, not a fresh
@@ -208,7 +207,8 @@ export async function generateInvoiceBuffer(
     // ownership until paid, and the repair clauses that still apply.
     termsText: invoiceTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline }),
     footerText: normalizedFooterText,
-    paymentTerms,
+    // No terms row: "Net 30 days" was the quotation's validity, and the printed
+    // terms already say an invoice with no due date is due on receipt (AI2a).
     // Only a due date someone set on the invoice. The date worked out above
     // from the quotation validity is not one, and printed as if it were.
     dueDate: invoiceRecord?.dueDate ? formatEATDocDate(invoiceRecord.dueDate) : null,

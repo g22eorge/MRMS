@@ -128,7 +128,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     docTitle: "Refund",
     docNumber: refundNumber,
     docDate: formatEATDocDate(refund.refundedAt),
-    termsLabel: "Method:",
+    termsLabel: "Method",
     terms: methodWords(refund.method),
     dueDate: null,
     clientName: clientDisplayName(recipient, "Walk-in"),
@@ -138,11 +138,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     clientLocation: null,
     lineItems,
     subTotal: formatMoney(refund.amount, refund.currency),
-    // The headline is the money that moved. "Balance Due UGX 0" is true of a
+    // The headline is the money that moved. "Balance due UGX 0" is true of a
     // refund and tells the reader nothing.
-    headlineLabel: "Amount Refunded",
+    headlineLabel: "Amount refunded",
     headlineAmount: formatMoney(refund.amount, refund.currency),
-    totalLabel: "Refund Total",
+    totalLabel: "Refund total",
     totalAmount: formatMoney(refund.amount, refund.currency),
     // Money already returned: nothing paid in, nothing owed. The refund total
     // is the last figure.

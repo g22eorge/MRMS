@@ -95,10 +95,12 @@ export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sa
   // Receipt meta (matches the official layout): Receipt Date / Payment Method / Reference.
   const primaryPayment = sale.payments[0] ?? null;
   const metaRows = [
-    { label: "Receipt Date", value: dateStr },
+    { label: "Receipt date", value: dateStr },
     // A row with nothing in it is left out by the template.
-    { label: "Payment Method", value: primaryPayment ? methodWords(primaryPayment.method) : "" },
-    { label: "Reference", value: primaryPayment?.reference || `REF-${sale.saleNumber}` },
+    { label: "Payment method", value: primaryPayment ? methodWords(primaryPayment.method) : "" },
+    // Only a reference the payment carries; one made from the sale number
+    // reads like a transaction id the customer could quote (AI2d).
+    ...(primaryPayment?.reference ? [{ label: "Reference", value: primaryPayment.reference }] : []),
     { label: "Received by", value: receivedBy },
   ];
 
@@ -117,10 +119,10 @@ export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sa
       metaRows={metaRows}
       topRuleColor="#f97316"
       // A receipt records money received, so the headline is what was paid.
-      // A settled sale led with "Balance Due UGX 0", which is true and useless.
-      headlineLabel={balance > 0 ? "Balance Due" : "Amount Paid"}
+      // A settled sale led with "Balance due UGX 0", which is true and useless.
+      headlineLabel={balance > 0 ? "Balance due" : "Amount paid"}
       headlineAmount={balance > 0 ? formatMoney(balance, currency) : formatMoney(paid, currency)}
-      clientName={saleCustomerName(sale, "Walk-in Customer")}
+      clientName={saleCustomerName(sale, "Walk-in customer")}
       clientAttn={clientContactName(sale.client)}
       clientPhone={sale.client?.phone ?? null}
       clientEmail={null}
@@ -140,7 +142,7 @@ export function SaleReceiptDocument({ sale, branding, baseCurrency }: { sale: Sa
       creditedAmount={owed.credited > 0 ? formatMoney(owed.credited, currency) : null}
       paymentMadeLabel={owed.credited > 0 && paid > 0 ? "Paid (net of refunds)" : null}
       paymentMade={paid > 0 ? formatMoney(paid, currency) : null}
-      balanceDueLabel={owed.doc.inFavour > 0 ? "Credit Remaining" : null}
+      balanceDueLabel={owed.doc.inFavour > 0 ? "Credit remaining" : null}
       balanceDue={formatMoney(owed.doc.inFavour > 0 ? owed.doc.inFavour : balance, currency)}
       // What the customer actually paid, matching the headline. On a sale still
       // carrying a balance the paid figure is the one worth protecting from

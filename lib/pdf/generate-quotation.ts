@@ -125,7 +125,7 @@ export async function generateQuotationBuffer(
     approvalStatus:
       job.clientApproved === true ? "Approved"
       : job.clientApproved === false ? "Declined"
-      : "Awaiting Approval",
+      : "Awaiting approval",
     recommendation: job.recommendationOption
       ? compactListText(prettyEnum(job.recommendationOption), 120)
       : "",

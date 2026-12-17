@@ -110,14 +110,14 @@ type Props = {
   payments?: StatementPaymentLine[] | null;
   /** `credited` is null when nothing on the account was credited: the column is then left out. */
   totals: { billed: string; credited?: string | null; paid: string; outstanding: string };
-  /** "Balance Due", or "Credit Balance" when the account is in the customer's favour. */
+  /** "Balance due", or "Credit balance" when the account is in the customer's favour. */
   balanceLabel?: string;
   /** Drives the red balance styling — never infer this from the formatted string. */
   isSettled: boolean;
 };
 
 export function StatementDocument({
-  branding, statementNumber, issuedAt, periodLabel, client, lines, ageing, payments, totals, isSettled, balanceLabel = "Balance Due",
+  branding, statementNumber, issuedAt, periodLabel, client, lines, ageing, payments, totals, isSettled, balanceLabel = "Balance due",
 }: Props) {
   const showCredited = Boolean(totals.credited);
   const amt = showCredited ? s.colAmtNarrow : s.colAmt;
@@ -148,7 +148,7 @@ export function StatementDocument({
         {/* Whose account, and over what period */}
         <View style={house.band} wrap={false}>
           <View style={house.bandLeft}>
-            <Text style={house.label}>Statement For</Text>
+            <Text style={house.label}>Statement for</Text>
             {/* The organisation is the account; the person is the contact on it. */}
             <Text style={house.partyName}>{hasValue(client.organization) ? tidyText(client.organization) : tidyText(client.name)}</Text>
             {hasValue(client.organization) ? <Text style={house.partyAttn}>Attn: {tidyText(client.name)}</Text> : null}

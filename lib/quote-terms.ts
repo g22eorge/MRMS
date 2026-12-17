@@ -182,7 +182,7 @@ export function quotationTerms(
   const quote = [
     "This quotation:",
     `It is valid for ${days} days from the date of issue. Prices may change after that.`,
-    "Work starts, and goods are ordered, only once you accept it.",
+    kind === "SALE" ? "Goods are ordered only once you accept it." : "Work starts only once you accept it.",
   ];
   const repairs = [REPAIRS_HEAD, ...REPAIR_QUOTE_LINES];
   const goods = [GOODS_HEAD, ...GOODS_QUOTE_LINES];
@@ -191,7 +191,9 @@ export function quotationTerms(
     "Payment is due in full before delivery or collection, unless agreed otherwise in writing.",
     ownership(ctx, "paid for in full"),
   ];
-  const trades = kind === "SALE" ? [...goods, ...repairs] : [...repairs, ...goods];
+  // Only the trade the quotation is for (design review AI2b): five laptops
+  // were quoted with "a repair starts only after you approve the quoted price".
+  const trades = kind === "SALE" ? goods : repairs;
   return [...quote, ...trades, ...payment].join("\n");
 }
 

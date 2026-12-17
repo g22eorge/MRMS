@@ -35,18 +35,18 @@ describe("each document's own labels", () => {
     const adapter = readFileSync("lib/pdf/EagleInfoQuotationAdapter.tsx", "utf8");
     for (const src of [route, adapter]) {
       expect(src).toContain("showBalance");
-      expect(src).toContain("Quotation Total");
+      expect(src).toContain("Quotation total");
     }
-    expect(adapter).toContain('dueDateLabel="Estimated Time:"');
+    expect(adapter).toContain('dueDateLabel="Estimated time"');
   });
 
   it("labels a credit note's refund and remaining credit, and a refund's method", () => {
     const credit = readFileSync("app/api/credit-notes/[id]/route.ts", "utf8");
-    expect(credit).toContain('balanceDueLabel: "Credit Remaining"');
-    expect(credit).toContain('termsLabel: "Type:"');
+    expect(credit).toContain('balanceDueLabel: "Credit remaining"');
+    expect(credit).toContain('termsLabel: "Type"');
     expect(credit).toContain("creditNoteTerms(branding.termsText)");
     const refund = readFileSync("app/api/refunds/[id]/route.ts", "utf8");
-    expect(refund).toContain('termsLabel: "Method:"');
+    expect(refund).toContain('termsLabel: "Method"');
     expect(refund).toContain("showBalance: false");
   });
 
@@ -65,7 +65,7 @@ describe("procurement documents share the house layout", () => {
     expect(route).not.toContain("documentShell");
     expect(route).not.toContain("Procurement document export");
     expect(route).toContain("renderPurchasingPdf(");
-    for (const title of ["Purchase Request", "Purchase Order", "Goods Received Note", "Supplier Bill"]) {
+    for (const title of ["Purchase request", "Purchase order", "Goods received note", "Supplier bill"]) {
       expect(gen).toContain(`title: "${title}"`);
     }
   });

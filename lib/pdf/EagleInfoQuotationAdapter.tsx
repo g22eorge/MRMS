@@ -74,8 +74,9 @@ export function EagleInfoQuotationAdapter(props: Props) {
   }
 
   const items: EagleInfoLineItem[] = [{
-    name:     `Device Repair — ${props.deviceLabel}`,
-    sku:      props.repairId,
+    name:     `Repair — ${props.deviceLabel}`,
+    // The job number, named as such: the line printed it as "SKU:" (AI1d).
+    sku:      props.repairId ? `Job number: ${props.repairId}` : null,
     quantity: 1,
     rate:     props.repairCost,
     // Line amount is the pre-VAT charge (= rate × 1); VAT is added in the totals.
@@ -100,10 +101,10 @@ export function EagleInfoQuotationAdapter(props: Props) {
       docTitle="Quotation"
       docNumber={props.quotationNumber}
       docDate={props.dateIssued}
-      primaryDateLabel="Quotation Date:"
-      termsLabel="Valid Until:"
+      primaryDateLabel="Quotation date"
+      termsLabel="Valid until"
       terms={props.validUntil}
-      dueDateLabel="Estimated Time:"
+      dueDateLabel="Estimated time"
       dueDate={hasValue(props.estimatedDuration) ? props.estimatedDuration : null}
       clientName={organization || props.clientName}
       clientAttn={organization ? props.clientName : null}
@@ -121,7 +122,7 @@ export function EagleInfoQuotationAdapter(props: Props) {
       totalAmount={props.totalAmountPayable}
       amountInWords={props.amountWords || null}
       // A quotation has no payment yet and nothing owed: it ends on its total.
-      headlineLabel="Quotation Total"
+      headlineLabel="Quotation total"
       headlineAmount={props.totalAmountPayable}
       paymentMade={null}
       balanceDue={props.totalAmountPayable}

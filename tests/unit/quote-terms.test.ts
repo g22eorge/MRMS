@@ -73,24 +73,25 @@ describe("pickDocumentTerms", () => {
 });
 
 describe("quotationTerms", () => {
-  // Every client gets a quotation, so it carries both trades under headings
-  // rather than only the half that covers this particular quote.
-  it("shows both trades under headings whichever the quote is for", () => {
-    for (const kind of ["REPAIR", "SALE"] as const) {
-      const terms = quotationTerms(LEGACY_DEFAULT, kind);
-      expect(terms).toContain("Goods:");
-      expect(terms).toContain("Repairs:");
-      expect(terms).toContain("A repair starts only after you approve the quoted price.");
-      expect(terms).toContain("Goods carry the manufacturer's warranty only, where applicable.");
-    }
+  // Only the trade the quotation is for (owner, 2026-12-17, design review AI2b).
+  it("carries only the terms of the trade it quotes", () => {
+    const repair = quotationTerms(LEGACY_DEFAULT, "REPAIR");
+    expect(repair).toContain("Repairs:");
+    expect(repair).toContain("A repair starts only after you approve the quoted price.");
+    expect(repair).not.toContain("Goods:");
+    const sale = quotationTerms(LEGACY_DEFAULT, "SALE");
+    expect(sale).toContain("Goods:");
+    expect(sale).toContain("Goods carry the manufacturer's warranty only, where applicable.");
+    expect(sale).not.toContain("Repairs:");
+    expect(sale).not.toContain("repair");
   });
 
-  it("opens with what accepting the quotation means, then this quote's trade first", () => {
+  it("opens with what accepting the quotation means for that trade", () => {
     const sale = quotationTerms(LEGACY_DEFAULT, "SALE").split("\n");
     const repair = quotationTerms(LEGACY_DEFAULT, "REPAIR").split("\n");
     expect(sale[0]).toBe("This quotation:");
-    expect(sale.indexOf("Goods:")).toBeLessThan(sale.indexOf("Repairs:"));
-    expect(repair.indexOf("Repairs:")).toBeLessThan(repair.indexOf("Goods:"));
+    expect(sale).toContain("Goods are ordered only once you accept it.");
+    expect(repair).toContain("Work starts only once you accept it.");
   });
 
   it("prints owner-written terms as one block, never split into sections", () => {
@@ -101,7 +102,7 @@ describe("quotationTerms", () => {
 
   it("marks only the headings as headings", () => {
     const lines = quotationTerms(LEGACY_DEFAULT, "SALE").split("\n");
-    expect(lines.filter(isTermsHeading)).toEqual(["This quotation:", "Goods:", "Repairs:", "Payment and ownership:"]);
+    expect(lines.filter(isTermsHeading)).toEqual(["This quotation:", "Goods:", "Payment and ownership:"]);
   });
 
   it("states the validity the business set, and who owns the goods until paid", () => {

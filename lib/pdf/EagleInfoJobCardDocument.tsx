@@ -103,7 +103,7 @@ type Props = {
 
 const DEVICE_CHECKLIST = [
   "Power cable", "Back cover", "Battery", "SIM card", "Memory card",
-  "Charger", "Earphones", "Screen protector", "Case / Cover",
+  "Charger", "Earphones", "Screen protector", "Case or cover",
 ];
 
 const has = (v?: string | null) => hasValue(v);
@@ -130,7 +130,7 @@ export function EagleInfoJobCardDocument(props: Props) {
   const terms = (props.collectionTerms ?? []).filter((line) => has(line));
 
   return (
-    <Document title={`Job Card ${props.documentNumber}`}>
+    <Document title={`Job card ${props.documentNumber}`}>
       <Page size="A4" style={house.page}>
         <HouseTopRule />
         <View style={house.headPad} />
@@ -138,7 +138,7 @@ export function EagleInfoJobCardDocument(props: Props) {
         <View style={house.header}>
           <HouseLetterhead companyName={props.companyName} companyLogoUrl={props.companyLogoUrl} lines={letterhead} />
           <HouseDocHead
-            docTitle="Job Card"
+            docTitle="Job card"
             docNumber={props.documentNumber}
             cardLabel="Status"
             cardValue={methodWords(props.status)}
@@ -163,7 +163,7 @@ export function EagleInfoJobCardDocument(props: Props) {
               <Text style={house.metaValue}>{props.dateIssued}</Text>
             </View>
             <View style={house.metaRow}>
-              <Text style={house.metaLabel}>Repair ID</Text>
+              <Text style={house.metaLabel}>Job number</Text>
               <Text style={house.metaValue}>{props.repairId}</Text>
             </View>
             <View style={house.metaRow}>
@@ -191,8 +191,8 @@ export function EagleInfoJobCardDocument(props: Props) {
             <Text style={house.sectionLabel}>Device</Text>
             {[
               { label: "Type", value: orBlank(props.deviceType) },
-              { label: "Brand / Model", value: orBlank(props.deviceLabel) },
-              { label: "Serial / IMEI", value: orBlank(props.serialOrImei) },
+              { label: "Brand and model", value: orBlank(props.deviceLabel) },
+              { label: "Serial or IMEI", value: orBlank(props.serialOrImei) },
               { label: "Condition", value: orBlank(props.physicalCondition) },
             ].map((r, i) => (
               <View key={i} style={s.fieldRow}>
@@ -202,7 +202,7 @@ export function EagleInfoJobCardDocument(props: Props) {
             ))}
           </View>
           <View style={s.col}>
-            <Text style={house.sectionLabel}>Accessories Received</Text>
+            <Text style={house.sectionLabel}>Accessories received</Text>
             <View style={s.checkGrid}>
               {DEVICE_CHECKLIST.map((item) => {
                 const checked = accList.some((a) => a.toLowerCase().includes(item.toLowerCase()));
@@ -226,7 +226,7 @@ export function EagleInfoJobCardDocument(props: Props) {
             </View>
           </View>
           <View style={s.col}>
-            <Text style={house.sectionLabel}>Diagnosis / Parts Needed</Text>
+            <Text style={house.sectionLabel}>Diagnosis and parts needed</Text>
             <View style={s.contentBox}>
               <Text style={s.contentText}>{diagnosis}</Text>
             </View>
@@ -235,7 +235,7 @@ export function EagleInfoJobCardDocument(props: Props) {
 
         {has(props.technicianNotes) ? (
           <View style={s.section} wrap={false}>
-            <Text style={house.sectionLabel}>Technician Notes</Text>
+            <Text style={house.sectionLabel}>Technician notes</Text>
             <View style={s.contentBox}>
               <Text style={s.contentText}>{props.technicianNotes}</Text>
             </View>
@@ -258,11 +258,11 @@ export function EagleInfoJobCardDocument(props: Props) {
           <View style={s.sigRow}>
             <View style={s.sigCol}>
               <View style={s.sigLine} />
-              <Text style={s.sigLabel}>{props.signatureCompanyLabel || "Authorised Signatory"}</Text>
+              <Text style={s.sigLabel}>{props.signatureCompanyLabel || "Authorised signatory"}</Text>
             </View>
             <View style={s.sigCol}>
               <View style={s.sigLine} />
-              <Text style={s.sigLabel}>{props.signatureClientLabel || "Client Signature"}</Text>
+              <Text style={s.sigLabel}>{props.signatureClientLabel || "Client signature"}</Text>
             </View>
           </View>
           {has(props.trackingUrl) ? (
@@ -272,7 +272,7 @@ export function EagleInfoJobCardDocument(props: Props) {
           {has(props.footerText) ? <Text style={s.closing}>{tidyText(props.footerText)}</Text> : null}
         </View>
 
-        <HousePageFooter companyName={props.companyName} docTitle="Job Card" docNumber={props.documentNumber} />
+        <HousePageFooter companyName={props.companyName} docTitle="Job card" docNumber={props.documentNumber} />
       </Page>
     </Document>
   );

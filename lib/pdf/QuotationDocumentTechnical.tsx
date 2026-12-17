@@ -130,7 +130,7 @@ export function QuotationDocumentTechnical(props: Props) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>Quotation</Text>
-            <Text style={s.docNo}>#{props.quotationNumber}</Text>
+            <Text style={s.docNo}>{props.quotationNumber}</Text>
             <Text style={s.docNo}>Issued {props.dateIssued}</Text>
             <Text style={s.docNo}>Valid until {props.validUntil}</Text>
           </View>

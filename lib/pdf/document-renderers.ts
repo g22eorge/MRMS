@@ -201,8 +201,8 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
     paymentInstructions: branding.paymentInstructions ?? "",
     // The same block under the name the other invoice templates read.
     paymentTo: branding.paymentInstructions || null,
-    signatureCompanyLabel: "Authorized Signatory",
-    signatureClientLabel: "Client Signature",
+    signatureCompanyLabel: "Authorised signatory",
+    signatureClientLabel: "Client signature",
     lineItems: printedLines.map((l) => ({
       description: l.description,
       quantity: l.quantity,
@@ -284,7 +284,7 @@ export async function renderQuotationPdf(
     docTitle: "Quotation",
     docNumber: quotation.quoteNumber,
     docDate: formatEATDocDate(issuedAt),
-    termsLabel: "Valid Until:",
+    termsLabel: "Valid until",
     terms: formatEATDocDate(validUntil),
     dueDate: null,
     clientName: printedCustomerName(quotation.customerName, clientDisplayName(recipient, "Client")),
@@ -299,7 +299,7 @@ export async function renderQuotationPdf(
     totalLabel: "Total",
     totalAmount: formatMoney(quotation.totalAmount, currency),
     // A quotation has no payment yet and nothing owed: it ends on its total.
-    headlineLabel: "Quotation Total",
+    headlineLabel: "Quotation total",
     headlineAmount: formatMoney(quotation.totalAmount, currency),
     paymentMade: null,
     balanceDue: formatMoney(quotation.totalAmount, currency),
@@ -356,7 +356,7 @@ export async function renderDeliveryNotePdf(orgId: string, id: string): Promise<
           poNumber: true,
           // invoice.client as well as invoice.job.client: an invoice raised
           // without a job — a straight sale of goods — carries its customer
-          // directly, and reading only the job's prints "Delivered To —"
+          // directly, and reading only the job's prints "Delivered to —"
           // for every one of them.
           client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } },
           job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true, phone: true, address: true, accountNumber: true } } } },
