@@ -1223,3 +1223,56 @@ was saved. Each item below was checked against the code.
 - [x] AB4e. A stock count starts with one empty line: counting a shelf of
       40 items means choosing each one by hand.
       (Owner's choice: add it. Done: "Count everything here" fills a line for every item at the chosen location with the figure expected; lines already filled in are kept.)
+
+## AC. Sales and Point of Sale, walked again (2026-12-17)
+
+Walked on the test build at 1280x900 and 375x812: Point of Sale (list, sale,
+till), Sales (hub, lead, new quotation, quotation) and Campaigns.
+
+### AC1. Wrong or misleading (fix first)
+
+- [x] AC1a. One quotation has two record pages that disagree. Sales opens
+      `/sales/quotations/[id]`: Send to client, accept, reject, renew, who it
+      is for, the lead. Documents opens `/documents/quotations/[id]`: only
+      Convert and Delete, and it never says who the quotation is for. The
+      labels differ too: "Date on it" / "Issue date", "Good until" / "Valid
+      until", "Download PDF" / "PDF". (Done: One page, under Documents, with every step from the Sales page; /sales/quotations/[id] forwards there. The main button sends by WhatsApp or email (the old "Send to client" only changed the status); "Mark as sent" is under More.)
+- [x] AC1b. The Sales hub has a Quotations list beside Leads that holds the
+      same quotations as Documents > Quotations. (Done: Kept on Sales (owner's choice); its rows open the one page.)
+- [x] AC1c. "Count the till" also closes the till; the button does not say so. (Done: "Count and close the till".)
+- [x] AC1d. Lead record: "Why it was lost" shows on a lead that is not lost. (Done: Shown only while the stage chosen is Lost.)
+- [x] AC1e. New campaign: "Phone calls are not sent: you get a list to call."
+      shows when sending by email. (Done: Shown only for a call campaign: "Nothing is sent: you get a list to call.")
+
+### AC2. Lists
+
+- [x] AC2a. Point of Sale: the sort dropdown has an Apply button (inventory
+      lists apply on choosing). (Done: Sort is a toolbar dropdown that applies on choosing.)
+- [x] AC2b. Money in the Point of Sale table is shortened ("UGX 280K");
+      every other table prints the whole figure. (Done: Whole figures in the table and phone cards; the tiles stay short.)
+- [x] AC2c. Point of Sale: "Still to pay" says "Paid up" beside a Paid badge. (Done: A dash when nothing is owed.)
+- [x] AC2d. The menu says "Sales CRM"; the page says "Sales". (Done: "Sales".)
+- [x] AC2e. New lead and New campaign turn the gold button into "Close" while
+      the form is open; Cancel under the form is a text link. (Done: Cancel is a button under each form (leads, lead, campaigns). The toggle's "Close" kept: clients and settings use it too.)
+
+### AC3. Records
+
+- [x] AC3a. Sale: three buttons for one receipt (Preview, Download receipt,
+      Print receipt); on a phone they take two rows. (Done: Preview hidden on a phone, so the receipt buttons fit one row.)
+- [x] AC3b. Sale: the items table has no Total line. (Done: Total line under the items.)
+- [x] AC3c. Sales quotation: the add-item form sits open above the items (on
+      a phone the items start below the first screen), item names are cut
+      ("Office la"), and Edit is offered as well. (Done: The one quotation page shows the items as a table; Edit opens the lines, dates and notes with one Save.)
+- [x] AC3d. Sales quotation: the main button sits in the steps card, not the
+      header. (Done: The next step is the header's main button.)
+- [x] AC3e. Lead on a phone: the stage form fills the first screen and the
+      contact is last; the phone prints as "0700000123" (the list says
+      "+256 700 000 123") and cannot be tapped to call. (Done: The summary and contact come first on a phone, as on a laptop; the phone is formatted and taps to call (record rail `phone`).)
+
+### AC4. New and edit
+
+- [x] AC4a. New quotation (from a lead) has a plain heading with no back
+      arrow, an explaining line ("Pick from stock, or type your own."), a
+      stray "Tax rates" label and a text-link Cancel. (Done: Header with a back arrow to the lead, client or list; the explaining line dropped; "Change tax rates"; Cancel is a button; "Date on it" / "Good until".)
+- [x] AC4b. New quotation: the price box is too narrow for millions and the
+      line total wraps ("UGX / 5,000,000"). (Done: Price and total columns widened (shared with the invoice form); the total stays on one line.)

@@ -59,6 +59,7 @@ export function CampaignFields({
         />
       </label>
       <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">Type {"{name}"} where the person&apos;s name goes.</p>
+      {type === "CALL" ? <p className="text-[0.75rem] text-[var(--ink-muted)] sm:col-span-2">Nothing is sent: you get a list to call.</p> : null}
       {body.trim() ? (
         <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]/50 px-3 py-2 sm:col-span-2" aria-live="polite">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

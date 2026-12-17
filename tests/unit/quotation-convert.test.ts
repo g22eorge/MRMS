@@ -77,7 +77,6 @@ test("another organisation's quotation is not converted", async () => {
 
 test("no screen keeps its own status rule for converting", () => {
   for (const file of [
-    "app/(app)/sales/quotations/[id]/page.tsx",
     "app/(app)/documents/quotations/page.tsx",
     "app/(app)/documents/quotations/[id]/page.tsx",
     "app/api/quotations/bulk-convert/route.ts",

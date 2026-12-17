@@ -14,6 +14,7 @@ import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SendCampaignButton } from "@/components/shared/SendCampaignButton";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
+import { buttonClasses } from "@/components/ui/Button";
 import { DisclosureProvider, DisclosureTrigger, DisclosurePanel, DisclosureClose } from "@/components/shared/DisclosureRegion";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
@@ -643,10 +644,9 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                   <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Applies to leads, not clients.</p>
                 </div>
               )}
-              <p className="mt-3 text-[0.75rem] text-[var(--ink-muted)]">Phone calls are not sent: you get a list to call.</p>
               <div className="mt-3 flex items-center gap-3">
                 <SubmitButton size="sm" className="px-4 font-bold">Create campaign</SubmitButton>
-                <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>
+                <DisclosureClose className={buttonClasses("secondary", "sm")}>Cancel</DisclosureClose>
               </div>
             </form>
           </section>

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { OrgModule, requireModule } from "@/lib/module-access";
 
 export default async function ModuleGateLayout({ children }: { children: ReactNode }) {
-  await requireModule(OrgModule.INVOICING);
+  // Quotations are worked on from Sales as well as Documents.
+  await requireModule([OrgModule.INVOICING, OrgModule.SALES]);
   return <>{children}</>;
 }

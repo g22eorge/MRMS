@@ -601,7 +601,7 @@ export default async function SalesPage({
     </RowActionsMenu>
   );
 
-  const quotationHref = (q: (typeof quotations)[number]) => `/sales/quotations/${linkRef(q.quoteNumber, q.id)}`;
+  const quotationHref = (q: (typeof quotations)[number]) => `/documents/quotations/${linkRef(q.quoteNumber, q.id)}`;
   const quotationFor = (q: (typeof quotations)[number]) =>
     (q.client ? clientDisplayName(q.client) : null) ?? q.lead?.fullName ?? "Nobody named";
   // Who to call about it: the client, or the lead before there is one.
@@ -808,7 +808,7 @@ export default async function SalesPage({
             </div>
             <div className="mt-2 flex items-center gap-2">
               <SubmitButton size="sm" className="px-4 font-bold" pendingLabel="Saving…">Save lead</SubmitButton>
-              <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>
+              <DisclosureClose className={buttonClasses("secondary", "sm")}>Cancel</DisclosureClose>
             </div>
           </form>
         </div>

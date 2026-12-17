@@ -246,10 +246,10 @@ export default async function LeadDetailPage({
           {canEdit ? (
             <section className={cardClass}>
               <div className={cardHeadClass}>Stage</div>
-              <form action={updateStatusAction} className="p-4">
+              <form action={updateStatusAction} className="lead-stage-form p-4">
                 {filters.statusError ? <p className={errorBox}>{filters.statusError}</p> : null}
-                <div className="grid items-end gap-3 md:grid-cols-[170px_minmax(0,1fr)_190px_auto]">
-                  <label className="block">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block w-full md:w-[170px]">
                     <span className={labelClass}>Stage</span>
                     <select name="status" defaultValue={lead.status} className={field}>
                       {(Object.keys(LEAD_STATUS_LABELS) as LeadStatus[]).map((s) => (
@@ -257,11 +257,11 @@ export default async function LeadDetailPage({
                       ))}
                     </select>
                   </label>
-                  <label className="block">
+                  <label className="block w-full md:w-auto md:min-w-[12rem] md:flex-1">
                     <span className={labelClass}>Note</span>
                     <input name="note" className={field} />
                   </label>
-                  <label className="block">
+                  <label className="lead-lost-reason block w-full md:w-[190px]">
                     <span className={labelClass}>Why it was lost</span>
                     <select name="lostReason" defaultValue={lead.lostReason ?? ""} className={field}>
                       <option value="">No reason given</option>
@@ -364,7 +364,7 @@ export default async function LeadDetailPage({
                 </div>
                 <div className="mt-3 flex items-center gap-3">
                   <SubmitButton size="sm" className="px-4 font-semibold">Save lead</SubmitButton>
-                  <DisclosureClose className="text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Cancel</DisclosureClose>
+                  <DisclosureClose className={buttonClasses("secondary", "sm")}>Cancel</DisclosureClose>
                 </div>
               </form>
             </section>
@@ -466,7 +466,7 @@ export default async function LeadDetailPage({
         </div>
 
         {/* ── Summary rail ── */}
-        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+        <div className="order-first min-w-0 lg:sticky lg:top-4 lg:self-start">
           <RecordSummaryRail
             headline={{ label: "Worth", value: lead.estimatedValue != null ? formatMoney(lead.estimatedValue, currency) : "—" }}
             rows={[
@@ -493,10 +493,10 @@ export default async function LeadDetailPage({
               { label: "Notes and calls", value: lead.activities.length },
               { label: "Added", value: `${formatEATDate(lead.createdAt)}${lead.createdBy?.name ? ` by ${lead.createdBy.name}` : ""}` },
             ]}
-            party={{ title: "Contact", name: lead.fullName, org: lead.organization, lines: [lead.phone, lead.email] }}
+            party={{ title: "Contact", name: lead.fullName, org: lead.organization, phone: lead.phone, lines: [lead.email] }}
             related={lead.quotations.map((q) => ({
               label: q.quoteNumber,
-              href: `/sales/quotations/${linkRef(q.quoteNumber, q.id)}`,
+              href: `/documents/quotations/${linkRef(q.quoteNumber, q.id)}`,
               sub: `${formatMoney(q.totalAmount, q.currency)}, ${QUOTATION_STATUS_LABELS[q.status] ?? q.status}`,
             }))}
           />

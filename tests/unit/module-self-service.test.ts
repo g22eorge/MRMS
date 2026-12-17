@@ -138,12 +138,14 @@ describe("a trial gets the modules it chose at signup", () => {
       ["reports", "REPORTS"], ["ai-insights", "REPORTS"],
       ["inventory/purchase-orders", "PURCHASE_ORDERS"], ["inventory/suppliers", "PURCHASE_ORDERS"],
       ["inventory/stock-counts", "INVENTORY"],
-      ["documents/invoices", "INVOICING"], ["documents/quotations", "INVOICING"], ["documents/receipts", "INVOICING"],
+      ["documents/invoices", "INVOICING"], ["documents/receipts", "INVOICING"],
     ];
     for (const [segment, moduleKey] of gates) {
       const layout = readFileSync(`app/(app)/${segment}/layout.tsx`, "utf8");
       expect(layout).toContain(`requireModule(OrgModule.${moduleKey})`);
     }
+    // Quotations are worked on from Sales and from Documents: either opens them.
+    expect(readFileSync("app/(app)/documents/quotations/layout.tsx", "utf8")).toContain("requireModule([OrgModule.INVOICING, OrgModule.SALES])");
   });
 
   it("treats a failed read of the grants as an error, not as every module", () => {

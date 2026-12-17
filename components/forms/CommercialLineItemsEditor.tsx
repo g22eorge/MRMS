@@ -288,8 +288,8 @@ export function CommercialLineItemsEditor({
       key: "price",
       header: "Price each",
       align: "right",
-      headerClassName: "w-28",
-      className: "w-28 align-top",
+      headerClassName: "w-36",
+      className: "w-36 align-top",
       cell: (item, index) => {
         // A stocked product's selling price is the minimum for the line: it can
         // be negotiated up, never below. Mirrors the server rule so staff see it
@@ -342,8 +342,8 @@ export function CommercialLineItemsEditor({
       key: "total",
       header: "Total",
       align: "right",
-      headerClassName: "w-28",
-      className: "w-28 align-top font-semibold tabular-nums text-[var(--ink)]",
+      headerClassName: "w-36",
+      className: "w-36 whitespace-nowrap align-top font-semibold tabular-nums text-[var(--ink)]",
       cell: (item) => formatAmount(commercialLineTotal(item, canOverrideDiscount)),
     },
   ];
@@ -351,7 +351,7 @@ export function CommercialLineItemsEditor({
   return (
     <LineItemsPanel
       title="Items"
-      subtitle={askService ? "Pick goods from stock. Tick Service for work." : "Pick from stock, or type your own."}
+      subtitle={askService ? "Pick goods from stock. Tick Service for work." : undefined}
       addLabel="Add another item"
       onAddLine={onAddLine}
       className={`rounded-lg bg-[var(--panel-strong)] ${className ?? ""}`}

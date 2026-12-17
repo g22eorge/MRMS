@@ -476,7 +476,7 @@ async function assertEditableQuotation(quotationId: string, orgId: string, user:
 
 export async function updateQuotationStatus(quotationId: string, status: QuotationStatus) {
   const { user, orgId, org } = await requireOrgSession();
-  await assertModule(orgId, "SALES");
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   if (status === "SENT") {
@@ -550,7 +550,7 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
     }
   }
 
-  revalidatePath(`/sales/quotations/${quotationId}`);
+  revalidatePath(`/documents/quotations/${quotationId}`);
   if (quotation.leadId) revalidatePath(`/sales/leads/${quotation.leadId}`);
   revalidatePath("/sales");
   if (status === "ACCEPTED" || status === "REJECTED") {
@@ -571,7 +571,7 @@ export async function updateQuotationStatus(quotationId: string, status: Quotati
  */
 export async function renewQuotation(quotationId: string, validUntil: string, options: { edit?: boolean } = {}) {
   const { user, orgId, org } = await requireOrgSession();
-  await assertModule(orgId, "SALES");
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -598,7 +598,7 @@ export async function renewQuotation(quotationId: string, validUntil: string, op
     after: { status: renewed.status, validUntil: renewed.validUntil.toISOString() },
   });
 
-  revalidatePath(`/sales/quotations/${quotationId}`);
+  revalidatePath(`/documents/quotations/${quotationId}`);
   if (quotation.leadId) revalidatePath(`/sales/leads/${quotation.leadId}`);
   revalidatePath("/sales");
 }
@@ -647,7 +647,7 @@ export async function addQuotationItem(
 
   await recalculateQuotationTotals(quotationId);
 
-  revalidatePath(`/sales/quotations/${quotationId}`);
+  revalidatePath(`/documents/quotations/${quotationId}`);
 }
 
 export async function updateQuotationDetails(
@@ -655,7 +655,7 @@ export async function updateQuotationDetails(
   data: { issueDate?: string; validUntil?: string; notes?: string },
 ) {
   const { user, orgId, org } = await requireOrgSession();
-  await assertModule(orgId, "SALES");
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -670,7 +670,7 @@ export async function updateQuotationDetails(
     },
   });
 
-  revalidatePath(`/sales/quotations/${quotationId}`);
+  revalidatePath(`/documents/quotations/${quotationId}`);
   revalidatePath("/sales");
 }
 
@@ -706,7 +706,7 @@ export async function updateQuotationItem(
   });
 
   await recalculateQuotationTotals(existing.quotationId);
-  revalidatePath(`/sales/quotations/${existing.quotationId}`);
+  revalidatePath(`/documents/quotations/${existing.quotationId}`);
 }
 
 export async function removeQuotationItem(itemId: string) {
@@ -725,12 +725,12 @@ export async function removeQuotationItem(itemId: string) {
   await prisma.quotationItem.delete({ where: { id: itemId } });
   await recalculateQuotationTotals(item.quotationId);
 
-  revalidatePath(`/sales/quotations/${item.quotationId}`);
+  revalidatePath(`/documents/quotations/${item.quotationId}`);
 }
 
 export async function deleteQuotation(quotationId: string) {
   const { user, orgId, org } = await requireOrgSession();
-  await assertModule(orgId, "SALES");
+  await assertModule(orgId, ["SALES", "INVOICING"]);
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
@@ -738,7 +738,8 @@ export async function deleteQuotation(quotationId: string) {
   await prisma.quotation.delete({ where: { id: quotationId } });
 
   revalidatePath("/sales");
-  redirect(flash("/sales?tab=quotations", "Quotation deleted"));
+  revalidatePath("/documents/quotations");
+  redirect(flash("/documents/quotations", "Quotation deleted"));
 }
 
 /**

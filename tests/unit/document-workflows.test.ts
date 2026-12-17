@@ -60,7 +60,7 @@ describe("sent documents are the document itself", () => {
       "app/(app)/documents/delivery-notes/page.tsx",
       "app/(app)/documents/credit-notes/page.tsx",
       "app/(app)/documents/refunds/page.tsx",
-      "app/(app)/sales/quotations/[id]/page.tsx",
+      "app/(app)/documents/quotations/[id]/page.tsx",
     ]) {
       const src = readFileSync(page, "utf8");
       expect(src).not.toMatch(/wa\.me\/[^`]*\?text=\$\{\w*(ShareText|whatsappText)\}/);
@@ -70,5 +70,25 @@ describe("sent documents are the document itself", () => {
   it("sends bulk invoices as PDFs", () => {
     expect(readFileSync("app/api/invoices/bulk-whatsapp/route.ts", "utf8")).toContain('shareInvoiceDocument({ orgId: org, invoiceId: invoice.id, channel: "whatsapp" })');
     expect(readFileSync("app/api/invoices/bulk-email/route.ts", "utf8")).toContain('shareInvoiceDocument({ orgId, invoiceId: invoice.id, channel: "email" })');
+  });
+});
+
+describe("one page per quotation", () => {
+  it("forwards the old Sales address to the Documents page", () => {
+    const stub = readFileSync("app/(app)/sales/quotations/[id]/page.tsx", "utf8");
+    expect(stub).toContain("redirect(`/documents/quotations/${encodeURIComponent(id)}`)");
+  });
+
+  it("has every quotation step on the Documents page", () => {
+    const page = readFileSync("app/(app)/documents/quotations/[id]/page.tsx", "utf8");
+    for (const step of ["Send by WhatsApp", "Send by email", "Mark as sent", "Accept and invoice", "Mark accepted", "Mark rejected", "Renew as is", "Convert to invoice"]) {
+      expect(page).toContain(step);
+    }
+  });
+
+  it("links nowhere to the old Sales address", () => {
+    for (const file of ["app/(app)/sales/page.tsx", "app/(app)/sales/leads/[id]/page.tsx", "app/api/quotations/route.ts", "app/(app)/sales/quotations/new/NewQuotationForm.tsx"]) {
+      expect(readFileSync(file, "utf8")).not.toMatch(/\/sales\/quotations\/\$\{/);
+    }
   });
 });

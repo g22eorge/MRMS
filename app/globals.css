@@ -1407,3 +1407,8 @@ tr:has(details[open]) {
 :is(input, textarea)::placeholder {
   opacity: 0.55 !important;
 }
+
+/* Lead stage form: "Why it was lost" only while the stage chosen is Lost. */
+.lead-stage-form:not(:has(select[name="status"] option[value="LOST"]:checked)) .lead-lost-reason {
+  display: none;
+}

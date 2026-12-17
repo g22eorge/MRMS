@@ -28,7 +28,6 @@ test("finding 84: every document send action applies the read-only guard", () =>
     "app/(app)/documents/delivery-notes/page.tsx",
     "app/(app)/documents/quotations/[id]/page.tsx",
     "app/(app)/documents/quotations/page.tsx",
-    "app/(app)/sales/quotations/[id]/page.tsx",
   ]) {
     const s = src(f);
     // Each "use server" block that sends must call the guard before sending.

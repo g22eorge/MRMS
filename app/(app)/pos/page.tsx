@@ -13,7 +13,7 @@ import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
-import { formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
+import { formatMoney, formatMoneyCompact, normalizeCurrency } from "@/lib/currency";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
 import { formatEATDate } from "@/lib/date-eat";
 import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
@@ -41,7 +41,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { saleCustomerName } from "@/lib/client-name";
 import { plainCode } from "@/lib/ui/plain-words";
-import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
+import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
@@ -343,32 +343,6 @@ export default async function PosPage({
     </RowActionsMenu>
   );
 
-  function sortHref(next: string) {
-    const params = new URLSearchParams();
-    if (segment !== "all") params.set("period", segment);
-    if (q) params.set("q", q);
-    if (next !== "newest") params.set("sort", next);
-    const query = params.toString();
-    return query ? `/pos?${query}` : "/pos";
-  }
-  const quietButton =
-    "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
-  // The order of the list: shown beside the search on a laptop, under it on a phone.
-  const sortForm = (
-    <form method="GET" action="/pos" className="flex items-center gap-1.5">
-      {segment !== "all" ? <input type="hidden" name="period" value={segment} /> : null}
-      {q ? <input type="hidden" name="q" value={q} /> : null}
-      <select name="sort" aria-label="Sort by" defaultValue={sort} className="h-9 rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] px-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50">
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
-        <option value="highest">Highest first</option>
-      </select>
-      <button type="submit" className={quietButton}>Apply</button>
-      {sort !== "newest" ? (
-        <Link href={sortHref("newest")} className="text-[0.75rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]">Reset</Link>
-      ) : null}
-    </form>
-  );
 
   return (
     <ListPageLayout headerNode={<FormErrorBanner message={posListError} />}>
@@ -444,7 +418,13 @@ export default async function PosPage({
           active: segment === seg,
           count: segmentCounts[seg],
         }))}
-        extra={sortForm}
+        filters={[sortChoice({
+          path: "/pos",
+          keep: { q, period: segment !== "all" ? segment : "" },
+          active: sort,
+          defaultKey: "newest",
+          options: [{ key: "newest", label: "Newest first" }, { key: "oldest", label: "Oldest first" }, { key: "highest", label: "Highest first" }],
+        })]}
         primary={
           <div className="flex items-center gap-2">
             {canFollow("/pos/till", user) ? <Link href="/pos/till" className="rounded-[10px] border border-[var(--line)] px-3.5 py-1.5 text-sm font-semibold text-[var(--ink)] hover:border-[var(--accent)]/50">Till count</Link> : null}
@@ -459,8 +439,7 @@ export default async function PosPage({
           </form>
         }
       />
-      {/* The toolbar shows the sort on a laptop only; a phone gets it here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{sortForm}{canFollow("/pos/till", user) ? <Link href="/pos/till" className="text-sm font-semibold text-[var(--accent)]">Till count</Link> : null}</div>
+      {canFollow("/pos/till", user) ? <div className="flex flex-wrap items-center gap-2 lg:hidden"><Link href="/pos/till" className="text-sm font-semibold text-[var(--accent)]">Till count</Link></div> : null}
 
       <DataTable stickyHeader
         rows={sales}
@@ -498,9 +477,9 @@ export default async function PosPage({
                   </p>
                 </Link>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  <p className="text-[0.875rem] font-black tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoneyCompact(s.totalAmount, cur)}</p>
+                  <p className="text-[0.875rem] font-black tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(s.totalAmount, cur)}</p>
                   {balance > 0 && s.status !== "VOID" ? (
-                    <span className="text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)} to pay</span>
+                    <span className="text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">{formatMoney(balance, cur)} to pay</span>
                   ) : (
                     <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge>
                   )}
@@ -555,7 +534,7 @@ export default async function PosPage({
             className: "whitespace-nowrap font-semibold tabular-nums",
             cell: (s) => (
               <>
-                {formatMoneyCompact(s.totalAmount, normalizeCurrency(s.currency, "UGX"))}
+                {formatMoney(s.totalAmount, normalizeCurrency(s.currency, "UGX"))}
                 <NeedsRateNote row={s} baseCurrency={currency} />
               </>
             ),
@@ -570,8 +549,8 @@ export default async function PosPage({
               const balance = documentOwed(s, currency).doc.owed;
               if (s.status === "VOID") return <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
               return balance > 0
-                ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoneyCompact(balance, cur)}</span>
-                : <span className="text-[var(--ink-muted)]">Paid up</span>;
+                ? <span className="font-semibold text-amber-600 dark:text-amber-400">{formatMoney(balance, cur)}</span>
+                : <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
             },
           },
           { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge> },

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { docNo } from "@/lib/document-number-display";
+import { formatPhoneDisplay, phoneTelHref } from "@/lib/phone";
 
 export type SummaryRow = { label: string; value: ReactNode };
 export type RelatedDoc = { label: string; href?: string; sub?: string; tone?: BadgeTone };
@@ -15,7 +16,9 @@ export type PartyBlock = {
   title?: string;
   name: string;
   org?: string | null;
-  /** Extra lines (phone, email, address, …); nullish entries are skipped. */
+  /** A phone number, shown first and tappable to call. */
+  phone?: string | null;
+  /** Extra lines (email, address, …); nullish entries are skipped. */
   lines?: (string | null | undefined)[];
   /** Where the name links to, e.g. the supplier's page. */
   href?: string;
@@ -63,6 +66,8 @@ export function RecordSummaryRail({
         }
       : null);
   const partyLines = (resolvedParty?.lines ?? []).filter((l): l is string => Boolean(l && l.trim()));
+  const partyPhone = resolvedParty?.phone?.trim() ? resolvedParty.phone.trim() : null;
+  const partyTel = partyPhone ? phoneTelHref(partyPhone) : null;
 
   const headlineColor =
     headline.tone === "good"
@@ -109,13 +114,20 @@ export function RecordSummaryRail({
             <p className="text-[0.8125rem] font-semibold">{resolvedParty.name}</p>
           )}
           {resolvedParty.org ? <p className="text-[0.75rem] text-[var(--ink-muted)]">{resolvedParty.org}</p> : null}
-          {partyLines.length > 0 && (
+          {partyLines.length > 0 || partyPhone ? (
             <div className="mt-2 flex flex-col gap-0.5 text-[0.75rem] text-[var(--ink-muted)]">
+              {partyPhone ? (
+                partyTel ? (
+                  <a href={partyTel} className="w-fit font-medium tabular-nums text-[var(--accent)] hover:underline">{formatPhoneDisplay(partyPhone)}</a>
+                ) : (
+                  <span className="tabular-nums">{partyPhone}</span>
+                )
+              ) : null}
               {partyLines.map((line, i) => (
                 <span key={i} className="whitespace-pre-wrap break-all">{line}</span>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       )}
 

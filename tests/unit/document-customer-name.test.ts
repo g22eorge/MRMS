@@ -41,7 +41,8 @@ describe("renaming a document changes only its name", () => {
     // A sent quotation's Edit form has no line inputs, and its name write sets
     // only the name.
     expect(quotationPage).toContain('data: { customerName: nextName }');
-    expect(quotationPage).toContain('isEdit && quotation.status === "DRAFT" ? (');
+    expect(quotationPage).toContain("const editingLines = isEdit && canEdit;");
+    expect(quotationPage).toContain('const canEdit = can.createQuotations(user) && quotation.status === "DRAFT" && !converted;');
   });
 
   it("seeds the Edit form so re-saving does not change the lines", () => {

@@ -181,7 +181,7 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
               <label htmlFor="till-notes" className={label}>Note (optional)</label>
               <input id="till-notes" name="notes" maxLength={500} className={field} />
             </div>
-            <div><SubmitButton size="sm">Count the till</SubmitButton></div>
+            <div><SubmitButton size="sm">Count and close the till</SubmitButton></div>
           </form>
         </section>
       )}

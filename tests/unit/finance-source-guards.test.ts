@@ -140,7 +140,7 @@ describe("admin dashboard", () => {
 });
 
 describe("quotation View invoice link", () => {
-  const src = read("app/(app)/sales/quotations/[id]/page.tsx");
+  const src = read("app/(app)/documents/quotations/[id]/page.tsx");
   it("links to the converted invoice", () => {
     expect(src).not.toContain(`href="/documents/invoices"`);
     expect(src).toContain("`/documents/invoices/${convertedInvoice.id}`");

@@ -271,7 +271,7 @@ export function NewQuotationForm({
         if (!response.ok) {
           throw new Error(result?.error ?? "Failed to create quotation");
         }
-        const href = result?.href ?? (result?.id ? `/sales/quotations/${result.id}` : "/documents/quotations");
+        const href = result?.href ?? (result?.id ? `/documents/quotations/${result.id}` : "/documents/quotations");
         router.push(href);
         router.refresh();
       } catch (err) {
@@ -415,11 +415,11 @@ export function NewQuotationForm({
           </div>
 
           <div className="min-w-0">
-            <label htmlFor="quote-issue-date" className={label}>Issue date</label>
+            <label htmlFor="quote-issue-date" className={label}>Date on it</label>
             <input id="quote-issue-date" name="issueDate" type="date" max={eatDateKey()} value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className={field} />
           </div>
           <div className="min-w-0">
-            <label htmlFor="quote-valid-until" className={label}>Valid until</label>
+            <label htmlFor="quote-valid-until" className={label}>Good until</label>
             <input id="quote-valid-until" name="validUntil" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className={field} />
           </div>
           {salesPeople && salesPeople.length > 0 ? (
@@ -505,7 +505,7 @@ export function NewQuotationForm({
               </select>
             </div>
           ) : null}
-          {canEditTaxRates ? <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Tax rates</Link> : null}
+          {canEditTaxRates ? <Link href="/finance/tax-rates" className="inline-block text-xs font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">Change tax rates</Link> : null}
         </div>
         <LineItemTotals
           currency={docCurrency}
@@ -528,7 +528,7 @@ export function NewQuotationForm({
         </button>
         {/* In the dialog its header holds the one Cancel. */}
         {showCancel ? (
-          <button type="button" onClick={() => router.back()} className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:text-[var(--ink)] hover:underline">
+          <button type="button" onClick={() => router.back()} className="btn-premium-secondary rounded-lg px-4 py-2.5 text-[0.8125rem] font-medium">
             Cancel
           </button>
         ) : null}

@@ -973,7 +973,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         status={{ label: plainCode(sale.status), tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
         secondary={
           !hasReceipt ? undefined : <>
-            <RecordPreviewButton variant="button" label="Preview" pdfUrl={receiptHref} title={`Receipt ${sale.saleNumber}`} />
+            {/* A phone opens the receipt itself; the preview drawer is for a laptop. */}
+            <span className="max-sm:hidden"><RecordPreviewButton variant="button" label="Preview" pdfUrl={receiptHref} title={`Receipt ${sale.saleNumber}`} /></span>
             <Button href={receiptHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
               Download receipt
             </Button>
@@ -1107,6 +1108,11 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 )
               }
             />
+            {sale.items.length ? (
+              <div className="flex justify-end border-t border-[var(--line)] px-4 py-2.5 text-[0.8125rem]">
+                <span className="text-[var(--ink-muted)]">Total <span className="ml-2 font-bold tabular-nums text-[var(--ink)]">{formatMoney(sale.totalAmount, saleCurrency)}</span></span>
+              </div>
+            ) : null}
 
             {isOpen && (canDiscount || canToggleVat) ? (
               <details className="group border-t border-[var(--line)] bg-[var(--panel-strong)]/40">

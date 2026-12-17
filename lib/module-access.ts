@@ -53,10 +53,11 @@ export async function getOrgModules(orgId: string): Promise<Set<OrgModule>> {
 }
 
 /** Server-side guard: redirects to /dashboard if the module is not granted. */
-export async function requireModule(module: OrgModule): Promise<void> {
+export async function requireModule(module: OrgModule | OrgModule[]): Promise<void> {
   const { orgId } = await requireOrgSession();
   const enabled = await getOrgModules(orgId);
-  if (!enabled.has(module)) {
+  // A list means any one of them will do, as in assertModule.
+  if (!(Array.isArray(module) ? module : [module]).some((m) => enabled.has(m))) {
     redirect("/dashboard?blocked=module");
   }
 }

@@ -13,6 +13,8 @@ import { requireOrgSession } from "@/lib/org-context";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { NewQuotationForm } from "./NewQuotationForm";
 import { leadScopeWhere } from "@/lib/leads/access";
+import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { shortId } from "@/lib/routing/short-ref";
 
 export default async function NewQuotationPage({
   searchParams,
@@ -74,14 +76,19 @@ export default async function NewQuotationPage({
   ]);
 
   const defaultTaxRate = taxRates.find((rate) => rate.isDefault) ?? null;
+  // Back to where it was started from: the lead, the client, or the list.
+  const backHref = params.leadId && leadName
+    ? `/sales/leads/${shortId(params.leadId)}`
+    : params.clientId && clientName
+      ? `/clients/${shortId(params.clientId)}`
+      : "/documents/quotations";
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="text-[1.0625rem] font-bold text-[var(--ink)]">New quotation</h1>
-        {leadName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Lead: {leadName}</p> : null}
-        {clientName ? <p className="text-[0.8125rem] text-[var(--ink-muted)]">Client: {clientName}</p> : null}
-      </div>
+      <RecordActionBar
+        backHref={backHref}
+        title={leadName ? `New quotation for ${leadName}` : clientName ? `New quotation for ${clientName}` : "New quotation"}
+      />
 
       <NewQuotationForm
         leadId={params.leadId}

@@ -36,7 +36,6 @@ import { join } from "node:path";
 const CONVERSION_SITES = [
   "app/(app)/documents/quotations/page.tsx",
   "app/(app)/documents/quotations/[id]/page.tsx",
-  "app/(app)/sales/quotations/[id]/page.tsx",
 ];
 
 /** The body of one `async function <name>(` up to the next function in the file. */

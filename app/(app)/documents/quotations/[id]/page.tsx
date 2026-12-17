@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 
-/* Edit handled via ?edit=1 inline form */
+// The one page for a quotation. Sales and Documents both open it; the old
+// Sales address (/sales/quotations/[id]) forwards here.
 
-import { flashError } from "@/lib/flash";
+import { flash, flashError } from "@/lib/flash";
 import { StockRefused } from "@/lib/inventory/stock";
-import { linkRef } from "@/lib/routing/short-ref";
+import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { clientDisplayName } from "@/lib/client-name";
 import { quotationCustomerFixed } from "@/lib/billing/document-customer";
@@ -21,26 +22,42 @@ import { revalidatePath } from "next/cache";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
-import { formatEATDate, eatDateKey } from "@/lib/date-eat";
+import { formatEATDate, formatEATDateTime, eatDateKey } from "@/lib/date-eat";
 import type { BadgeTone } from "@/components/ui/StatusBadge";
 import { DataTable } from "@/components/ui/DataTable";
-import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { sanitizeText } from "@/lib/sanitize";
-import { addQuotationItem, updateQuotationItem, removeQuotationItem } from "@/app/(app)/sales/actions";
+import {
+  addQuotationItem,
+  deleteQuotation,
+  removeQuotationItem,
+  renewQuotation,
+  updateQuotationDetails,
+  updateQuotationItem,
+  updateQuotationStatus,
+} from "@/app/(app)/sales/actions";
 import { QuotationStages } from "@/components/documents/QuotationStages";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
-import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
-import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
-import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RecordActionBar } from "@/components/record/RecordActionBar";
+import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
+import {
+  MenuActionButton,
+  MenuActionLink,
+  MenuDestructiveRow,
+  MenuSection,
+  MenuSharePdfButton,
+  RowActionsMenu,
+} from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-
-import { flash } from "@/lib/flash";
 import { PartPickerField } from "@/components/forms/PartPickerField";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
+import { loadOrgZone } from "@/lib/org-zone";
+
 const QUOTATION_STATUS_TONES: Record<string, BadgeTone> = {
   DRAFT: "neutral",
   SENT: "sky",
@@ -61,6 +78,9 @@ const STATUS_LABEL: Record<string, string> = {
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]";
+const editLabel = "text-[0.625rem] font-bold text-[var(--ink-muted)]";
+const editInput = "mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50";
+const fieldLabel = "mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]";
 
 /** Ties the line-item inputs to the "Save changes" form they submit with. */
 const EDIT_FORM_ID = "quotation-edit-form";
@@ -92,10 +112,16 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       taxRate: true,
       taxLabel: true,
       createdAt: true,
+      sentAt: true,
+      acceptedAt: true,
+      rejectedAt: true,
       convertedToInvoiceId: true,
       customerName: true,
+      createdBy: { select: { name: true } },
+      approvedBy: { select: { name: true } },
+      lead: { select: { id: true, fullName: true, phone: true, email: true } },
       client: { select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true } },
-      job: { select: { id: true, jobNumber: true, brand: true, model: true, serialOrImei: true } },
+      job: { select: { id: true, jobNumber: true, brand: true, model: true, client: { select: { phone: true, email: true } } } },
       items: { select: { id: true, partId: true, description: true, quantity: true, unitPrice: true, discount: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
     },
   });
@@ -115,18 +141,23 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         select: { id: true, invoiceNumber: true },
       })
     : null;
+  const convertedInvoiceHref = convertedInvoice ? `/documents/invoices/${convertedInvoice.id}` : null;
 
+  const zone = await loadOrgZone(orgId);
   const isVoid = quotation.status === "VOID";
+  const isExpired = quotationHasExpired(quotation, new Date(), zone);
+  const converted = Boolean(quotation.convertedToInvoiceId);
   // Governance: a quotation is only editable while it is still a DRAFT and has
   // not been converted to an invoice. Once sent/accepted/converted it is locked.
-  const canEdit = quotation.status === "DRAFT" && !quotation.convertedToInvoiceId;
+  const canEdit = can.createQuotations(user) && quotation.status === "DRAFT" && !converted;
   // Admins can change the customer name printed on any quotation that is not
   // void, sent or converted included (except on the free plan, where a sent one is
   // fixed); everything else stays draft-only.
   const canRenameCustomer = user.role === "ADMIN" && quotation.status !== "VOID" && !(await quotationCustomerFixed(orgId, quotation));
   const isEdit = sp?.edit === "1" && (canEdit || canRenameCustomer);
+  const editingLines = isEdit && canEdit;
   // Only needed while editing, and only active stock is offerable.
-  const parts = isEdit
+  const parts = editingLines
     ? await prisma.part.findMany({
         where: { orgId, isActive: true },
         orderBy: { name: "asc" },
@@ -134,39 +165,80 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         select: { id: true, sku: true, name: true, sellingPrice: true, unitCost: true, qtyOnHand: true },
       })
     : [];
-  const sent = typeof sp?.sent === "string" ? sp.sent : undefined;
-  const canDelete = ["ADMIN", "OPS"].includes(user.role);
-  const canSend = canOpenPage("/documents/quotations", user);
-  // The converter holds the status rule; this only decides whether to offer it.
-  const canConvert = can.createInvoices(user) && !convertedInvoice && !isVoid && quotationCanConvert(quotation.status);
 
-  async function sendQuotationWhatsAppAction() {
+  const canMarkSent = can.createQuotations(user) && quotation.status === "DRAFT" && !converted;
+  const canAccept = can.approveQuotations(user) && !isExpired && !converted && ["DRAFT", "SENT", "REJECTED"].includes(quotation.status);
+  const canAcceptAndInvoice = canAccept && can.createInvoices(user);
+  const canReject = can.createQuotations(user) && quotation.status === "SENT" && !converted;
+  const canRenew = can.createQuotations(user) && isExpired && !converted && !isVoid;
+  const renewDefault = eatDateKey(new Date(Date.now() + 14 * 86_400_000), zone);
+  // The converter holds the status rule; this only decides whether to offer it.
+  const canConvert = can.createInvoices(user) && !convertedInvoice && !converted && !isVoid && quotationCanConvert(quotation.status);
+  const canDelete = ["ADMIN", "OPS"].includes(user.role);
+  const canDeleteDraft = !canDelete && canEdit;
+
+  // Who it goes to: the repair's client, else the client, else the lead.
+  const recipientPhone = quotation.job?.client?.phone ?? quotation.client?.phone ?? quotation.lead?.phone ?? "";
+  const recipientEmail = quotation.job?.client?.email ?? quotation.client?.email ?? quotation.lead?.email ?? "";
+  const canShare = !isVoid && quotation.status !== "REJECTED";
+  const recipientName = quotation.customerName
+    ?? (quotation.client ? clientDisplayName(quotation.client) : null)
+    ?? quotation.lead?.fullName
+    ?? null;
+
+  async function sendWhatsAppAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
-    await assertModule(actorOrg, "INVOICING");
+    await assertModule(actorOrg, ["INVOICING", "SALES"]);
     assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "whatsapp" });
-    redirect(`/documents/quotations/${id}?sent=${ok ? "whatsapp" : "failed"}`);
+    revalidatePath("/documents/quotations");
+    redirect(ok ? flash(`/documents/quotations/${id}`, "Quotation sent by WhatsApp") : flashError(`/documents/quotations/${id}`, "Not sent. Check the phone number and the WhatsApp settings."));
   }
-  async function sendQuotationEmailAction() {
+  async function sendEmailAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org: sendOrg } = await requireOrgSession();
-    await assertModule(actorOrg, "INVOICING");
+    await assertModule(actorOrg, ["INVOICING", "SALES"]);
     assertOrgCanMutate({ access: sendOrg.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!canOpenPage("/documents/quotations", actor)) return;
     if (ownDocumentsOnly(actor) && !(await prisma.quotation.findFirst({ where: { id, orgId: actorOrg, createdById: actor.id }, select: { id: true } }))) return;
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
     const ok = await shareQuotationDocument({ orgId: actorOrg, quotationId: id, channel: "email" });
-    redirect(`/documents/quotations/${id}?sent=${ok ? "email" : "failed"}`);
+    revalidatePath("/documents/quotations");
+    redirect(ok ? flash(`/documents/quotations/${id}`, "Quotation emailed") : flashError(`/documents/quotations/${id}`, "Not sent. Check the email address and the email settings."));
+  }
+
+  async function statusAction(formData: FormData) {
+    "use server";
+    const next = String(formData.get("status") ?? "");
+    if (!["SENT", "ACCEPTED", "REJECTED"].includes(next)) redirect(`/documents/quotations/${id}`);
+    try {
+      await updateQuotationStatus(id, next as "SENT" | "ACCEPTED" | "REJECTED");
+    } catch (e) {
+      redirect(flashError(`/documents/quotations/${id}`, e instanceof Error ? e.message : "Could not change the quotation"));
+    }
+    revalidatePath("/documents/quotations");
+    redirect(`/documents/quotations/${id}`);
+  }
+
+  async function renewAction(formData: FormData) {
+    "use server";
+    const edit = formData.get("mode") === "edit";
+    try {
+      await renewQuotation(id, String(formData.get("validUntil") ?? ""), { edit });
+    } catch (e) {
+      redirect(flashError(`/documents/quotations/${id}`, e instanceof Error ? e.message : "Could not renew the quotation"));
+    }
+    redirect(flash(edit ? `/documents/quotations/${id}?edit=1` : `/documents/quotations/${id}`, edit ? "Reopened as a draft" : "Quotation renewed"));
   }
 
   async function convertToInvoiceAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org: actorOrgRec } = await requireOrgSession();
-    await assertModule(actorOrg, "INVOICING");
+    await assertModule(actorOrg, ["INVOICING", "SALES"]);
     if (!can.createInvoices(actor)) redirect("/dashboard");
     // Creating an invoice must stop for a read-only user and for a suspended
     // workspace. can.createInvoices covers neither.
@@ -180,8 +252,53 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     });
     revalidatePath("/documents/quotations");
     if (invoice) {
+      await writeSystemAuditEvent({
+        orgId: actorOrg,
+        actorUserId: actor.id,
+        entityType: "Invoice",
+        entityId: invoice.id,
+        action: "QUOTATION_CONVERTED_TO_INVOICE",
+        summary: `Quotation converted to ${invoice.invoiceNumber}`,
+      });
       revalidatePath("/documents/invoices");
-      redirect(flash(`/documents/invoices/${invoice.id}`, "Quotation converted to invoice"));
+      redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}`, "Quotation converted to invoice"));
+    }
+    redirect(`/documents/quotations/${id}`);
+  }
+
+  async function acceptAndInvoiceAction() {
+    "use server";
+    const { user: actor, orgId: actorOrg, org: actorOrgRec } = await requireOrgSession();
+    await assertModule(actorOrg, ["INVOICING", "SALES"]);
+    if (!can.approveQuotations(actor) || !can.createInvoices(actor)) redirect(`/documents/quotations/${id}`);
+    assertOrgCanMutate({ access: actorOrgRec.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+    if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
+
+    // Accept, then convert: one click where the client has said yes.
+    // updateQuotationStatus checks the transition.
+    try {
+      await updateQuotationStatus(id, "ACCEPTED");
+    } catch (e) {
+      redirect(flashError(`/documents/quotations/${id}`, e instanceof Error ? e.message : "Could not accept the quotation"));
+    }
+    const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
+    const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
+    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id })).catch((e) => {
+      if (e instanceof StockRefused) redirect(flashError(`/documents/quotations/${id}`, e.message));
+      throw e;
+    });
+    revalidatePath("/documents/quotations");
+    if (invoice) {
+      await writeSystemAuditEvent({
+        orgId: actorOrg,
+        actorUserId: actor.id,
+        entityType: "Invoice",
+        entityId: invoice.id,
+        action: "QUOTATION_CONVERTED_TO_INVOICE",
+        summary: `Quotation accepted & converted to ${invoice.invoiceNumber}`,
+      });
+      revalidatePath("/documents/invoices");
+      redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Accepted and invoiced"));
     }
     redirect(`/documents/quotations/${id}`);
   }
@@ -189,7 +306,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   async function deleteQuotationAction() {
     "use server";
     const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
-    await assertModule(actorOrg, "INVOICING");
+    await assertModule(actorOrg, ["INVOICING", "SALES"]);
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!["ADMIN", "OPS"].includes(actor.role)) redirect("/dashboard");
     await prisma.quotation.deleteMany({ where: { id, orgId: actorOrg, ...branchWhere(actor) } });
@@ -197,113 +314,178 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     redirect(flash("/documents/quotations", "Quotation deleted"));
   }
 
+  async function deleteDraftAction() {
+    "use server";
+    // Its raiser may delete a draft; deleteQuotation checks that it is one.
+    await deleteQuotation(id);
+  }
+
   const status: { label: string; tone: BadgeTone } = {
     label: STATUS_LABEL[quotation.status] ?? quotation.status,
     tone: QUOTATION_STATUS_TONES[quotation.status] ?? "neutral",
   };
 
-  const primary = canConvert ? (
-    <form action={convertToInvoiceAction} className="inline">
-      <SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice</SubmitButton>
-    </form>
-  ) : null;
+  // One main button: the step that moves this quotation on. A draft is sent
+  // the way the client can be reached; one handed over in person is marked sent.
+  const sendsBy: "whatsapp" | "email" | "mark" | null = canMarkSent
+    ? (recipientPhone ? "whatsapp" : recipientEmail ? "email" : "mark")
+    : null;
+  const primaryKind: "send" | "acceptInvoice" | "accept" | "convert" | "invoice" | null = sendsBy
+    ? "send"
+    : canAcceptAndInvoice ? "acceptInvoice"
+    : canAccept ? "accept"
+    : canConvert ? "convert"
+    : convertedInvoiceHref ? "invoice"
+    : null;
 
+  const primary =
+    primaryKind === "send" ? (
+      sendsBy === "whatsapp" ? (
+        <form action={sendWhatsAppAction} className="inline"><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send by WhatsApp</SubmitButton></form>
+      ) : sendsBy === "email" ? (
+        <form action={sendEmailAction} className="inline"><SubmitButton size="sm" pendingLabel="Sending…" className="font-bold">Send by email</SubmitButton></form>
+      ) : (
+        <form action={statusAction} className="inline"><input type="hidden" name="status" value="SENT" /><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark as sent</SubmitButton></form>
+      )
+    ) : primaryKind === "acceptInvoice" ? (
+      <form action={acceptAndInvoiceAction} className="inline"><SubmitButton size="sm" pendingLabel="Invoicing…" className="font-bold">Accept and invoice</SubmitButton></form>
+    ) : primaryKind === "accept" ? (
+      <form action={statusAction} className="inline"><input type="hidden" name="status" value="ACCEPTED" /><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark accepted</SubmitButton></form>
+    ) : primaryKind === "convert" ? (
+      <form action={convertToInvoiceAction} className="inline"><SubmitButton size="sm" pendingLabel="Converting…" className="font-bold">Convert to invoice</SubmitButton></form>
+    ) : primaryKind === "invoice" && convertedInvoiceHref ? (
+      <Button href={convertedInvoiceHref} size="sm">Open invoice</Button>
+    ) : null;
+
+  const pdfHref = `/api/quotations/${quotation.id}`;
+  const recordHref = `/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}`;
   const secondary = (
     <>
-      {canSend && quotation.client?.phone && (
-        <form action={sendQuotationWhatsAppAction} className="inline">
-          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">WhatsApp</SubmitButton>
-        </form>
-      )}
-      {canSend && quotation.client?.email && (
-        <form action={sendQuotationEmailAction} className="inline">
-          <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Email</SubmitButton>
-        </form>
-      )}
       {/* Quotation PDF is served by the [id] route's GET — there is no /pdf subroute. */}
-      <Link prefetch={false} href={`/api/quotations/${quotation.id}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">PDF</Link>
-      {canEdit || canRenameCustomer ? <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}?edit=1`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">{canEdit ? "Edit" : "Change customer name"}</Link> : null}
+      <Button href={pdfHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">Download PDF</Button>
+      {(canEdit || canRenameCustomer) && !isEdit ? (
+        <Button href={`${recordHref}?edit=1`} variant="secondary" size="sm">{canEdit ? "Edit" : "Change customer name"}</Button>
+      ) : null}
     </>
   );
 
-  const overflow = canDelete ? (
-    <RowActionsMenu label="More actions">
-      <MenuDestructiveRow>
-        <form action={deleteQuotationAction}>
-          <ConfirmSubmitButton
-            message="Delete this quotation? This cannot be undone."
-            confirmLabel="Delete"
-            className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-sm font-semibold text-red-600 dark:text-red-400"
-          >
-            Delete quotation
-          </ConfirmSubmitButton>
-        </form>
-      </MenuDestructiveRow>
-    </RowActionsMenu>
-  ) : null;
+  const showWhatsApp = canShare && Boolean(recipientPhone) && !(primaryKind === "send" && sendsBy === "whatsapp");
+  const showEmail = canShare && Boolean(recipientEmail) && !(primaryKind === "send" && sendsBy === "email");
+  const showMarkSent = canMarkSent && sendsBy !== "mark";
+  const showJustAccept = canAccept && primaryKind !== "accept";
+  const showConvert = canConvert && primaryKind !== "convert";
 
+  const overflow = (
+    <RowActionsMenu label={`Quotation actions for ${quotation.quoteNumber}`}>
+      <MenuSection label="Send" />
+      {showWhatsApp ? <form action={sendWhatsAppAction}><MenuActionButton icon="whatsapp" tone="success">Send by WhatsApp</MenuActionButton></form> : null}
+      {showEmail ? <form action={sendEmailAction}><MenuActionButton icon="open">Send by email</MenuActionButton></form> : null}
+      <MenuSharePdfButton href={pdfHref} />
+      {showMarkSent || showJustAccept || canReject || showConvert ? <MenuSection label="Status" /> : null}
+      {showMarkSent ? <form action={statusAction}><input type="hidden" name="status" value="SENT" /><MenuActionButton icon="save">Mark as sent</MenuActionButton></form> : null}
+      {showJustAccept ? <form action={statusAction}><input type="hidden" name="status" value="ACCEPTED" /><MenuActionButton icon="save" tone="success">Mark accepted</MenuActionButton></form> : null}
+      {canReject ? <form action={statusAction}><input type="hidden" name="status" value="REJECTED" /><MenuActionButton icon="close" tone="danger">Mark rejected</MenuActionButton></form> : null}
+      {showConvert ? <form action={convertToInvoiceAction}><MenuActionButton icon="invoice" tone="accent">Convert to invoice</MenuActionButton></form> : null}
+      {quotation.job ? (
+        <>
+          <MenuSection label="Open" />
+          <MenuActionLink href={`/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`} icon="job">Open job</MenuActionLink>
+        </>
+      ) : null}
+      {canDelete || canDeleteDraft ? (
+        <MenuDestructiveRow>
+          <form action={canDelete ? deleteQuotationAction : deleteDraftAction}>
+            <ConfirmSubmitButton
+              message="Delete this quotation? This cannot be undone."
+              confirmLabel="Delete"
+              className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-sm font-semibold text-red-600 dark:text-red-400"
+            >
+              Delete quotation
+            </ConfirmSubmitButton>
+          </form>
+        </MenuDestructiveRow>
+      ) : null}
+    </RowActionsMenu>
+  );
+
+  const taxLine = quotation.vatAmount > 0
+    ? `${quotation.taxLabel ?? "Tax"}${quotation.taxRate !== null && quotation.taxRate !== undefined ? ` (${quotation.taxRate}%)` : ""}`
+    : null;
   const rows = [
-    { label: "Issue date", value: formatEATDate(quotation.issueDate ?? quotation.createdAt) },
-    { label: "Valid until", value: quotation.validUntil ? formatEATDate(quotation.validUntil) : "—" },
-    { label: "Subtotal", value: formatMoney(subtotal, currency) },
+    { label: "Date on it", value: formatEATDate(quotation.issueDate ?? quotation.createdAt) },
+    { label: "Good until", value: quotation.validUntil ? (isExpired ? `${formatEATDate(quotation.validUntil)} (run out)` : formatEATDate(quotation.validUntil)) : "No end date" },
     ...(quotation.discountAmount > 0 ? [{ label: "Discount", value: `− ${formatMoney(quotation.discountAmount, currency)}` }] : []),
-    ...(quotation.vatAmount > 0 ? [{ label: quotation.taxLabel ?? "Tax", value: formatMoney(quotation.vatAmount, currency) }] : []),
+    ...(taxLine ? [{ label: taxLine, value: formatMoney(quotation.vatAmount, currency) }] : []),
+    { label: "Made by", value: quotation.createdBy?.name ?? "Not recorded" },
   ];
 
   const related = [
-    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: shownDeviceName(quotation.job.brand, quotation.job.model) || "Job" }] : []),
-    ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${linkRef(convertedInvoice.invoiceNumber, convertedInvoice.id)}`, sub: "Converted invoice" }] : []),
+    ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${shortId(quotation.lead.id)}`, sub: quotation.lead.fullName }] : []),
+    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: shownDeviceName(quotation.job.brand, quotation.job.model) || "Repair job" }] : []),
+    ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${linkRef(convertedInvoice.invoiceNumber, convertedInvoice.id)}`, sub: "Invoice" }] : []),
   ];
 
-  const activity = [{ label: "Created", at: formatEATDate(quotation.createdAt) }];
+  const activity = [
+    { label: "Created", at: formatEATDateTime(quotation.createdAt) },
+    ...(quotation.sentAt ? [{ label: "Sent", at: formatEATDateTime(quotation.sentAt) }] : []),
+    ...(quotation.acceptedAt ? [{ label: quotation.approvedBy ? `Accepted by ${quotation.approvedBy.name}` : "Accepted", at: formatEATDateTime(quotation.acceptedAt), tone: "success" as const }] : []),
+    ...(quotation.rejectedAt ? [{ label: "Rejected", at: formatEATDateTime(quotation.rejectedAt), tone: "danger" as const }] : []),
+  ];
+
+  const party = recipientName
+    ? {
+        title: "Who it is for",
+        name: recipientName,
+        phone: recipientPhone || null,
+        lines: [recipientEmail || null, quotation.client?.address ?? null],
+        href: quotation.client ? `/clients/${shortId(quotation.client.id)}` : quotation.lead ? `/sales/leads/${shortId(quotation.lead.id)}` : undefined,
+      }
+    : { title: "Who it is for", name: "Nobody chosen yet" };
+
+  const hasDiscount = quotation.items.some((item) => item.discount > 0);
 
   return (
     <>
       <RecordAddress kind="quotation" id={id} orgId={orgId} />
       <section className="space-y-4 pb-20">
-        <DocumentActionBar
+        <RecordActionBar
           backHref="/documents/quotations"
-          title={`Quotation ${quotation.quoteNumber}`}
+          title={quotation.quoteNumber}
           status={status}
           primary={primary}
           secondary={secondary}
           overflow={overflow}
         />
 
-        {sent && (
-          <div
-            className={`rounded-xl border px-4 py-3 text-[0.8125rem] font-medium ${
-              sent === "failed"
-                ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-            }`}
-          >
-            {sent === "whatsapp" && "WhatsApp message queued — track delivery in the outbox."}
-            {sent === "email" && "Email queued — track delivery in the outbox."}
-            {sent === "failed" && "Could not send: this quotation has no client phone or email on file."}
-          </div>
-        )}
-
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             <div className={`${cardClass} px-4 py-3`}>
-              <QuotationStages status={quotation.status} converted={!!quotation.convertedToInvoiceId} />
+              <QuotationStages status={quotation.status} converted={converted} />
             </div>
 
+            {canRenew ? (
+              <form action={renewAction} className={`${cardClass} flex flex-wrap items-end gap-3 px-4 py-3`}>
+                <div>
+                  <label htmlFor="quote-renew-until" className={fieldLabel}>New good-until date</label>
+                  <input name="validUntil" type="date" required min={eatDateKey(new Date(), zone)} defaultValue={renewDefault} id="quote-renew-until" className="h-9 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm" />
+                </div>
+                <SubmitButton size="sm" pendingLabel="Renewing…" className="font-bold" name="mode" value="renew">Renew as is</SubmitButton>
+                <SubmitButton variant="secondary" size="sm" pendingLabel="Reopening…" name="mode" value="edit">Reopen to edit</SubmitButton>
+              </form>
+            ) : null}
+
             <div className={cardClass}>
-              <div className={cardHeadClass}>Line items{isEdit && quotation.status === "DRAFT" ? " · editing" : ""}</div>
-              {isEdit && quotation.status === "DRAFT" ? (
+              <div className={cardHeadClass}>Items</div>
+              {editingLines ? (
                 <>
                   <div className="divide-y divide-[var(--line)]">
                     {quotation.items.map((item) => (
                       <div key={item.id} className="flex flex-wrap items-end gap-2 p-3">
-                        {/* These inputs belong to the "Save changes" form at the
-                            bottom of the page, joined to it by id rather than by
-                            nesting — a form cannot contain the Remove form that
-                            sits alongside them. Every row therefore saves with
-                            the one Save button, which is what the button says. */}
+                        {/* These inputs belong to the "Save changes" form below,
+                            joined to it by id rather than by nesting — a form
+                            cannot contain the Remove form beside them. */}
                         <div className="flex flex-1 flex-wrap items-end gap-2">
-                          <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold text-[var(--ink-muted)]">Description
+                          <label className={`min-w-[180px] flex-1 ${editLabel}`}>Item
                             <PartPickerField
                               parts={toClientSafe(parts)}
                               formId={EDIT_FORM_ID}
@@ -314,25 +496,27 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                               defaultPartId={item.partId ?? ""}
                             />
                           </label>
-                          <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Qty
-                            <input form={EDIT_FORM_ID} name={`qty__${item.id}`} type="number" min="1" step="any" defaultValue={item.quantity} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                          <label className={`w-20 ${editLabel}`}>How many
+                            <input form={EDIT_FORM_ID} name={`qty__${item.id}`} type="number" min="1" step="any" defaultValue={item.quantity} className={editInput} />
                           </label>
-                          <label className="w-24 text-[0.625rem] font-bold text-[var(--ink-muted)]">Unit Price
-                            <input form={EDIT_FORM_ID} name={`price__${item.id}`} type="number" min="0" step="any" defaultValue={item.unitPrice} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                          <label className={`w-32 ${editLabel}`}>Price each
+                            <input form={EDIT_FORM_ID} name={`price__${item.id}`} type="number" min="0" step="any" defaultValue={item.unitPrice} className={editInput} />
                           </label>
-                          <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Disc %
-                            <input form={EDIT_FORM_ID} name={`disc__${item.id}`} type="number" min="0" max="100" step="any" defaultValue={item.discount} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-                          </label>
+                          {can.overrideDiscount(user) ? (
+                            <label className={`w-20 ${editLabel}`}>Discount %
+                              <input form={EDIT_FORM_ID} name={`disc__${item.id}`} type="number" min="0" max="100" step="any" defaultValue={item.discount} className={editInput} />
+                            </label>
+                          ) : null}
                         </div>
                         <form
                           action={async (fd: FormData) => {
                             "use server";
                             const { user: actor, orgId: actorOrg } = await requireOrgSession();
-                            await assertModule(actorOrg, "INVOICING");
+                            await assertModule(actorOrg, ["INVOICING", "SALES"]);
                             if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                             await removeQuotationItem(String(fd.get("itemId") ?? ""));
                             revalidatePath(`/documents/quotations/${id}`);
-                            redirect(flash(`/documents/quotations/${id}?edit=1`, "Line item removed"));
+                            redirect(flash(`/documents/quotations/${id}?edit=1`, "Line removed"));
                           }}
                         >
                           <input type="hidden" name="itemId" value={item.id} />
@@ -344,7 +528,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                       action={async (fd: FormData) => {
                         "use server";
                         const { user: actor, orgId: actorOrg } = await requireOrgSession();
-                        await assertModule(actorOrg, "INVOICING");
+                        await assertModule(actorOrg, ["INVOICING", "SALES"]);
                         if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) return;
                         await addQuotationItem(id, {
                           description: String(fd.get("description") ?? ""),
@@ -354,94 +538,79 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                           discount: Number(fd.get("discount")) || 0,
                         });
                         revalidatePath(`/documents/quotations/${id}`);
-                        redirect(flash(`/documents/quotations/${id}?edit=1`, "Line item added"));
+                        redirect(flash(`/documents/quotations/${id}?edit=1`, "Line added"));
                       }}
                       className="flex flex-wrap items-end gap-2 bg-[var(--panel-strong)]/40 p-3"
                     >
-                      <label className="min-w-[150px] flex-1 text-[0.625rem] font-bold text-[var(--ink-muted)]">Add line
-                        <PartPickerField parts={toClientSafe(parts)} required placeholder="New line item — or pick from inventory" />
+                      <label className={`min-w-[180px] flex-1 ${editLabel}`}>New item
+                        <PartPickerField parts={toClientSafe(parts)} required placeholder="From stock, or type your own" />
                       </label>
-                      <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Qty
-                        <input name="quantity" type="number" min="1" step="any" defaultValue={1} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                      <label className={`w-20 ${editLabel}`}>How many
+                        <input name="quantity" type="number" min="1" step="any" defaultValue={1} className={editInput} />
                       </label>
-                      <label className="w-24 text-[0.625rem] font-bold text-[var(--ink-muted)]">Unit Price
-                        <input name="unitPrice" type="number" min="0" step="any" defaultValue={0} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                      <label className={`w-32 ${editLabel}`}>Price each
+                        <input name="unitPrice" type="number" min="0" step="any" defaultValue={0} className={editInput} />
                       </label>
-                      <label className="w-14 text-[0.625rem] font-bold text-[var(--ink-muted)]">Disc %
-                        <input name="discount" type="number" min="0" max="100" step="any" defaultValue={0} className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
-                      </label>
-                      <SubmitButton bare className="btn-premium h-9 rounded-md px-3 text-[0.75rem] font-bold">Add line</SubmitButton>
+                      {can.overrideDiscount(user) ? (
+                        <label className={`w-20 ${editLabel}`}>Discount %
+                          <input name="discount" type="number" min="0" max="100" step="any" defaultValue={0} className={editInput} />
+                        </label>
+                      ) : null}
+                      <SubmitButton variant="secondary" size="sm">Add</SubmitButton>
                     </form>
-                  </div>
-                  {/* The Save button for these rows lives further down the page,
-                      in the card that owns the form. Repeating it here means the
-                      edit can be saved from where it was made. */}
-                  <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-3">
-                    <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                      Line changes save with the quotation.
-                    </p>
-                    <SubmitButton
-                      bare
-                      form={EDIT_FORM_ID}
-                      className="btn-premium rounded-lg px-4 py-2 text-[0.75rem] font-bold"
-                    >
-                      Save changes
-                    </SubmitButton>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">
-                    <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Subtotal</span><span className="mono font-medium">{formatMoney(subtotal, currency)}</span></div>
-                    {quotation.vatAmount > 0 && <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">{quotation.taxLabel ?? "Tax"}</span><span className="mono font-medium">{formatMoney(quotation.vatAmount, currency)}</span></div>}
-                    <div className="flex w-full max-w-xs justify-between border-t border-[var(--line)] pt-1 text-[0.875rem]"><span className="font-bold">Total</span><span className="mono font-black">{formatMoney(total, currency)}</span></div>
                   </div>
                 </>
               ) : quotation.items.length ? (
-                <>
-                  <DataTable
-                    frameless
-                    rows={quotation.items}
-                    getRowKey={(l) => l.id}
-                    dense
-                    renderMobileCard={(row) => (
-                      <div className="space-y-1 px-4 py-3">
-                        <div className="font-medium">{row.description}</div>
-                        <div className="flex items-baseline justify-between gap-3 text-[0.8125rem]">
-                          <span className="mono tabular-nums text-[var(--ink-muted)]">{row.quantity} × {formatMoney(row.unitPrice, currency)}</span>
-                          <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span>
-                        </div>
+                <DataTable
+                  frameless
+                  rows={quotation.items}
+                  getRowKey={(l) => l.id}
+                  dense
+                  renderMobileCard={(row) => (
+                    <div className="px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{row.description}</p>
+                        <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{formatMoney(row.lineTotal, currency)}</p>
                       </div>
-                    )}
-                    columns={[
-                      { key: "description", header: "Description", cell: (row) => <span className="font-medium">{row.description}</span> },
-                      { key: "quantity", header: "Qty", align: "center", className: "w-[60px] whitespace-nowrap tabular-nums", cell: (row) => <span>{row.quantity}</span> },
-                      { key: "unitPrice", header: "Unit Price", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono tabular-nums">{formatMoney(row.unitPrice, currency)}</span> },
-                      { key: "total", header: "Amount", align: "right", className: "min-w-[100px] whitespace-nowrap", cell: (row) => <span className="mono font-bold tabular-nums">{formatMoney(row.lineTotal, currency)}</span> },
-                    ]}
-                  />
-                  <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">
-                    <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Subtotal</span><span className="mono font-medium">{formatMoney(subtotal, currency)}</span></div>
-                    {quotation.discountAmount > 0 && <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Discount</span><span className="mono text-red-500">− {formatMoney(quotation.discountAmount, currency)}</span></div>}
-                    {quotation.vatAmount > 0 && <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">{quotation.taxLabel ?? "Tax"}</span><span className="mono font-medium">{formatMoney(quotation.vatAmount, currency)}</span></div>}
-                    <div className="flex w-full max-w-xs justify-between border-t border-[var(--line)] pt-1 text-[0.875rem]"><span className="font-bold">Total</span><span className="mono font-black">{formatMoney(total, currency)}</span></div>
-                  </div>
-                </>
-              ) : <div className="p-4 text-[0.8125rem] text-[var(--ink-muted)]">No items.</div>}
+                      <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
+                        {row.quantity} at {formatMoney(row.unitPrice, currency)} each{row.discount > 0 ? `, ${row.discount}% off` : ""}
+                      </p>
+                    </div>
+                  )}
+                  columns={[
+                    { key: "description", header: "Item", cell: (row) => <span className="font-medium">{row.description}</span> },
+                    { key: "quantity", header: "How many", align: "right", className: "w-24 whitespace-nowrap tabular-nums", cell: (row) => row.quantity },
+                    { key: "unitPrice", header: "Price each", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.unitPrice, currency) },
+                    ...(hasDiscount ? [{ key: "discount", header: "Discount", align: "right" as const, className: "w-24 whitespace-nowrap tabular-nums", cell: (row: (typeof quotation.items)[number]) => (row.discount > 0 ? `${row.discount}%` : "") }] : []),
+                    { key: "total", header: "Total", align: "right", className: "whitespace-nowrap font-bold tabular-nums", cell: (row) => formatMoney(row.lineTotal, currency) },
+                  ]}
+                />
+              ) : <div className="p-4 text-[0.8125rem] text-[var(--ink-muted)]">No items yet.</div>}
+              <div className="flex flex-col items-end gap-1 border-t border-[var(--line)] px-4 py-3">
+                {quotation.discountAmount > 0 || quotation.vatAmount > 0 ? (
+                  <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Subtotal</span><span className="font-medium tabular-nums">{formatMoney(subtotal, currency)}</span></div>
+                ) : null}
+                {quotation.discountAmount > 0 ? <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">Discount</span><span className="tabular-nums text-red-500">− {formatMoney(quotation.discountAmount, currency)}</span></div> : null}
+                {taxLine ? <div className="flex w-full max-w-xs justify-between text-[0.8125rem]"><span className="text-[var(--ink-muted)]">{taxLine}</span><span className="font-medium tabular-nums">{formatMoney(quotation.vatAmount, currency)}</span></div> : null}
+                <div className="flex w-full max-w-xs justify-between text-[0.875rem]"><span className="font-bold">Total</span><span className="font-black tabular-nums">{formatMoney(total, currency)}</span></div>
+              </div>
             </div>
 
-            {quotation.notes && (
+            {quotation.notes && !isEdit ? (
               <div className={cardClass}>
                 <div className={cardHeadClass}>Notes</div>
                 <div className="whitespace-pre-wrap p-4 text-[0.8125rem] text-[var(--ink-muted)]">{sanitizeText(quotation.notes)}</div>
               </div>
-            )}
+            ) : null}
 
-            {isEdit && (
+            {isEdit ? (
               <form
                 action={async (fd: FormData) => {
                   "use server";
                   const { user: actor, orgId: actorOrg, org } = await requireOrgSession();
-                  await assertModule(actorOrg, "INVOICING");
+                  await assertModule(actorOrg, ["INVOICING", "SALES"]);
                   assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-                  if (!(can.viewFinancials(actor) || ["ADMIN", "OPS"].includes(actor.role))) redirect("/dashboard");
+                  if (!can.createQuotations(actor)) redirect("/dashboard");
                   if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
                   // Customer name printed on the quotation: admins only, this one
                   // field, and never a move to another client.
@@ -459,29 +628,23 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                       });
                     }
                   }
-                  const issueDateRaw = String(fd.get("issueDate") ?? "").trim();
-                  const validUntilRaw = String(fd.get("validUntil") ?? "").trim();
-                  // Dates and notes only exist on the form for a draft; the DRAFT
-                  // guard below keeps a sent quotation's details as sent.
-                  if (fd.has("issueDate")) await prisma.quotation.updateMany({
-                    where: { id, orgId: actorOrg, status: "DRAFT", convertedToInvoiceId: null },
-                    data: {
-                      issueDate: issueDateRaw ? new Date(issueDateRaw) : null,
-                      validUntil: validUntilRaw ? new Date(validUntilRaw) : null,
-                      notes: String(fd.get("notes") ?? "").trim() || null,
-                    },
-                  });
-                  // The line-item inputs post with this form, so the one button
-                  // labelled "Save changes" saves the lines too. It previously
-                  // saved only the fields in this card while each row carried
-                  // its own small Save: editing a price and clicking the obvious
-                  // primary button discarded the edit and then said
-                  // "Quotation saved", which is the worst possible outcome —
-                  // silent loss with a success message on top.
-                  // Re-read the rows rather than closing over quotation.items:
-                  // a server action serialises everything it captures, and the
-                  // loaded rows carry Prisma types that have no business
-                  // crossing that boundary.
+                  // Dates and notes are on the form for a draft only;
+                  // updateQuotationDetails refuses anything but an editable draft.
+                  if (fd.has("issueDate")) {
+                    try {
+                      await updateQuotationDetails(id, {
+                        issueDate: String(fd.get("issueDate") ?? "").trim(),
+                        validUntil: String(fd.get("validUntil") ?? "").trim(),
+                        notes: String(fd.get("notes") ?? ""),
+                      });
+                    } catch (e) {
+                      redirect(flashError(`/documents/quotations/${id}?edit=1`, e instanceof Error ? e.message : "Could not save the quotation"));
+                    }
+                  }
+                  // The line inputs post with this form, so the one Save button
+                  // saves the lines too. Re-read the rows rather than closing
+                  // over quotation.items: a server action serialises what it
+                  // captures.
                   const rows = await prisma.quotationItem.findMany({
                     where: { quotationId: id, quotation: { orgId: actorOrg } },
                     select: { id: true, quantity: true, unitPrice: true, discount: true },
@@ -489,11 +652,11 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                   for (const item of rows) {
                     const price = Number(fd.get(`price__${item.id}`));
                     const qty = Number(fd.get(`qty__${item.id}`));
-                    const disc = Number(fd.get(`disc__${item.id}`));
+                    const discRaw = fd.get(`disc__${item.id}`);
+                    const disc = discRaw === null ? item.discount : Number(discRaw);
                     const desc = fd.get(`desc__${item.id}`);
                     // A row missing from the payload is a row that was not
-                    // rendered; leave it alone rather than overwrite it with
-                    // defaults.
+                    // rendered; leave it alone rather than overwrite it.
                     if (desc === null) continue;
                     await updateQuotationItem(item.id, {
                       description: String(desc),
@@ -513,7 +676,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                 <div className={cardHeadClass}>Edit quotation</div>
                 {canRenameCustomer ? (
                   <div className="px-4 pt-4">
-                    <label htmlFor="f-customerName" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Customer name on quotation</label>
+                    <label htmlFor="f-customerName" className={fieldLabel}>Customer name on quotation</label>
                     <input id="f-customerName"
                       name="customerName"
                       maxLength={120}
@@ -521,37 +684,37 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
                       placeholder={clientDisplayName(quotation.client ?? null, "Client's name")}
                       className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50"
                     />
-                    <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Changes only the name printed. Leave empty to print the client&apos;s name.</p>
+                    <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Empty prints the client&apos;s name.</p>
                   </div>
                 ) : null}
                 {canEdit ? (<>
                 <div className="grid grid-cols-1 gap-3 p-4 min-[600px]:grid-cols-2">
                   <div>
-                    <label htmlFor="f-issueDate" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Issue Date</label>
-                    <input id="f-issueDate" name="issueDate" type="date" defaultValue={(quotation.issueDate ?? quotation.createdAt) ? eatDateKey(new Date(quotation.issueDate ?? quotation.createdAt)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
+                    <label htmlFor="f-issueDate" className={fieldLabel}>Date on it</label>
+                    <input id="f-issueDate" name="issueDate" type="date" defaultValue={eatDateKey(new Date(quotation.issueDate ?? quotation.createdAt))} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                   <div>
-                    <label htmlFor="f-validUntil" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Valid Until</label>
+                    <label htmlFor="f-validUntil" className={fieldLabel}>Good until</label>
                     <input id="f-validUntil" name="validUntil" type="date" defaultValue={quotation.validUntil ? eatDateKey(new Date(quotation.validUntil)) : ""} className="h-9 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 text-sm outline-none focus:border-[var(--accent)]/50" />
                   </div>
                 </div>
                 <div className="px-4 pb-4">
-                  <label htmlFor="f-notes" className="block mb-1 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Notes</label>
+                  <label htmlFor="f-notes" className={fieldLabel}>Notes</label>
                   <textarea id="f-notes" name="notes" defaultValue={quotation.notes ?? ""} rows={4} className="w-full resize-y rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]/50" />
                 </div>
                 </>) : null}
                 <div className="flex items-center gap-2 border-t border-[var(--line)] px-4 py-3">
-                  <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-bold">Save changes</SubmitButton>
-                  <Link href={`/documents/quotations/${linkRef(quotation.quoteNumber, quotation.id)}`} className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem] font-medium">Cancel</Link>
+                  <SubmitButton size="sm" className="font-bold">Save changes</SubmitButton>
+                  <Button href={recordHref} variant="secondary" size="sm">Cancel</Button>
                 </div>
               </form>
-            )}
+            ) : null}
           </div>
 
-          <DocumentSummaryRail
+          <RecordSummaryRail
             headline={{ label: "Total", value: formatMoney(total, currency), tone: "ink" }}
             rows={rows}
-            client={quotation.client}
+            party={party}
             related={related}
             activity={activity}
           />
