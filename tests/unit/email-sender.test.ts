@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { clientSenderForOrg, duukarSender, senderForOrg } from "@/lib/notifications/sender";
+import { DEFAULT_ALERTS_FROM, clientSenderForOrg, duukarSender, senderForOrg } from "@/lib/notifications/sender";
 import { EIS_ORG_ID } from "@/lib/org";
 
 const set = { DUUKAR_EMAIL_FROM: "Duukar <hello@duukar.com>" };
@@ -33,6 +33,9 @@ describe("who an email comes from", () => {
   test("a client email carries the business's name on whichever address sends it (AH1c)", async () => {
     // No org: the configured address as it is, nothing to look up.
     expect(await clientSenderForOrg(null, { RESEND_ALERTS_FROM: "Duukar Alerts <alerts@example.test>" })).toBe("Duukar Alerts <alerts@example.test>");
-    expect(await clientSenderForOrg("org_shop_2", {})).toBeUndefined();
+    // Nothing configured: the default address, never an empty sender (the
+    // deploy gate runs with no email settings).
+    expect(await clientSenderForOrg(null, {})).toBe(DEFAULT_ALERTS_FROM);
+    expect(await clientSenderForOrg(null, { RESEND_ALERTS_FROM: "  " })).toBe(DEFAULT_ALERTS_FROM);
   });
 });

@@ -33,17 +33,19 @@ export async function senderNamedForOrg(orgId: string | null | undefined): Promi
   return withSenderName(sender, org?.name);
 }
 
+/** The address client and alert emails go from when nothing else is configured. */
+export const DEFAULT_ALERTS_FROM = "Duukar Alerts <alerts@app.eagleinfosolutions.com>";
+
 /**
  * The From line for an email to a business's client: the business's own name
- * on whichever address sends for it (design review AH1c). Undefined only when
- * no address is configured at all, which leaves the provider's own default.
+ * on whichever address sends for it (design review AH1c).
  */
 export async function clientSenderForOrg(
   orgId: string | null | undefined,
   env: Record<string, string | undefined> = process.env,
 ): Promise<string | undefined> {
-  const address = senderForOrg(orgId, env) || env.RESEND_ALERTS_FROM || env.RESEND_FROM;
-  if (!address || !orgId) return address;
+  const address = senderForOrg(orgId, env) || env.RESEND_ALERTS_FROM?.trim() || env.RESEND_FROM?.trim() || DEFAULT_ALERTS_FROM;
+  if (!orgId) return address;
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).catch(() => null);
   return withSenderName(address, org?.name);
 }
