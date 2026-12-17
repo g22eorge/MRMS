@@ -1761,3 +1761,67 @@ money by person has a "Not credited to anyone" row.
       "Front desk approved", "Job created". Now named in words
       (`lib/notifications/template-names.ts`), in the list and in "Message to
       send".
+
+## AL. Technicians and the field view, read (2026-12-17)
+
+Outside technician (`exttech@eagle.test`), admin, and the pages they share, on
+the test build. Privacy holds: no page or job page an outside technician can
+reach carries a client's name, phone, email or the client price, not even in
+the page data. `/clients`, `/field`, `/payout-followups` and `/targets` send
+them back to the dashboard. The Techs page shows them only their own jobs.
+
+### The outside technician's job page
+
+- [x] AL1a. "Submit Estimate" never moves the job to awaiting approval: the
+      form is read without the button that was pressed, so `nextStatus` is
+      dropped and the job stays in external repair.
+- [x] AL1b. The technician can change their bill after the client approved
+      it (here on a job ready for pickup). Only a payout locks it.
+- [x] AL1c. The boxes have no labels, only placeholders: once filled,
+      "150000" says nothing.
+- [x] AL1d. A saved ETA reopens in hours ("24-48 hours" under "Current saved
+      ETA: 2 days"), and Save writes the hours back.
+- [x] AL1e. Title case: "External Work Brief", "External Diagnosis",
+      "Timeline Builder", "ETA Preview", "Submit Estimate"; a line that
+      explains the page; "Serial/IMEI: -".
+- [x] AL1f. The job's status is not shown, and "External tech bill" is
+      "Your fees" on their payouts page.
+
+- [x] AL1g. The job list's status badges read the raw code to a screen reader
+      ("AWAITING APPROVAL"), and a line above the list explained the page.
+
+Decided (owner, 2026-12-17): a closed job's fee is owed, like a completed
+one; an outside technician's bill is fixed once the estimate is sent
+(`techBillOpen`, refused on the server); in-house technicians go on field
+visits and outside technicians never do (`lib/field/visit-roles.ts`).
+
+### Their payouts
+
+- [x] AL2a. A closed job's fee shows "Unpaid, UGX 0 / UGX 2,200,000" but is
+      not in "Still owed to you" (UGX 150K), the dashboard or Payables:
+      Closed is not among the statuses that make a fee owed.
+- [x] AL2b. "Technician Payouts" and "My Payouts" in title case; the page
+      checks its role itself instead of `PAGE_RULES`.
+
+### Techs, field visits, collections
+
+- [x] AL3a. "Ready to finish" (client approved, in repair) sits beside the
+      status "Ready" (ready for pickup) and counts the same jobs as "In
+      repair".
+- [x] AL3b. "Should take Same day".
+- [x] AL3c. "Who is going" offers outside technicians, who cannot open
+      Field visits, so a visit given to one is never seen; in-house
+      technicians are not offered at all.
+- [x] AL3d. Collections: Due says "No due date, On time" for every invoice
+      without one, against the AK rule.
+- [x] AL3e. Collections' "Owed to you" is UGX 4.9M (invoices and unpaid
+      repairs); Reports' "Owed to you" is UGX 4.3M (invoices).
+- [x] AL3f. Targets: "Use Set target above to add the first one."
+
+### Tests
+
+- [x] AL4. `legacy-job-billing` failed about 1 run in 4: leftover jobs shared
+      the test's finish date and pushed its own off the dry run's list of 50,
+      and the database-wide run passed 5 seconds as the scratch database
+      grew. Each run's jobs now finish before every earlier run's, and the
+      test has 30 seconds (12 of 12 runs passed).

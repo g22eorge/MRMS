@@ -42,7 +42,7 @@ function pageMeta(pathname: string) {
   if (pathname === "/payout-followups") return { title: "Collections" };
   if (pathname === "/technicians") return { title: "Technicians" };
   if (parts[0] === "field") return { title: "Field visits" };
-  if (pathname === "/technicians/payouts") return { title: "Technician Payouts" };
+  if (pathname === "/technicians/payouts") return { title: "My payouts" };
   if (pathname === "/settings/users") return { title: "Users" };
   if (pathname === "/documents/receipts") return { title: "Receipts" };
   if (pathname === "/documents/invoices") return { title: "Invoices" };

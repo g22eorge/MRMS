@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 
 import { prisma } from "@/lib/prisma";
@@ -234,7 +235,7 @@ export async function GET(request: NextRequest) {
   if (section === "tech" && canSeeRepairs) {
     const found = capped(await prisma.job.findMany({
       where: {
-        orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
+        orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] },
         ...(q ? { OR: [{ jobNumber: icontains(q) }, { assignedTo: { is: { name: icontains(q) } } }] } : {}),
         ...(tech ? { assignedToId: tech } : {}),
       },
@@ -300,7 +301,7 @@ export async function GET(request: NextRequest) {
       }) : Promise.resolve([]),
       canSeeRepairs ? prisma.job.findMany({
         where: {
-          orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: TERMINAL },
+          orgId, ...branch, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] },
           ...(q ? { OR: [{ jobNumber: icontains(q) }, { assignedTo: { is: { name: icontains(q) } } }] } : {}),
         },
         orderBy: [{ deliveredAt: "asc" }],

@@ -309,7 +309,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
           q ? (
             <>No targets match. <Link href={clearSearchHref} className="text-[var(--accent)] hover:underline">Show all targets</Link></>
           ) : (
-            <>No targets set for {plainPeriod(label)}.{canSet ? " Use Set target above to add the first one." : ""}</>
+            <>No targets set for {plainPeriod(label)}.</>
           )
         }
         renderMobileCard={(t) => {

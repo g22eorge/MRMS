@@ -82,7 +82,7 @@ function clamp(value: number, min: number, max: number) {
 // Coloured text, not a badge: the status badge is the one badge per row.
 function priorityBand(overdue: boolean, ready: boolean, ageDays: number) {
   if (overdue) return { label: "Overdue", tone: "font-semibold text-red-600 dark:text-red-400" };
-  if (ready) return { label: "Ready to finish", tone: "font-semibold text-emerald-700 dark:text-emerald-400" };
+  if (ready) return { label: "Approved", tone: "font-semibold text-emerald-700 dark:text-emerald-400" };
   if (ageDays >= 2) return { label: "Medium", tone: "text-amber-700 dark:text-amber-400" };
   return { label: "Normal", tone: "text-[var(--ink-muted)]" };
 }
@@ -298,7 +298,7 @@ export default async function TechniciansPage({
   const boardReturnTo = routeWith({});
   const _hasActiveFilters = Boolean(filters.q || filters.status || filters.ready);
   const quickActions = [
-    { href: routeWith({ ready: "1", status: "" }), label: "Ready to finish", count: readyCount, active: filters.ready === "1" },
+    { href: routeWith({ ready: "1", status: "" }), label: "Approved", count: readyCount, active: filters.ready === "1" },
     { href: routeWith({ status: "IN_REPAIR", ready: "" }), label: "In repair", count: inRepairCount, active: filters.status === "IN_REPAIR" && filters.ready !== "1" },
     { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: "Awaiting approval", count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
   ];
@@ -325,7 +325,9 @@ export default async function TechniciansPage({
         cards={[
           { key: "techs", label: "Technicians", value: totalTechs, sub: `${internalCount} in-house, ${externalCount} outside`, muted: totalTechs === 0 },
           { key: "active", label: "Active jobs", value: assignedCount, sub: "Assigned and still open", tone: "accent", muted: assignedCount === 0 },
-          { key: "ready", label: "Ready to finish", value: readyCount, sub: "Client agreed, repair under way", tone: "good", muted: readyCount === 0 },
+          // "Approved": the client agreed and the repair is under way. It was "Ready
+          // to finish", beside the status "Ready" for pickup (AL3a).
+          { key: "ready", label: "Approved", value: readyCount, sub: "Client agreed, in repair", tone: "good", muted: readyCount === 0 },
           { key: "overdue", label: "Overdue", value: overdueCount, sub: `Past the promised time, or over ${OVERDUE_FALLBACK_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
         ]}
       />
@@ -364,7 +366,7 @@ export default async function TechniciansPage({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 max-sm:w-full max-sm:pl-12">
                   {tech.inRepair > 0 && <span className="text-[0.75rem] text-[var(--ink-muted)]">{tech.inRepair} in repair</span>}
                   {tech.awaiting > 0 && <span className="text-[0.75rem] text-amber-700 dark:text-amber-400">{tech.awaiting} awaiting approval</span>}
-                  {tech.ready > 0 && <span className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">{tech.ready} ready to finish</span>}
+                  {tech.ready > 0 && <span className="text-[0.75rem] text-emerald-700 dark:text-emerald-400">{tech.ready} approved</span>}
                   {tech.overdue > 0 && <span className="text-[0.75rem] font-semibold text-red-600 dark:text-red-400">{tech.overdue} overdue</span>}
                 </div>
               </div>
@@ -542,7 +544,7 @@ export default async function TechniciansPage({
                 <>
                   <p className="whitespace-nowrap tabular-nums text-[var(--ink-muted)]">{days(job.ageDays)}</p>
                   {job.repairTimeline ? (
-                    <p className="text-[var(--accent)]">Should take {job.repairTimeline}</p>
+                    <p className="text-[var(--accent)]">Estimate: {job.repairTimeline.charAt(0).toLowerCase() + job.repairTimeline.slice(1)}</p>
                   ) : null}
                   {typeof job.etaProgress === "number" ? (
                     <div className="mt-1 h-1 w-20 rounded-full bg-[var(--line)]">

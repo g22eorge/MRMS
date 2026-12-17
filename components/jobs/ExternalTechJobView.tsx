@@ -9,6 +9,8 @@ import { updateJobAction } from "@/app/(app)/jobs/[id]/actions";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
+import { enumLabel } from "@/lib/labels";
+import { techBillOpen } from "@/lib/jobs/lifecycle";
 
 type ExternalJob = {
   id: string;
@@ -34,6 +36,16 @@ type ExternalJob = {
 
 type Unit = "HOUR" | "DAY" | "WEEK";
 
+// The unit a saved ETA was given in, so it reopens as it was saved: "2 days"
+// used to reopen as "24-48 hours" and Save wrote the hours back (AL1d).
+function savedUnit(min: number | null, max: number | null): Unit {
+  const values = [min, max].filter((v): v is number => typeof v === "number" && v > 0);
+  if (values.length === 0) return "HOUR";
+  if (values.every((v) => v % (60 * 24 * 7) === 0)) return "WEEK";
+  if (values.every((v) => v % (60 * 24) === 0)) return "DAY";
+  return "HOUR";
+}
+
 function fromMinutes(value: number | null, unit: Unit) {
   if (!value) return "";
   const divisor = unit === "HOUR" ? 60 : unit === "DAY" ? 60 * 24 : 60 * 24 * 7;
@@ -49,9 +61,12 @@ export function ExternalTechJobView({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [unit, setUnit] = useState<Unit>("HOUR");
-  const [minValue, setMinValue] = useState(fromMinutes(job.timelineMinMinutes, "HOUR"));
-  const [maxValue, setMaxValue] = useState(fromMinutes(job.timelineMaxMinutes, "HOUR"));
+  const initialUnit = savedUnit(job.timelineMinMinutes, job.timelineMaxMinutes);
+  const [unit, setUnit] = useState<Unit>(initialUnit);
+  const [minValue, setMinValue] = useState(fromMinutes(job.timelineMinMinutes, initialUnit));
+  const [maxValue, setMaxValue] = useState(fromMinutes(job.timelineMaxMinutes, initialUnit));
+  // Theirs to revise until the estimate goes to the client (AL1b).
+  const billOpen = techBillOpen(job.status);
 
   const timelinePreview = useMemo(() => {
     if (!minValue && !maxValue) return "No timeline selected";
@@ -70,15 +85,15 @@ export function ExternalTechJobView({
   ];
   const fieldClass =
     "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14";
+  const labelClass = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
 
   return (
     <div className="min-w-0 space-y-4">
       <div className="dc-card overflow-hidden p-4">
-        <div className="mb-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-2">
-          <p className="text-[0.8125rem] font-semibold text-[var(--accent)]">External Work Brief</p>
-          <p className="mt-1 text-sm text-[var(--ink)]">Diagnosis, parts and ETA only. The client&apos;s identity is hidden.</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-semibold">{docNo(job.jobNumber)}</h2>
+          <span className="shrink-0 text-sm font-medium text-[var(--ink)]">{enumLabel(job.status)}</span>
         </div>
-        <h2 className="text-lg font-semibold">{docNo(job.jobNumber)}</h2>
         {job.status === "IN_REPAIR" && job.clientApproved ? (
           <div className="mt-2 rounded-md border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-2 text-sm text-[var(--accent)]">
             Client approved. You can proceed with repair now.
@@ -93,14 +108,17 @@ export function ExternalTechJobView({
         <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">
           {shownDeviceName(job.brand, job.model) || plainCode(job.deviceType)}
         </p>
-        <p className="mt-1 text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Serial/IMEI: {job.serialOrImei ?? "-"}</p>
-        <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Accessories: {job.accessories ?? "-"}</p>
+        {job.serialOrImei ? <p className="mt-1 text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Serial or IMEI: {job.serialOrImei}</p> : null}
+        {job.accessories ? <p className="text-sm text-[var(--ink-muted)] [overflow-wrap:anywhere]">Came with: {job.accessories}</p> : null}
       </div>
 
                   <form
         onSubmit={(event) => {
           event.preventDefault();
-          const formData = new FormData(event.currentTarget);
+          // With the button pressed, so "Submit estimate" sends its next
+          // status: without it the job never moved on (AL1a).
+          const submitter = (event.nativeEvent as SubmitEvent).submitter;
+          const formData = new FormData(event.currentTarget, submitter instanceof HTMLButtonElement ? submitter : null);
           formData.set("jobId", job.id);
           formData.set("expectedUpdatedAt", job.updatedAt);
           startTransition(async () => {
@@ -109,37 +127,50 @@ export function ExternalTechJobView({
               toast.error(res.error);
               return;
             }
-            toast.success("External diagnosis updated");
+            toast.success(formData.get("nextStatus") === "AWAITING_APPROVAL" ? "Estimate sent" : "Saved");
             router.push(returnTo);
             router.refresh();
           });
         }}
         className="dc-card space-y-3 overflow-hidden p-4 [&_*]:min-w-0"
       >
-        <h3 className="font-semibold">External Diagnosis</h3>
-        <textarea
-          name="externalDiagnosis"
-          defaultValue={job.externalDiagnosis ?? ""}
-          placeholder="Diagnosis summary"
-          className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-        />
-        <textarea
-          name="partsNeeded"
-          defaultValue={job.partsNeeded ?? ""}
-          placeholder="Parts needed"
-          className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
-        />
-        <input
-          name="externalTechBill"
-          type="number"
-          step="0.01"
-          defaultValue={job.externalTechBill ?? undefined}
-          placeholder="External tech bill"
-          className={fieldClass}
-        />
+        <h3 className="font-semibold">Your diagnosis</h3>
+        <label className="block">
+          <span className={labelClass}>What is wrong</span>
+          <textarea
+            name="externalDiagnosis"
+            defaultValue={job.externalDiagnosis ?? ""}
+            className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
+          />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Parts needed</span>
+          <textarea
+            name="partsNeeded"
+            defaultValue={job.partsNeeded ?? ""}
+            className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
+          />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Your fee</span>
+          {billOpen ? (
+            <input
+              name="externalTechBill"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={job.externalTechBill ?? undefined}
+              className={fieldClass}
+            />
+          ) : (
+            <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">
+              {job.externalTechBill != null ? job.externalTechBill.toLocaleString("en-GB") : "Not set"}
+            </span>
+          )}
+        </label>
 
         <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-          <p className="text-sm font-medium">Timeline Builder</p>
+          <p className="text-sm font-medium">How long it will take</p>
           <div className="flex flex-wrap gap-2">
             {quickChips.map((chip) => (
               <button
@@ -165,7 +196,8 @@ export function ExternalTechJobView({
               min="0"
               value={minValue}
               onChange={(event) => setMinValue(event.target.value)}
-              placeholder="Min"
+              placeholder="From"
+              aria-label="From"
               className={fieldClass}
             />
             <input
@@ -175,13 +207,15 @@ export function ExternalTechJobView({
               min="0"
               value={maxValue}
               onChange={(event) => setMaxValue(event.target.value)}
-              placeholder="Max"
+              placeholder="To"
+              aria-label="To"
               className={fieldClass}
             />
             <select
               name="timelineUnit"
               value={unit}
               onChange={(event) => setUnit(event.target.value as Unit)}
+              aria-label="Unit"
               className={fieldClass}
             >
               <option value="HOUR">Hours</option>
@@ -193,6 +227,7 @@ export function ExternalTechJobView({
             <select
               name="timelineConfidence"
               defaultValue={job.timelineConfidence ?? "ESTIMATED"}
+              aria-label="How sure"
               className={fieldClass}
             >
             <option value="FIRM">Firm</option>
@@ -203,16 +238,17 @@ export function ExternalTechJobView({
             <textarea
               name="timelineNote"
               defaultValue={job.timelineNote ?? ""}
-              placeholder="Delay reason (optional)"
+              placeholder="Reason for a delay"
+              aria-label="Reason for a delay"
               className="min-h-20 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-sm outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/14"
             />
 
             <input type="hidden" name="repairTimeline" value={timelinePreview === "No timeline selected" ? "" : timelinePreview} />
             <p className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)]">
-              ETA Preview: <span className="font-medium">{timelinePreview}</span>
+              Ready in: <span className="font-medium">{timelinePreview}</span>
             </p>
           {job.repairTimeline ? (
-            <p className="text-xs text-[var(--ink-muted)]">Current saved ETA: {job.repairTimeline}</p>
+            <p className="text-xs text-[var(--ink-muted)]">Saved: {job.repairTimeline}</p>
           ) : null}
         </div>
 
@@ -232,7 +268,7 @@ export function ExternalTechJobView({
               disabled={isPending}
               className="btn-premium-success w-full whitespace-nowrap rounded-lg px-3 py-1.5 text-[0.8125rem] disabled:opacity-60 sm:w-auto sm:py-2 sm:text-sm"
             >
-              Submit Estimate
+              Submit estimate
             </button>
           ) : null}
           <a

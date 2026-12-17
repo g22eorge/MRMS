@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -141,7 +142,7 @@ export default async function PayoutFollowupsPage({
 
   const [
     clientRows, clientTotal,
-    invoiceRows, invoiceTotal,
+    loadedInvoiceRows, invoiceTotal,
     technicians,
     // Summary aggregates (unfiltered for header cards)
     repairSummary,
@@ -213,6 +214,11 @@ export default async function PayoutFollowupsPage({
 
   // Shell view: only the active section's list renders.
   // Outgoing money lives on the Payables page; this one is collections.
+  // Each invoice's due date by the one rule (AK2a, AL3d): with none of its
+  // own, the business's days to pay after issue.
+  const paymentTermsDays = await paymentTermsDaysFor(orgId);
+  const invoiceRows = loadedInvoiceRows.map((inv) => ({ ...inv, dueDate: invoiceDueDate(inv, paymentTermsDays) }));
+
   const sectionTabs = [
     { key: "invoices", label: "Unpaid invoices", count: invoiceTotal, allowed: canSeeInvoices },
     { key: "repairs", label: "Unpaid repairs", count: clientTotal, allowed: canSeeRepairs },
@@ -326,9 +332,10 @@ export default async function PayoutFollowupsPage({
       <StatCards
         cards={[
           {
-            label: "Owed to you",
+            // Not "Owed to you", which Reports uses for invoices alone (AL3e).
+            label: "To collect",
             value: formatMoneyCompact(totalReceivable, currency),
-            sub: totalReceivable > 0 ? "Still to collect from clients" : "Nothing to collect, all settled",
+            sub: totalReceivable > 0 ? "Invoices and unpaid repairs" : "All settled",
             muted: totalReceivable === 0,
           },
           ...(canSeeInvoices ? [{

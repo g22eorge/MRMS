@@ -9,6 +9,7 @@
  * every branch.
  */
 import { resolveTechCost } from "@/lib/billing";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { prisma } from "@/lib/prisma";
 import { resolveBranchView } from "@/lib/reports/branch-view";
@@ -23,7 +24,7 @@ export type BulkPayRow =
   | { kind: "TECH"; id: string; amount: number; age: number };
 
 const DAY = 86_400_000;
-const TECH_DONE = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as const;
+const TECH_DONE = TECH_COST_DUE_STATUSES;
 
 /**
  * The branch condition a bulk payment runs under: a limited person's own

@@ -52,6 +52,8 @@ export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/service": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK"].includes(user.role),
   "/complaints": (user) => ["ADMIN", "MANAGER", "TECH_MANAGER", "OPS"].includes(user.role),
   "/field": (user) => can.manageFieldVisits(user) || can.recordFieldSignoffs(user),
+  // An outside technician's own fees; staff see payouts in Payables.
+  "/technicians/payouts": (user) => user.role === "TECHNICIAN_EXTERNAL",
   "/jobs/new": (user) => can.createJob(user),
   "/pos/till": (user) => can.openPosSession(user),
   "/documents/job-cards": (user) => can.generateJobCards(user),

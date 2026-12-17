@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { VISIT_ROLES } from "@/lib/field/visit-roles";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { FieldVisitStatus, FieldVisitType } from "@prisma/client";
@@ -51,7 +52,8 @@ export async function scheduleVisit(data: {
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
   }
-  const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK }, select: { id: true } });
+  // The same list the form offers: never an outside technician (AL3c).
+  const assignee = await prisma.user.findFirst({ where: { id: parsed.data.assignedToId, orgId, ...CAN_BE_GIVEN_WORK, role: { in: [...VISIT_ROLES] } }, select: { id: true } });
   if (!assignee) throw new Error("Assigned user not found");
   let jobBranchId: string | null = null;
   if (parsed.data.jobId) {

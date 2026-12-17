@@ -533,11 +533,7 @@ export default async function JobsPage({
       ) : null}
 
       {/* External technicians get no cards: the counts are the shop's, not theirs. */}
-      {isExternalTech ? (
-        <p className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-[0.8125rem] text-[var(--ink-muted)]">
-          Open a job to add your diagnosis and updates.
-        </p>
-      ) : (
+      {isExternalTech ? null : (
         <JobsAttentionStrip
           cards={[
             { key: "overdue", label: "Overdue", count: overdueCount, tone: "crit", href: overdueChipHref },

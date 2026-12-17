@@ -210,7 +210,7 @@ test("external technician job APIs do not expose client PII or billing history",
   assertNoForbiddenData(job);
 
   await page.goto(`/jobs/${firstJobId}`);
-  await expect(page.getByText("External Work Brief")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your diagnosis" })).toBeVisible();
   const html = await page.locator("body").innerText();
   for (const value of forbiddenSeedValues) {
     expect(html, `External technician page leaked: ${value}`).not.toContain(value);

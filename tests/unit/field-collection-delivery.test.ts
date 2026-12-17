@@ -28,7 +28,7 @@ describe("collection and delivery visits", () => {
   });
 
   test("Operations can be given a visit and can sign it off", () => {
-    expect(read("app/(app)/field/new/page.tsx")).toContain('"OPS"');
+    expect(read("lib/field/visit-roles.ts")).toContain('"OPS"');
     expect(actions).toContain("!can.recordFieldSignoffs(user) && !can.manageFieldVisits(user)");
   });
 

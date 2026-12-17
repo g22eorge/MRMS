@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import type { ReactNode } from "react";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
@@ -56,7 +57,8 @@ type SearchParams = {
 };
 
 const PAGE_SIZE = 20;
-const TERMINAL = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as JobStatus[];
+// The one rule for when a technician's fee is owed (lib/finance/payables.ts).
+const TERMINAL = [...TECH_COST_DUE_STATUSES] as JobStatus[];
 const UNPAID_BILL_STATUSES = ["POSTED", "PART_PAID"] as SupplierBillStatus[];
 
 function buildJobSearch(q?: string): Prisma.JobWhereInput {

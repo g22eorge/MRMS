@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -59,9 +60,7 @@ export default async function TechnicianPayoutsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { session, user, orgId, org } = await requireOrgSession();
-  if (user.role !== "TECHNICIAN_EXTERNAL") {
-    redirect("/dashboard");
-  }
+  if (!pageAdmits("/technicians/payouts", user)) redirect("/dashboard");
 
   const filters = await searchParams;
   const month = parseMonth(filters.month);

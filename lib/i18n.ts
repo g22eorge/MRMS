@@ -28,7 +28,7 @@ export function localeOrDefault(value: string | null | undefined): Locale {
 
 const SW: Record<string, string> = {
   Dashboard: "Dashibodi", Home: "Nyumbani", Jobs: "Kazi", Intake: "Mapokezi", "Service Hub": "Kituo cha Huduma", "Service hub": "Kituo cha Huduma",
-  Warranty: "Dhamana", Technicians: "Mafundi", Techs: "Mafundi", "My Payouts": "Malipo Yangu", Field: "Kazi za Nje",
+  Warranty: "Dhamana", Technicians: "Mafundi", Techs: "Mafundi", "My payouts": "Malipo Yangu", Field: "Kazi za Nje",
   Complaints: "Malalamiko", Clients: "Wateja", "Sales CRM": "Mauzo", Sales: "Mauzo", Campaigns: "Kampeni",
   "Point of Sale": "Kituo cha Mauzo", POS: "POS", Targets: "Malengo", Documents: "Nyaraka", "Job Cards": "Kadi za Kazi",
   Quotations: "Nukuu za Bei", Quotes: "Nukuu", Invoices: "Ankara", Receipts: "Risiti", "Delivery Notes": "Hati za Uwasilishaji",
@@ -40,7 +40,7 @@ const SW: Record<string, string> = {
 
 const FR: Record<string, string> = {
   Dashboard: "Tableau de bord", Home: "Accueil", Jobs: "Réparations", Intake: "Réception", "Service Hub": "Service", "Service hub": "Service",
-  Warranty: "Garantie", Technicians: "Techniciens", Techs: "Techs", "My Payouts": "Mes paiements", Field: "Terrain",
+  Warranty: "Garantie", Technicians: "Techniciens", Techs: "Techs", "My payouts": "Mes paiements", Field: "Terrain",
   Complaints: "Réclamations", Clients: "Clients", "Sales CRM": "Ventes", Sales: "Ventes", Campaigns: "Campagnes",
   "Point of Sale": "Point de vente", POS: "Caisse", Targets: "Objectifs", Documents: "Documents", "Job Cards": "Fiches de travail",
   Quotations: "Devis", Quotes: "Devis", Invoices: "Factures", Receipts: "Reçus", "Delivery Notes": "Bons de livraison",

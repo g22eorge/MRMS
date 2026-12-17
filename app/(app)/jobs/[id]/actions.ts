@@ -45,7 +45,7 @@ import { recordTechnicianPayout, TECH_COST_LOCKED_MESSAGE, techCostLocked } from
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
 
-import { checkJobMove } from "@/lib/jobs/lifecycle";
+import { checkJobMove, techBillOpen } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
@@ -413,6 +413,17 @@ export async function updateJobAction(formData: FormData) {
     (canManagePayouts && typeof payload.externalTechFee === "number" && payload.externalTechFee !== existing.externalTechFee);
   if (techCostChanging && (await techCostLocked(prisma, orgId, existing.id))) {
     return { error: TECH_COST_LOCKED_MESSAGE };
+  }
+
+  // An outside technician's bill is theirs to revise until the estimate goes
+  // to the client; from then on only staff change it (owner, 2026-12-17, AL1b).
+  if (
+    user.role === "TECHNICIAN_EXTERNAL" &&
+    typeof payload.externalTechBill === "number" &&
+    payload.externalTechBill !== existing.externalTechBill &&
+    !techBillOpen(existing.status)
+  ) {
+    return { error: "Your bill is fixed once the estimate is sent. Ask the office to change it." };
   }
 
   const data: Record<string, unknown> = {};

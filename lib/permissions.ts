@@ -207,8 +207,10 @@ export const can = {
     ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER", "TECH_FIELD"].includes(user.role)
     || hasExtraPermission(user, "can_manage_field_visits"),
 
+  // In-house technicians go on visits too (owner, 2026-12-17, AL3c); they
+  // see and update only the visits given to them.
   recordFieldSignoffs: (user: PermissionUser) =>
-    ["ADMIN", "TECH_FIELD"].includes(user.role)
+    ["ADMIN", "TECH_FIELD", "TECHNICIAN_INTERNAL"].includes(user.role)
     || hasExtraPermission(user, "can_record_field_signoffs"),
 
   // Users & system

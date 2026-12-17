@@ -23,7 +23,7 @@ const defs = [
   { href: "/jobs/new", label: "New job" },
   { href: "/intake", label: "Intake" },
   { href: "/technicians", label: "Technicians", shortLabel: "Techs" },
-  { href: "/technicians/payouts", label: "My Payouts" },
+  { href: "/technicians/payouts", label: "My payouts" },
   { href: "/field", label: "Field visits" },
   { href: "/field/new", label: "New field visit" },
   { href: "/complaints", label: "Complaints" },

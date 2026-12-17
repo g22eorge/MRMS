@@ -11,8 +11,12 @@ import { prisma } from "@/lib/prisma";
  * rate stored on its own row.
  */
 
-/** Statuses at which an external technician's cost is due. */
-export const TECH_COST_DUE_STATUSES = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] as const;
+/**
+ * Statuses at which an external technician's cost is due. Closed counts as
+ * finished (owner, 2026-12-17, AL2a); if the client declined, staff lower the
+ * fee.
+ */
+export const TECH_COST_DUE_STATUSES = ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED", "CLOSED"] as const;
 
 export type Payables = {
   bills: { total: number; count: number; overdue: number; overdueCount: number; dueWeekCount: number };

@@ -46,7 +46,7 @@ for (const [role, seen] of [
       await page.goto(`/jobs/${job.id}`);
       const tab = (name: string) => page.locator("main").getByRole("button", { name: new RegExp(`^${name}( \\(\\d+\\)|\\d+)?$`) });
       // An external technician gets a one-page brief, with no sections.
-      await expect(seen.length ? tab("History") : page.getByText("External Work Brief")).toBeVisible();
+      await expect(seen.length ? tab("History") : page.getByRole("heading", { name: "Your diagnosis" })).toBeVisible();
       for (const name of SECTIONS) {
         if ((await tab(name).count()) === 0) {
           expect(seen, `${name} is missing for ${role}`).not.toContain(name);

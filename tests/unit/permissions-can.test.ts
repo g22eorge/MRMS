@@ -217,10 +217,12 @@ describe("can.manageFieldVisits()", () => {
 // ── can.recordFieldSignoffs() ────────────────────────────────────────────────
 
 describe("can.recordFieldSignoffs()", () => {
-  it("allows ADMIN, OPS, TECHNICIAN_INTERNAL, TECHNICIAN_EXTERNAL", () => {
+  // In-house technicians go on visits; outside technicians never do (AL3c).
+  it("allows ADMIN, TECH_FIELD and TECHNICIAN_INTERNAL, not TECHNICIAN_EXTERNAL", () => {
     expect(can.recordFieldSignoffs(user("ADMIN"))).toBe(true);
     expect(can.recordFieldSignoffs(user("TECH_FIELD"))).toBe(true);
-    expect(can.recordFieldSignoffs(user("TECHNICIAN_INTERNAL"))).toBe(false);
+    expect(can.recordFieldSignoffs(user("TECHNICIAN_INTERNAL"))).toBe(true);
+    expect(can.recordFieldSignoffs(user("TECHNICIAN_EXTERNAL"))).toBe(false);
   });
 
   it("denies FRONT_DESK", () => {

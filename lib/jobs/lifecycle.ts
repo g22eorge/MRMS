@@ -68,3 +68,21 @@ export function checkJobMove(
   if (!mayMove(from, to, user)) return "FORBIDDEN";
   return null;
 }
+
+/**
+ * Statuses at which an outside technician may still revise their own bill:
+ * before the estimate goes to the client (owner, 2026-12-17, AL1b).
+ */
+export const TECH_BILL_OPEN_STATUSES = [
+  "RECEIVED",
+  "DIAGNOSING",
+  "REFERRED",
+  "PENDING_EXTERNAL_ASSIGNMENT",
+  "ASSIGNED_ONE_TIME_EXTERNAL",
+  "IN_EXTERNAL_REPAIR",
+  "RETURNED_FROM_EXTERNAL",
+] as const;
+
+export function techBillOpen(status: string): boolean {
+  return (TECH_BILL_OPEN_STATUSES as readonly string[]).includes(status);
+}

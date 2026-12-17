@@ -1,4 +1,5 @@
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
 
@@ -61,7 +62,7 @@ export async function OpsDashboard({
         ...branch,
         repairPath: "EXTERNAL",
         externalPaid: false,
-        status: { in: ["READY_FOR_PICKUP", "COMPLETED", "DELIVERED"] },
+        status: { in: [...TECH_COST_DUE_STATUSES] },
       },
       select: { id: true, externalTechFee: true, externalTechBill: true },
       take: 200,

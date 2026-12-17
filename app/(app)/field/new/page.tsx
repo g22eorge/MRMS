@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
+import { VISIT_ROLES } from "@/lib/field/visit-roles";
 
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -18,12 +19,8 @@ import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 const VISIT_TYPES = ["COLLECTION", "DELIVERY", "ONSITE_REPAIR", "ASSESSMENT", "FOLLOWUP"] as const;
 type VisitType = (typeof VISIT_TYPES)[number];
 
-/**
- * People a visit can be given to. Operations staff run collections and
- * deliveries, so they are here alongside field and external technicians;
- * before, only TECH_FIELD and TECHNICIAN_EXTERNAL could be picked.
- */
-const ASSIGNABLE_ROLES = ["TECH_FIELD", "OPS", "OPERATIONS_MANAGER", "TECH_MANAGER", "MANAGER", "ADMIN", "TECHNICIAN_EXTERNAL"] as const;
+// People a visit can be given to (lib/field/visit-roles.ts).
+const ASSIGNABLE_ROLES = VISIT_ROLES;
 
 export default async function ScheduleVisitPage({
   searchParams,

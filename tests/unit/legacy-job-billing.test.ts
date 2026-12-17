@@ -83,8 +83,13 @@ test("running either again changes nothing", async () => {
 });
 
 test("data-heal's dry run lists such jobs without changing them", async () => {
-  const noCharge = await finishedJob({ clientBill: null, clientPaid: false });
-  const paid = await finishedJob({ clientBill: 50_000, clientPaid: true, clientPaidAt: new Date("2026-06-02T08:00:00Z"), clientPaidById: userId });
+  // The dry run lists the 50 earliest-finished jobs across the database, and
+  // a dry run leaves its jobs behind, so each run's jobs finish before every
+  // earlier run's: a second earlier for each second later. Sharing one date,
+  // they fell off the list once enough runs had piled up (1 run in 4).
+  const completedAt = new Date(Date.UTC(2000, 0, 1) - Math.floor(Date.now() / 1000) * 1000);
+  const noCharge = await finishedJob({ clientBill: null, clientPaid: false, completedAt });
+  const paid = await finishedJob({ clientBill: 50_000, clientPaid: true, clientPaidAt: new Date("2026-06-02T08:00:00Z"), clientPaidById: userId, completedAt });
   const numbers = await db.job.findMany({ where: { id: { in: [noCharge, paid] } }, select: { id: true, jobNumber: true } });
   const byId = new Map(numbers.map((n) => [n.id, n.jobNumber]));
 
@@ -92,4 +97,5 @@ test("data-heal's dry run lists such jobs without changing them", async () => {
   expect(preview.noChargeJobsInvoiced).toContain(byId.get(noCharge));
   expect(preview.paidJobsRecorded).toContain(byId.get(paid));
   expect(await db.invoice.count({ where: { jobId: { in: [noCharge, paid] } } })).toBe(0);
-});
+  // It reads every business in the scratch database, which keeps growing.
+}, 30_000);
