@@ -1,4 +1,5 @@
 // Reads the live session; never prerender.
+import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
@@ -6,6 +7,8 @@ import { redirect } from "next/navigation";
 import { OnboardingForm } from "./OnboardingForm";
 import { getCurrentUserRole } from "@/lib/session";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
+
+export const metadata: Metadata = { title: "Set up your business" };
 
 export default async function OnboardingPage() {
   const { user } = await getCurrentUserRole();
@@ -25,16 +28,13 @@ export default async function OnboardingPage() {
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">Set up your workspace</h1>
-          <p className="text-sm text-[var(--ink-muted)]">
-            Tell us about your business.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">Set up your business</h1>
         </div>
 
         <OnboardingForm prices={await getEffectivePlanPrices()} />
 
         <p className="text-center text-xs text-[var(--ink-muted)]">
-          Logged in as <span className="font-medium">{user?.email}</span>
+          Signed in as <span className="font-medium">{user?.email}</span>
         </p>
       </div>
     </div>

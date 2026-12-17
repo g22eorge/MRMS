@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ForgotPasswordForm } from "./forgot-form";
 import { BackToHome } from "@/components/auth/BackToHome";
+
+export const metadata: Metadata = { title: "Reset your password" };
 
 export const dynamic = "force-dynamic";
 

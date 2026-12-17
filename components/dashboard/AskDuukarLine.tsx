@@ -20,6 +20,8 @@ type Props = {
   modules: Set<string>;
   branch: { branchId?: string };
   viewer: { role: Role; permissions?: string[] };
+  /** The setup list above still offers "Ask Duukar a question": the opening line would say it twice. */
+  askStepOpen?: boolean;
 };
 
 async function load({ orgId, modules, branch, viewer }: Props) {
@@ -35,7 +37,7 @@ async function load({ orgId, modules, branch, viewer }: Props) {
  * to act on it and a way into Ask Duukar. Without it people found the feature
  * by accident. The sentence is the first finding on the Ask Duukar page.
  */
-export async function AskDuukarLine({ orgId, modules, branch, viewer }: Props) {
+export async function AskDuukarLine({ orgId, modules, branch, viewer, askStepOpen = false }: Props) {
   // One line must never take the dashboard down with it.
   const loaded = await load({ orgId, modules, branch, viewer }).catch((err) => {
     console.error("[dashboard] the Ask Duukar line could not be worked out:", err);
@@ -43,6 +45,7 @@ export async function AskDuukarLine({ orgId, modules, branch, viewer }: Props) {
   });
   if (!loaded) return null;
   const { started, first } = loaded;
+  if (!started && askStepOpen) return null;
   const text = !started
     ? "Ask Duukar questions like “How much have I collected today?” and get the answer from your own records."
     : first?.text ?? "Nothing urgent in your figures right now.";

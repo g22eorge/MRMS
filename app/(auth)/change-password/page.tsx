@@ -1,4 +1,5 @@
 // Reads the live session and the DB; never prerender.
+import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
@@ -8,6 +9,8 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
 import { changeIssuedPasswordAction } from "./actions";
+
+export const metadata: Metadata = { title: "Set your own password" };
 
 /**
  * Where a staff member lands after an admin has reset their password.

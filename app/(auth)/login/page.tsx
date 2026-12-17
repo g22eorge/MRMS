@@ -8,7 +8,6 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/app/(auth)/login/login-form";
 import { AppLogoDark } from "@/components/ui/AppLogo";
 import { googleElsewhere, googleKeys, googleRefusal } from "@/lib/auth/google";
-import { commercialHost, commercialOrigin } from "@/lib/commercial-domain";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -17,6 +16,7 @@ import { BackToHome } from "@/components/auth/BackToHome";
 import Link from "next/link";
 
 export const metadata: Metadata = {
+  title: "Sign in",
   robots: { index: true, follow: true },
   alternates: { canonical: "/login" },
 };
@@ -59,8 +59,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
           <div className="relative space-y-7">
             <div>
-              <p className="text-xs font-semibold text-[#C9A227]/70">All-in-one Business OS</p>
-              <h1 className="mt-2 text-2xl font-semibold leading-snug text-white xl:text-3xl">
+              <h1 className="text-2xl font-semibold leading-snug text-white xl:text-3xl">
                 Every module your<br />business needs
               </h1>
               <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/50">
@@ -72,15 +71,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <div className="grid grid-cols-2 gap-2">
               {[
                 {
-                  label: "Repair & Service", desc: "Jobs · diagnosis · status",
+                  label: "Repairs", desc: "Jobs · diagnosis · status",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>,
                 },
                 {
-                  label: "Stock & Inventory", desc: "Items · suppliers · stock",
+                  label: "Stock", desc: "Items · suppliers · stock",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>,
                 },
                 {
-                  label: "Clients & Sales", desc: "CRM · leads · follow-ups",
+                  label: "Clients and sales", desc: "Clients · leads · follow-ups",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
                 },
                 {
@@ -92,15 +91,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>,
                 },
                 {
-                  label: "Reports", desc: "Analytics · KPIs · exports",
+                  label: "Reports", desc: "Figures · targets · exports",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>,
                 },
                 {
-                  label: "Communications", desc: "WhatsApp · SMS · notes",
+                  label: "Messages", desc: "WhatsApp · SMS · email",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>,
                 },
                 {
-                  label: "Security & Admin", desc: "Roles · audit trail · users",
+                  label: "Users and access", desc: "Roles · audit trail · users",
                   icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0" aria-hidden><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>,
                 },
               ].map((m) => (
@@ -117,29 +116,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               ))}
             </div>
 
-            {/* Role strip */}
-            <div>
-              <p className="text-[0.75rem] text-white/60 mb-2">Each role sees only its own work</p>
-              <div className="flex flex-wrap gap-1.5">
-                {["Admin", "Tech Manager", "Sales Manager", "Operations", "Technician", "Sales", "Front Desk", "Cashier", "External Tech"].map((r) => (
-                  <span key={r} className="rounded-full border border-[#C9A227]/20 bg-[#C9A227]/6 px-2.5 py-0.5 text-[0.75rem] font-medium text-[#C9A227]/70">
-                    {r}
-                  </span>
-                ))}
-              </div>
-            </div>
           </div>
 
           <div className="relative flex items-center justify-between">
             <p className="text-[0.8125rem] text-white/60"><SiteCredit withYear /></p>
-            <a
-              href={commercialOrigin()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[0.8125rem] text-[#C9A227]/50 hover:text-[#C9A227] transition-colors"
-            >
-              {commercialHost()} →
-            </a>
           </div>
         </section>
 
@@ -156,8 +136,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
             <BackToHome className="mb-5" />
             <h2 className="text-2xl font-semibold text-white">Sign in</h2>
-            <p className="mt-1.5 text-sm text-white/60">Enter your credentials to continue</p>
-
+            
             <div className="mt-8">
               <LoginForm google={google} googleElsewhere={googleElsewhere((await headers()).get("host"))} refusal={google ? googleRefusal(error) : null} allowSignup={allowSignup} supportWhatsappNumber={process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined} />
             </div>

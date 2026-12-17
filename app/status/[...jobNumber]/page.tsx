@@ -9,6 +9,7 @@ import { formatEATMediumDate } from "@/lib/date-eat";
 import { CountWhenShown } from "@/components/public/VisitorCount";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { portalStatusLabel } from "@/lib/portal/status-label";
+import { pastEstimate } from "@/lib/jobs/estimate";
 
 export const dynamic = "force-dynamic";
 
@@ -181,6 +182,8 @@ export default async function PublicStatusPage({
     (job.timelineMinMinutes && job.timelineMaxMinutes
       ? formatMinutes(job.timelineMinMinutes, job.timelineMaxMinutes)
       : null);
+  // Once it is ready, the repair is done however long it took.
+  const overdue = !["READY_FOR_PICKUP", "DELIVERED"].includes(job.status) && pastEstimate(ageDays, job);
 
   const deviceName = shownDeviceName(job.brand, job.model);
 
@@ -239,7 +242,12 @@ export default async function PublicStatusPage({
               </div>
             ) : !isTerminal ? (
               <div>
-                {timelineLabel ? (
+                {timelineLabel && overdue ? (
+                  <>
+                    <p className="text-[0.75rem] font-bold text-gray-400">Estimated time</p>
+                    <p className="mt-0.5 text-sm font-semibold text-amber-600">Taking longer than expected</p>
+                  </>
+                ) : timelineLabel ? (
                   <>
                     <p className="text-[0.75rem] font-bold text-gray-400">Estimated time</p>
                     <p className="mt-0.5 text-sm font-medium text-gray-700">{timelineLabel}</p>

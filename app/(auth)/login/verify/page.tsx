@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { VerifyCodeForm } from "./verify-form";
+
+export const metadata: Metadata = { title: "Enter your code" };
 
 export const dynamic = "force-dynamic";
 

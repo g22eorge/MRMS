@@ -147,7 +147,13 @@ export default async function DashboardPage({
       {onboarding ? <OnboardingChecklist status={onboarding} /> : null}
       {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (
         <Suspense fallback={<AskDuukarLineLoading />}>
-          <AskDuukarLine orgId={orgId} modules={enabledModules as Set<string>} branch={branch} viewer={permissionUser} />
+          <AskDuukarLine
+            orgId={orgId}
+            modules={enabledModules as Set<string>}
+            branch={branch}
+            viewer={permissionUser}
+            askStepOpen={Boolean(onboarding?.show && onboarding.steps.some((step) => step.id === "ask" && !step.done))}
+          />
         </Suspense>
       ) : null}
       {user.role !== "TECHNICIAN_EXTERNAL" ? (

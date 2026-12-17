@@ -48,7 +48,7 @@ function SubmitButton() {
       disabled={pending}
       className="btn-premium w-full rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
     >
-      {pending ? "Creating workspace…" : "Launch my workspace →"}
+      {pending ? "Setting up…" : "Start using Duukar"}
     </button>
   );
 }
@@ -142,7 +142,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
       {step === 1 && (
         <form onSubmit={goToStep2} className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[var(--ink)]">Name your workspace</h2>
+            <h2 className="text-base font-semibold text-[var(--ink)]">Your business</h2>
             <p className="text-xs text-[var(--ink-muted)]">Shown on your invoices and messages.</p>
           </div>
           <div className="space-y-1.5">
@@ -199,10 +199,10 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
                 >
                   <ModuleIcon module={m} className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                       <span className="text-sm font-semibold text-[var(--ink)]">{MODULE_LABELS[m]}</span>
                       {badge && (
-                        <span className="rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.8125rem] font-bold text-[var(--ink-muted)] border border-[var(--line)]">
+                        <span className="whitespace-nowrap rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)] border border-[var(--line)]">
                           {badge}+
                         </span>
                       )}
@@ -254,10 +254,9 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
           ))}
 
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[var(--ink)]">Your plan recommendation</h2>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Based on your {selected.size} selected module{selected.size !== 1 ? "s" : ""}, here&apos;s what you&apos;ll need.
-            </p>
+            <h2 className="text-base font-semibold text-[var(--ink)]">
+              {meta.price == null ? "Your plan" : `You start with ${TRIAL_DAYS} days of ${meta.label}`}
+            </h2>
           </div>
 
           {/* Plan card */}
@@ -267,25 +266,17 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
                 <p className={`text-lg font-bold ${meta.color}`}>{meta.label}</p>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                   {meta.price == null
-                    ? "Free forever — no credit card needed"
-                    : `${fmt(meta.price)} after your ${TRIAL_DAYS}-day free trial`}
+                    ? "Free, no card needed"
+                    : `Then ${fmt(meta.price)}, or stay on the free plan. No payment now.`}
                 </p>
               </div>
-              <span className="rounded-full bg-emerald-100 px-2 py-1 text-[0.75rem] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
-                {meta.price == null ? "Free" : `${TRIAL_DAYS} days free`}
-              </span>
             </div>
-            {meta.price != null && (
-              <p className="mt-3 text-[0.8125rem] text-[var(--ink-muted)]">
-                Your trial starts today. No payment required now. You&apos;ll get a reminder before it ends, and can carry on with the free plan.
-              </p>
-            )}
           </div>
 
           {/* Selected modules summary */}
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
             <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">
-              Enabled modules
+              Your modules
             </p>
             <div className="flex flex-wrap gap-1.5">
               {[...selected].map((m) => (

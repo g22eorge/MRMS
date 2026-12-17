@@ -5,6 +5,21 @@ import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
+import Link from "next/link";
+
+/** The sign-in library's refusals in plain words; the app's own refusals as they are. */
+const LIBRARY_REFUSALS: Record<string, string> = {
+  USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists. Sign in instead.",
+  INVALID_EMAIL: "Check the email address.",
+  PASSWORD_TOO_SHORT: "Password must be at least 8 characters.",
+  PASSWORD_TOO_LONG: "That password is too long.",
+  INVALID_ORIGIN: "Sign-up didn't go through. Reload the page and try again.",
+};
+
+function signUpRefusal(error: { code?: string; message?: string }): string {
+  return (error.code && LIBRARY_REFUSALS[error.code]) || error.message || "Sign-up didn't go through. Try again.";
+}
 
 export function RegisterForm() {
   const router = useRouter();
@@ -20,11 +35,11 @@ export function RegisterForm() {
     const confirm = String(data.get("confirmPassword") ?? "");
 
     if (password !== confirm) {
-      toast.error("Passwords do not match");
+      toast.error("Passwords don't match.");
       return;
     }
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      toast.error("Password must be at least 8 characters.");
       return;
     }
 
@@ -38,7 +53,7 @@ export function RegisterForm() {
       });
 
       if (error) {
-        toast.error(error.message ?? "Registration failed. Please try again.");
+        toast.error(signUpRefusal(error));
         return;
       }
 
@@ -133,7 +148,8 @@ export function RegisterForm() {
       </button>
 
       <p className="text-center text-[0.8125rem] text-white/60">
-        By signing up you agree to our terms of service.
+        By signing up you agree to our{" "}
+        <Link href="/terms" className="text-[#C9A227] underline-offset-2 hover:underline">terms of service</Link>.
       </p>
     </form>
   );

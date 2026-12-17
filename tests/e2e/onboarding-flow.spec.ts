@@ -49,7 +49,7 @@ test("register → workspace → dashboard with no error page", async ({ page })
   await page.getByRole("button", { name: /Next: Review plan/ }).click();
 
   // Step 3: launch.
-  await page.getByRole("button", { name: /Launch my workspace/ }).click();
+  await page.getByRole("button", { name: /Start using Duukar/ }).click();
   await page.waitForURL("**/dashboard**", { timeout: 30000 });
 
   // The reported failure showed the global error page instead.

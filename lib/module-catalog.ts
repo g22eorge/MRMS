@@ -9,12 +9,12 @@ export const MODULE_LABELS: Record<OrgModule, string> = {
   JOBS: "Repairs",
   INVENTORY: "Inventory",
   POS: "Point of Sale",
-  PURCHASE_ORDERS: "Purchase Orders",
-  INVOICING: "Invoicing & Documents",
+  PURCHASE_ORDERS: "Purchase orders",
+  INVOICING: "Invoicing and documents",
   COMPLAINTS: "Complaints",
   REPORTS: "Reports",
-  SALES: "Sales CRM",
-  FIELD: "Field Visits",
+  SALES: "Sales and leads",
+  FIELD: "Field visits",
   TARGETS: "Targets",
 };
 

@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { AppLogoDark } from "@/components/ui/AppLogo";
 import { prisma } from "@/lib/prisma";
 import { AcceptForm } from "./AcceptForm";
+
+export const metadata: Metadata = { title: "Join your team" };
 
 type Props = { params: Promise<{ token: string }> };
 

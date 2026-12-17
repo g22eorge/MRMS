@@ -1453,3 +1453,68 @@ the end.
       put Export, Filters or More on a row of their own under the status
       dropdown, mostly empty.
       (Done: `phoneExtra` on DocListToolbar puts Export, Filters and More beside the status dropdown on nine lists. Sales and the journal keep their own row: their control is too wide to share it.)
+
+## AG. Sign-in and getting started, walked (2026-12-17)
+
+Walked on the test build at 1280x900 and 375x812: sign-in, the two-step code,
+forgotten password, an expired reset link, an invalid invite, sign-up, the
+three set-up steps with a new test business, and its first dashboard. The
+change-password page was read in the code. Also the status page's estimate,
+left over from AF.
+
+### AG1. Sign-in
+
+- [x] AG1a. "Enter your credentials to continue" under "Sign in".
+      (Done: removed.)
+- [x] AG1b. The laptop side panel is a sales page: "All-in-one Business OS",
+      Title Case tiles ("Repair & Service", "Stock & Inventory"), nine role
+      chips under "Each role sees only its own work", and a link to
+      app.eagleinfosolutions.com that on app points at itself.
+      (Done: one heading and line; tiles in sentence case (Repairs, Stock, Clients and sales, Documents, Finance, Reports, Messages, Users and access); role chips and the self-link removed.)
+- [x] AG1c. Every sign-in page's tab says "Duukar" alone.
+      (Done: "Sign in | Duukar", "Create your account", "Enter your code", "Reset your password", "Choose a new password", "Join your team", "Set your own password", "Set up your business".)
+
+### AG2. Sign-up
+
+- [x] AG2a. A refused sign-up shows the sign-in library's own words ("Invalid
+      origin", "User already exists").
+      (Done: the library's codes read in plain words, e.g. "An account with this email already exists. Sign in instead."; the app's own refusals unchanged.)
+- [x] AG2b. The side panel: "Business OS", "Your operations, fully organised",
+      ◈ bullets, and "Client data stays private from external techs".
+      (Done: "Your whole business in one place", "Set up in a minute.", three plain lines with dots.)
+- [x] AG2c. "By signing up you agree to our terms of service." is not a link,
+      though /terms exists.
+      (Done: links to /terms.)
+
+### AG3. Setting up the business
+
+- [x] AG3a. "Set up your workspace / Tell us about your business." stays on
+      every step; step one then says "Name your workspace". The rest of the
+      product says business.
+      (Done: "Set up your business", step one "Your business"; the repeated line removed.)
+- [x] AG3b. Title Case module names ("Purchase Orders", "Invoicing &
+      Documents", "Sales CRM", "Field Visits"); on a phone the "Duukar Pro+"
+      badge wraps onto two lines.
+      (Done: `MODULE_LABELS` in sentence case, also in Settings and the platform console: Purchase orders, Invoicing and documents, Sales and leads, Field visits. The badge drops under the name instead of wrapping.)
+- [x] AG3c. The plan step says "Your plan recommendation. Based on your 3
+      selected modules, here's what you'll need: Duukar Plus" when Repairs,
+      Invoicing and Reports are all on the free plan. The trial is given
+      because Invoicing was picked (owner, 2026-12-13), not because it is
+      needed. "30 days free" is said twice.
+      (Done: "You start with 30 days of Duukar Plus", "Then UGX 35,000/mo, or stay on the free plan. No payment now." Who gets the trial is unchanged.)
+- [x] AG3d. "Launch my workspace →"; "Logged in as" where the product says
+      "Signed in".
+      (Done: "Start using Duukar"; "Signed in as".)
+
+### AG4. First dashboard and other pages
+
+- [x] AG4a. "Ask Duukar a question" is a step in Get started and also a card
+      right under it explaining the same thing.
+      (Done: the opening Ask Duukar card waits until the setup step is done.)
+- [x] AG4b. An expired reset link still heads "Choose a new password".
+      (Done: "This link has expired", then "It was used already or is more than an hour old.")
+
+### AG5. Status page estimate
+
+- [x] AG5a. A job 16 days old shows "Estimated time 3-4 days".
+      (Done: `lib/jobs/estimate.ts` reads the stored range or the typed words; past it, the page says "Taking longer than expected" in amber, counted from the received date shown beside it. Not once the job is ready.)

@@ -14,6 +14,7 @@ import { SiteCredit } from "@/components/layout/SiteBrand";
 import { BackToHome } from "@/components/auth/BackToHome";
 
 export const metadata: Metadata = {
+  title: "Create your account",
   robots: { index: true, follow: true },
   alternates: { canonical: "/register" },
 };
@@ -57,24 +58,23 @@ export default async function RegisterPage() {
 
           <div className="relative space-y-8">
             <div>
-              <p className="text-xs font-semibold text-[#C9A227]/70">Business OS</p>
-              <h1 className="mt-3 text-3xl font-semibold leading-snug text-white xl:text-4xl">
-                Your operations,<br />fully organised
+              <h1 className="text-3xl font-semibold leading-snug text-white xl:text-4xl">
+                Your whole business<br />in one place
               </h1>
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/55">
-                Set up your workspace in a minute.
+                Set up in a minute.
               </p>
             </div>
 
             <div className="space-y-3">
               {[
-                { icon: "◈", text: "Role-based access for your whole team" },
-                { icon: "◈", text: "Client data stays private from external techs" },
-                { icon: "◈", text: "Full audit trail on every job and status change" },
-              ].map((item) => (
-                <div key={item.text} className="flex items-start gap-3">
-                  <span className="mt-0.5 text-[#C9A227]/60 text-xs">{item.icon}</span>
-                  <p className="text-sm text-white/55">{item.text}</p>
+                "Repairs, sales, stock and accounts",
+                "Each person sees only their own work",
+                "Every change is recorded",
+              ].map((text) => (
+                <div key={text} className="flex items-start gap-3">
+                  <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#C9A227]/60" />
+                  <p className="text-sm text-white/55">{text}</p>
                 </div>
               ))}
             </div>
