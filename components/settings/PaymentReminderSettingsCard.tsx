@@ -106,7 +106,7 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
         >
           {state.headline}
         </p>
-        <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{state.detail}</p>
+        {state.detail ? <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">{state.detail}</p> : null}
       </div>
 
       <div className="space-y-3 px-4 py-3">
@@ -126,9 +126,6 @@ export function PaymentReminderSettingsCard({ orgId, settings }: { orgId: string
           <input type="checkbox" name="dryRun" defaultChecked={s.dryRun} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
           <span className="min-w-0">
             <span className="block text-[0.8125rem] font-medium text-[var(--ink)]">Preview only: list the reminders, send nothing</span>
-            <span className="block text-[0.75rem] text-[var(--ink-muted)]">
-              Reminders start in preview. Save, then untick this and save again to send for real.
-            </span>
           </span>
         </label>
 

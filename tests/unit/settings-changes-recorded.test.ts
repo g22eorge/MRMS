@@ -45,7 +45,7 @@ describe("every settings writer records what it did", () => {
     ["app/(app)/settings/groups/page.tsx", ["GROUP_CREATED", "GROUP_UPDATED", "GROUP_DELETED", "GROUP_PERMISSIONS_CHANGED", "GROUP_MEMBER_ADDED", "GROUP_MEMBER_REMOVED"]],
     ["app/(app)/settings/branches/actions.ts", ["BRANCH_CREATED", "BRANCH_UPDATED"]],
     ["app/(app)/settings/ai/page.tsx", ["AI_SETTINGS_CHANGED", "AI_ARTICLE_ADDED"]],
-    ["app/(app)/settings/notifications/templates/page.tsx", ["MESSAGE_TEMPLATE_CREATED", "MESSAGE_TEMPLATE_UPDATED", "MESSAGE_TEMPLATE_DELETED", "MESSAGE_TEMPLATES_DEDUPLICATED", "MESSAGE_TEMPLATES_REBRANDED", "MESSAGE_POLICY_CHANGED"]],
+    ["app/(app)/settings/notifications/templates/page.tsx", ["MESSAGE_TEMPLATE_CREATED", "MESSAGE_TEMPLATE_UPDATED", "MESSAGE_TEMPLATE_DELETED", "MESSAGE_TEMPLATES_DEDUPLICATED", "MESSAGE_POLICY_CHANGED"]],
     ["app/(app)/settings/notifications/whatsapp/actions.ts", ["WHATSAPP_SETTINGS_SAVED", "WHATSAPP_SETTINGS_REMOVED", "SMS_SETTINGS_SAVED"]],
   ];
   for (const [file, actions] of cases) {

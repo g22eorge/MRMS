@@ -5,10 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
-import { resolveInvoiceLogo, compactText, prettyEnum } from "@/lib/pdf/pdf-utils";
+import { resolveInvoiceLogo, compactText } from "@/lib/pdf/pdf-utils";
+import { deviceTypeLabel } from "@/lib/jobs/intake-options";
 import { AssessmentReportDocument, type ScopeRow, type CostRow } from "@/lib/pdf/AssessmentReportDocument";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
-import { printedDeviceName } from "@/lib/jobs/device-name";
 
 export type GenerateAssessmentResult =
   | { ok: true; buffer: Buffer; filename: string }
@@ -72,31 +72,36 @@ function testingNote(status: string | null | undefined): string {
 const STATES_A_WARRANTY = /\bwarrant(?:y|ies)\b|\b(?:day|week|month|year)s?[- ]guarantee\b/i;
 
 /**
- * The paragraphs under "Warranty & Support". `clamp` shortens the notes to keep
- * the report to one page; notes that state a warranty are never shortened, as
- * the cut could drop that statement.
+ * The technician's risk notes, printed under their own heading ("Before you go
+ * ahead"), not as warranty wording (design review AJ4d). `clamp` shortens them
+ * to keep the report to one page; notes that state a warranty are never
+ * shortened, as the cut could drop that statement.
+ */
+export function riskNoteParagraphs(notes: string[], clamp?: boolean): string[] {
+  const statesWarranty = notes.some((note) => STATES_A_WARRANTY.test(note));
+  return clamp && !statesWarranty ? clampParas(notes, 300) : notes;
+}
+
+/**
+ * The paragraphs under "Warranty and support".
  *
  * A warranty set on the job is the most specific, so it is what prints. Without
- * one the business's own wording prints, unless the report's notes already
- * speak of a warranty: two statements side by side could contradict each other.
- * A business that has stated no warranty has none claimed for it.
+ * one the business's own wording prints, unless the risk notes already speak
+ * of a warranty: two statements could contradict each other. A business that
+ * has stated no warranty has none claimed for it.
  */
 export function warrantyParagraphs(params: {
   notes: string[];
   status: string | null | undefined;
   jobWarranty: { months: number; expiresAt: Date } | null;
   businessWarranty: string;
-  clamp?: boolean;
 }): string[] {
   const { jobWarranty } = params;
-  const statesWarranty = params.notes.some((note) => STATES_A_WARRANTY.test(note));
-  const notes = params.clamp && !statesWarranty ? clampParas(params.notes, 300) : params.notes;
   if (jobWarranty) {
-    return [...notes, `This repair carries a ${jobWarranty.months}-month warranty, valid until ${formatEATDocDate(jobWarranty.expiresAt)}.`];
+    return [`This repair carries a ${jobWarranty.months}-month warranty, valid until ${formatEATDocDate(jobWarranty.expiresAt)}.`];
   }
-  const out = notes.length > 0 ? [...notes] : [testingNote(params.status)];
-  if (!statesWarranty) out.push(...paras(params.businessWarranty));
-  return out;
+  const statesWarranty = params.notes.some((note) => STATES_A_WARRANTY.test(note));
+  return [testingNote(params.status), ...(statesWarranty ? [] : paras(params.businessWarranty))];
 }
 
 export async function generateAssessmentBuffer(params: {
@@ -140,7 +145,7 @@ export async function generateAssessmentBuffer(params: {
       ...(params.requireClientVisible ? { NOT: { visibility: "INTERNAL" } } : {}),
     },
     orderBy: { createdAt: "desc" },
-    select: { summary: true, findings: true, recommendedWork: true, riskNotes: true },
+    select: { summary: true, findings: true, recommendedWork: true, riskNotes: true, updatedAt: true },
   });
   if (!report) {
     return { ok: false, error: params.requireClientVisible ? "No published assessment report is available yet" : "No assessment report exists for this repair" };
@@ -163,23 +168,19 @@ export async function generateAssessmentBuffer(params: {
   const multiComponent = componentCount > 1;
 
   // ── Section 1: findings (fall back to summary if empty) ──
-  const findingsRaw = paras(report.findings).length > 0 ? paras(report.findings) : paras(report.summary);
+  // The summary leads, then the findings: it used to print only when there
+  // were no findings, so the technician's summary was lost (AJ4a).
+  const summaryParas = paras(report.summary);
+  const findingParas = paras(report.findings).filter((f) => !summaryParas.includes(f));
+  const findingsRaw = [...summaryParas, ...findingParas];
   const findings = multiComponent ? findingsRaw : clampParas(findingsRaw, 560);
 
   // ── Section 2: repair scope (from parts, else a single derived row) + lead ──
-  const repairScope: ScopeRow[] = partLines.length > 0
-    ? partLines.map((p) => ({ component: p, specification: "Replacement / repair as assessed" }))
-    : (report.recommendedWork
-        ? [{ component: printedDeviceName(job.brand, job.model) || "Device", specification: "Repair as detailed in the recommended solution above." }]
-        : []);
+  // Only the parts named: no stand-in row that repeats the solution (AJ4c).
+  const repairScope: ScopeRow[] = partLines.map((p) => ({ component: p, specification: "" }));
   const recommendedSolution = multiComponent
     ? compactText(report.recommendedWork, 600)
     : clampParas(paras(report.recommendedWork), 320).join(" ");
-
-  // ── Section 3: repair recommendation — shown only on multi-component reports (kept off the single page) ──
-  const repairRecommendation = multiComponent && paras(report.findings).length > 0
-    ? compactText(report.summary, 400) || undefined
-    : undefined;
 
   // ── Section 4: estimated cost ──
   let costRows: CostRow[];
@@ -195,17 +196,15 @@ export async function generateAssessmentBuffer(params: {
     costRows = [{ description: "Repair service", amount: formatMoney(job.clientBill!, currency) }];
     totalCostValue = formatMoney(job.clientBill!, currency);
   } else {
-    costRows = [
-      { description: repairScope[0]?.component ?? "Repair service", amount: "Pending" },
-      { description: "Labour & Installation", amount: "Included / As per service agreement" },
-    ];
-    totalCostValue = "Pending – awaiting supplier quotation";
+    // No price yet: say so, rather than make up rows (AJ4c).
+    costRows = [];
+    totalCostValue = "Price to follow";
   }
 
   // ── Section 5: warranty & support ──
+  const riskNotes = riskNoteParagraphs(paras(report.riskNotes), !multiComponent);
   const warranty = warrantyParagraphs({
     notes: paras(report.riskNotes),
-    clamp: !multiComponent,
     status: job.status,
     jobWarranty: job.warrantyExpiresAt && job.warrantyMonths ? { months: job.warrantyMonths, expiresAt: job.warrantyExpiresAt } : null,
     businessWarranty: branding.repairWarrantyText,
@@ -230,18 +229,18 @@ export async function generateAssessmentBuffer(params: {
     preparedForOrg: compactText(job.client?.organization, 60),
     preparedForAddress: job.client?.address ?? null,
     preparedForAccountNumber: job.client?.accountNumber ?? null,
-    deviceIssue: compactText(job.issueDescription, 120) || `${prettyEnum(job.deviceType)} repair`,
+    deviceIssue: compactText(job.issueDescription, 120) || `${deviceTypeLabel(job.deviceType)} repair`,
     findings: findings.length > 0 ? findings : ["Assessment completed. Details available on request."],
     recommendedSolution,
     repairScope,
-    repairRecommendation,
     costRows,
-    totalCostLabel: "Total replacement cost",
+    totalCostLabel: "Estimated cost",
     totalCostValue,
+    riskNotes,
     warranty,
     preparedByOrg: branding.companyName,
-    preparedByDept: "Technical department",
-    dateText: formatEATDocDate(new Date()),
+    // The day the report was written, not the day it was downloaded (AJ4e).
+    dateText: formatEATDocDate(report.updatedAt),
     footerText,
   });
 

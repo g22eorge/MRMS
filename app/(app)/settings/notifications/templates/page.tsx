@@ -9,9 +9,9 @@ import { JobStatus, OutboundMessageChannel, OutboundMessageType, Prisma } from "
 
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { prisma } from "@/lib/prisma";
 import { extractTemplateVariables } from "@/lib/notifications/templates";
+import { OUTSOURCING_STATUSES, clientStatusWhatsAppEnabled } from "@/lib/notifications/client-messages";
 import { UI_JOB_STATUSES, normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { revalidateCommunicationsTemplates } from "@/lib/communications/revalidate";
@@ -36,8 +36,6 @@ function savedWords(saved: string): string {
   if (saved === "template") return "Message saved";
   if (saved === "policy") return "Stage saved";
   if (saved === "deleted") return "Message deleted";
-  const rebranded = /^brand\+replaced\+\((\d+)\)$/.exec(saved);
-  if (rebranded) return rebranded[1] === "1" ? "Your business name was put into 1 message" : `Your business name was put into ${rebranded[1]} messages`;
   return saved;
 }
 
@@ -90,56 +88,6 @@ export default async function NotificationTemplatesPage({
   const params = await searchParams;
   const saved = params.saved ? String(params.saved) : "";
   const error = params.error ? String(params.error) : "";
-
-  async function bulkReplaceBrandName() {
-    "use server";
-
-    const { user: actor, orgId: replaceOrgId, org } = await requireOrgSession();
-    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
-    if (actor.role !== "ADMIN") redirect("/dashboard");
-
-    const companyName = (await getDocumentBrandingSettings(replaceOrgId)).companyName.trim();
-    if (!companyName) {
-      redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Set+company+name+first+in+Settings+%E2%86%92+Branding`);
-    }
-
-    const rows = await prisma.communicationTemplate.findMany({
-      where: {
-        orgId: replaceOrgId,
-        OR: [
-          { body: { contains: "Eagle Info Solutions" , mode: "insensitive" as const} },
-          { body: { contains: "Your Repair Team" , mode: "insensitive" as const} },
-          { subject: { contains: "Eagle Info Solutions" , mode: "insensitive" as const} },
-          { subject: { contains: "Your Repair Team" , mode: "insensitive" as const} },
-        ],
-      },
-      select: { id: true, body: true, subject: true },
-    });
-
-    let updated = 0;
-    for (const t of rows) {
-      const nextBody = t.body
-        .replaceAll("Eagle Info Solutions", companyName)
-        .replaceAll("Your Repair Team", companyName);
-      const nextSubject = t.subject
-        ? t.subject
-            .replaceAll("Eagle Info Solutions", companyName)
-            .replaceAll("Your Repair Team", companyName)
-        : null;
-      if (nextBody === t.body && nextSubject === t.subject) continue;
-      await prisma.communicationTemplate.update({
-        where: { id: t.id },
-        data: { body: nextBody, subject: nextSubject },
-      });
-      updated += 1;
-    }
-    if (updated > 0) {
-      await recordAudit({ orgId: replaceOrgId, actorUserId: actor.id, entityType: "CommunicationTemplate", entityId: replaceOrgId, action: "MESSAGE_TEMPLATES_REBRANDED", summary: `Business name written into ${updated} message template${updated === 1 ? "" : "s"}` });
-    }
-
-    revalidateCommunicationsTemplates();
-    redirect(`${COMMUNICATIONS_ROUTES.templates}?saved=${encodeURIComponent(`brand+replaced+(${updated})`)}`);
-  }
 
   if (!supportsCommsTemplates()) {
     return (
@@ -408,6 +356,8 @@ export default async function NotificationTemplatesPage({
     metaLanguageCode: string | null;
     isActive: boolean;
     updatedAt: Date;
+    /** A shared message clients get until the business writes its own. */
+    builtIn?: boolean;
   }> = [];
 
   let policies: Array<{
@@ -462,6 +412,19 @@ export default async function NotificationTemplatesPage({
     }
   }
 
+  // The shared messages clients get while the business has none of its own
+  // for that purpose: listed, so what clients receive can be seen and
+  // changed (design review AJ1b). Changing one saves the business's own copy.
+  {
+    const own = new Set(templates.map((t) => `${t.key}:${t.channel}`));
+    const shared = await prisma.communicationTemplate.findMany({
+      where: { orgId: null },
+      orderBy: { key: "asc" },
+      select: { id: true, key: true, channel: true, label: true, subject: true, body: true, variables: true, metaTemplateName: true, metaLanguageCode: true, isActive: true, updatedAt: true },
+    }).catch(() => []);
+    templates = [...templates, ...shared.filter((t) => !own.has(`${t.key}:${t.channel}`)).map((t) => ({ ...t, builtIn: true }))];
+  }
+
   try {
     policies = await prisma.communicationPolicy.findMany({
       where: { orgId },
@@ -479,30 +442,21 @@ export default async function NotificationTemplatesPage({
     policies = [];
   }
 
+  const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
   const policyByStatus = new Map<string, (typeof policies)[number]>(
     policies.map((p) => [normalizeJobStatus(p.status as unknown as LegacyJobStatus), p])
   );
   const knownKeys = [...new Set(Object.values(OutboundMessageType).map(String))].sort();
   const templateKeys = [...new Set(templates.map((t) => t.key))].sort();
 
-  // The side menu is the way to the other notification pages, so this row
-  // holds only the two admin clean-up actions.
+  // The admin clean-up action, in the Messages header. "Put my business name in every
+  // message" went in 2026-12: the shared messages name the business (AJ1a).
   const topNav = user.role === "ADMIN" ? (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-          <form action={bulkReplaceBrandName}>
-            <SubmitButton bare pendingLabel="Working" className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold"
-              title="Puts your business name wherever a message still has a stand-in such as Your Repair Team">
-              Put my business name in every message
-            </SubmitButton>
-          </form>
-          <OverflowDangerAction
-            label="Remove duplicates"
-            action={deduplicateTemplates}
-            confirm={{ title: "Remove duplicate messages?", description: "Where a message exists twice for the same way of sending, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
-          />
-      </div>
-    </div>
+    <OverflowDangerAction
+      label="Remove duplicates"
+      action={deduplicateTemplates}
+      confirm={{ title: "Remove duplicate messages?", description: "Where a message exists twice for the same way of sending, the older copy is deleted. This cannot be undone.", confirmLabel: "Remove duplicates" }}
+    />
   ) : null;
 
   const channelWords = (channel: OutboundMessageChannel) => (channel === "WHATSAPP" ? "WhatsApp" : channel === "EMAIL" ? "Email" : plainCode(channel));
@@ -524,10 +478,11 @@ export default async function NotificationTemplatesPage({
         <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">{error}</div>
       ) : null}
 
-      {topNav}
-
       <div id="templates" className={cardClass}>
-        <p className={cardHead}>Messages</p>
+        <div className={`${cardHead} flex items-center justify-between gap-2`}>
+          <span>Messages</span>
+          {topNav}
+        </div>
         <DataTable
           frameless
           rows={templates}
@@ -539,7 +494,7 @@ export default async function NotificationTemplatesPage({
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{t.label}</p>
-                  <span className="shrink-0"><StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge></span>
+                  <span className="shrink-0">{t.builtIn ? <StatusBadge tone="neutral">Built in</StatusBadge> : <StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge>}</span>
                 </div>
                 <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                   {channelWords(t.channel)}, {plainCode(t.key).toLowerCase()}
@@ -577,12 +532,12 @@ export default async function NotificationTemplatesPage({
               header: "Last changed",
               headerClassName: "hidden xl:table-cell",
               className: "hidden whitespace-nowrap text-[var(--ink-muted)] xl:table-cell",
-              cell: (t) => formatEATDate(t.updatedAt),
+              cell: (t) => (t.builtIn ? "—" : formatEATDate(t.updatedAt)),
             },
             {
               key: "state",
               header: "Status",
-              cell: (t) => <StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge>,
+              cell: (t) => (t.builtIn ? <StatusBadge tone="neutral">Built in</StatusBadge> : <StatusBadge tone={t.isActive ? "success" : "neutral"}>{t.isActive ? "In use" : "Not in use"}</StatusBadge>),
             },
           ]}
         />
@@ -597,11 +552,12 @@ export default async function NotificationTemplatesPage({
           <div key={t.id} id={`edit-${t.id}`} className={`${cardClass} hidden scroll-mt-4 target:block`}>
             <div className={`${cardHead} flex flex-wrap items-center justify-between gap-2`}>
               <span className="min-w-0 [overflow-wrap:anywhere]">Change message: {t.label}</span>
+              {t.builtIn ? <span className="text-[0.75rem] font-normal text-[var(--ink-muted)]">Saved as your own copy</span> : null}
               <a href="#templates" className="text-[0.8125rem] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]">Close</a>
             </div>
             <div className="space-y-3 px-4 py-3">
-              <form action={updateTemplate} className="space-y-3">
-                <input type="hidden" name="id" value={t.id} />
+              <form action={t.builtIn ? createTemplate : updateTemplate} className="space-y-3">
+                {t.builtIn ? null : <input type="hidden" name="id" value={t.id} />}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor={fid("label")} className={labelClass}>Name <span className="text-red-500">*</span></label>
@@ -669,7 +625,7 @@ export default async function NotificationTemplatesPage({
                 <SubmitButton pendingLabel="Saving">Save message</SubmitButton>
               </form>
 
-              {user.role === "ADMIN" ? (
+              {user.role === "ADMIN" && !t.builtIn ? (
                 <form action={deleteTemplate} className="border-t border-[var(--line)] pt-3">
                   <input type="hidden" name="id" value={t.id} />
                   <SubmitButton bare pendingLabel="Deleting" className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Delete this message</SubmitButton>
@@ -716,9 +672,8 @@ export default async function NotificationTemplatesPage({
               <label htmlFor="new-template-body" className={labelClass}>Message <span className="text-red-500">*</span></label>
               <textarea id="new-template-body" aria-label="Message body" name="body" required className={`${field} min-h-[140px]`} />
               <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                <span className="mono text-[var(--ink)]">{"{customerName}"}</span> works in any message. Only job status messages also fill <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span>,{" "}
-                <span className="mono text-[var(--ink)]">{"{trackingUrl}"}</span>, <span className="mono text-[var(--ink)]">{"{complaintUrl}"}</span> and{" "}
-                <span className="mono text-[var(--ink)]">{"{ratingUrl}"}</span>.
+                <span className="mono text-[var(--ink)]">{"{customerName}"}</span> and <span className="mono text-[var(--ink)]">{"{companyName}"}</span> work in every message. Job messages add <span className="mono text-[var(--ink)]">{"{jobNumber}"}</span>; stage updates add{" "}
+                <span className="mono text-[var(--ink)]">{"{newStatusLabel}"}</span>, <span className="mono text-[var(--ink)]">{"{complaintUrl}"}</span> and <span className="mono text-[var(--ink)]">{"{ratingUrl}"}</span>.
               </p>
             </div>
           </div>
@@ -761,12 +716,20 @@ export default async function NotificationTemplatesPage({
             };
 
             const statusWords = status === "REFERRED" ? "Sent to another technician" : plainCode(status);
-            const places = [p.dashboardEnabled ? "Dashboard" : null, p.whatsappEnabled ? "WhatsApp" : null, p.emailEnabled ? "Email" : null].filter(Boolean);
+            // What the client gets, as notifyStatusChange sends it: the WhatsApp
+            // update goes out whenever client updates are on (Settings >
+            // WhatsApp), ticked here or not; the tick only picks the message.
+            // Nothing goes while the repair is outsourced (AJ1d).
+            const outsourced = OUTSOURCING_STATUSES.has(status as unknown as JobStatus);
+            const clientGets = outsourced ? [] : [
+              clientWhatsApp ? `WhatsApp${p.whatsappEnabled && p.templateKey ? ` ("${plainCode(p.templateKey)}")` : ""}` : null,
+              p.emailEnabled ? "email" : null,
+            ].filter(Boolean);
             const summary = [
-              places.length > 0 ? places.join(", ") : "No update sent",
-              p.templateKey ? `message "${plainCode(p.templateKey)}"` : null,
+              `Client: ${clientGets.length > 0 ? clientGets.join(", ") : "nothing"}`,
+              p.dashboardEnabled ? "staff dashboard" : null,
               p.nudge1Hours ? `reminder after ${p.nudge1Hours} hours` : null,
-            ].filter(Boolean).join(", ");
+            ].filter(Boolean).join(" · ");
             const pid = (name: string) => `policy-${status}-${name}`;
 
             return (
@@ -789,7 +752,7 @@ export default async function NotificationTemplatesPage({
                     </label>
                     <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                       <input type="checkbox" name="whatsappEnabled" defaultChecked={p.whatsappEnabled} className="h-4 w-4 accent-[var(--accent)]" />
-                      Send by WhatsApp
+                      Use the chosen message on WhatsApp
                     </label>
                     <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                       <input type="checkbox" name="emailEnabled" defaultChecked={p.emailEnabled} className="h-4 w-4 accent-[var(--accent)]" />

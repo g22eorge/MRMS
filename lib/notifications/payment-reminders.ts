@@ -9,6 +9,7 @@ import { formatEATDocDate } from "@/lib/date-eat";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { shareStatementDocument } from "@/lib/notifications/share-document";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
+import { businessNameFor } from "@/lib/notifications/client-words";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import {
   REMINDER_LADDER,
@@ -112,6 +113,8 @@ export async function runPaymentReminders(params: {
     select: { name: true, baseCurrency: true },
   });
   if (!org) return [];
+  // The name from Branding, as every other client message is signed (AJ3b).
+  const companyName = await businessNameFor(params.orgId);
 
   // The org's own WhatsApp line, canonicalised once, so no reminder can be
   // addressed to the business itself. Null when WhatsApp is not configured,
@@ -249,7 +252,7 @@ export async function runPaymentReminders(params: {
         invoiceNumber: invoice.invoiceNumber,
         amount: formatMoney(balance, currency),
         dueLabel: formatEATDocDate(due),
-        companyName: org.name,
+        companyName,
         anchorSource: anchor.source,
         anchorLabel: formatEATDocDate(anchor.at),
       });
@@ -292,7 +295,7 @@ export async function runPaymentReminders(params: {
         channel: channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
         variables: {
           customerName: invoice.client.fullName,
-          companyName: org.name,
+          companyName,
           invoiceNumber: invoice.invoiceNumber,
           amount: formatMoney(balance, currency),
           dueLabel: formatEATDocDate(due),

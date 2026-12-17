@@ -134,6 +134,8 @@ export default async function OutboxPage({
         to: true,
         nextAttemptAt: true,
         sentAt: true,
+        lastAttemptAt: true,
+        createdAt: true,
         providerDeliveryStatus: true,
         lastErrorCode: true,
         lastError: true,
@@ -278,7 +280,8 @@ export default async function OutboxPage({
       ? formatEATDateTime(r.sentAt)
       : r.nextAttemptAt && r.nextAttemptAt > new Date()
         ? <span className="text-amber-600 dark:text-amber-400">Next try {formatEATDateTime(r.nextAttemptAt)}</span>
-        : null;
+        // Never sent: when it was last tried, else when it was queued (AJ3c).
+        : formatEATDateTime(r.lastAttemptAt ?? r.createdAt);
   const retryForm = (className: string) => (
     <form action={retryNowAction}>
       <SubmitButton bare pendingLabel="Trying" className={className}>Try sending again</SubmitButton>

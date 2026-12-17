@@ -62,14 +62,13 @@ export type AssessmentReportProps = {
   findings: string[];            // section 1 paragraphs
   recommendedSolution: string;   // section 2 lead
   repairScope: ScopeRow[];       // section 2 table
-  repairRecommendation?: string; // section 3
   costRows: CostRow[];           // section 4
   totalCostLabel: string;
   totalCostValue: string;
-  warranty: string[];            // section 5 paragraphs
+  riskNotes: string[];           // "Before you go ahead"
+  warranty: string[];            // "Warranty and support"
 
   preparedByOrg: string;
-  preparedByDept: string;
   dateText: string;
   footerText: string;
 };
@@ -150,32 +149,21 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
           {p.recommendedSolution ? <Text style={s.para}>{p.recommendedSolution}</Text> : null}
           {p.repairScope.length > 0 ? (
             <>
-              <Text style={s.subLabel}>Repair scope</Text>
-              <View style={house.tableHead}>
-                <Text style={[house.th, s.colL]}>Component</Text>
-                <Text style={[house.th, s.colR]}>Specification</Text>
-              </View>
+              <Text style={s.subLabel}>Parts</Text>
               {p.repairScope.map((r, i) => (
-                <View key={i} style={i % 2 === 1 ? [house.tableRow, house.tableRowAlt] : house.tableRow} wrap={false}>
-                  <Text style={[house.cellStrong, s.colL]}>{r.component}</Text>
-                  <Text style={[house.cell, s.colR]}>{r.specification}</Text>
-                </View>
+                <Text key={i} style={s.para}>{r.component}</Text>
               ))}
             </>
           ) : null}
         </Section>
 
-        {p.repairRecommendation ? (
-          <Section n={(n += 1)} title="Repair recommendation">
-            <Text style={s.para}>{p.repairRecommendation}</Text>
-          </Section>
-        ) : null}
-
         <Section n={(n += 1)} title="Estimated repair cost">
+          {p.costRows.length > 0 ? (
           <View style={house.tableHead}>
             <Text style={[house.th, s.colL]}>Description</Text>
             <Text style={[house.th, s.colR, { textAlign: "right" }]}>Amount</Text>
           </View>
+          ) : null}
           {p.costRows.map((r, i) => (
             <View key={i} style={i % 2 === 1 ? [house.tableRow, house.tableRowAlt] : house.tableRow} wrap={false}>
               <Text style={[house.cell, s.colL]}>{r.description}</Text>
@@ -188,6 +176,12 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
           </View>
         </Section>
 
+        {p.riskNotes.length > 0 ? (
+          <Section n={(n += 1)} title="Before you go ahead">
+            {p.riskNotes.map((para, i) => <Text key={i} style={s.para}>{para}</Text>)}
+          </Section>
+        ) : null}
+
         {p.warranty.length > 0 ? (
           <Section n={(n += 1)} title="Warranty and support">
             {p.warranty.map((para, i) => <Text key={i} style={s.para}>{para}</Text>)}
@@ -197,7 +191,6 @@ export function AssessmentReportDocument(p: AssessmentReportProps) {
         <View style={s.prepared} wrap={false}>
           <Text style={house.sectionLabel}>Prepared by</Text>
           <Text style={s.preparedName}>{p.preparedByOrg}</Text>
-          <Text style={s.preparedLine}>{p.preparedByDept}</Text>
           <Text style={s.preparedLine}>{p.dateText}</Text>
         </View>
 

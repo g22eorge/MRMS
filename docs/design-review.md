@@ -1648,3 +1648,65 @@ layout is a template choice.
       "REF-SL-EIS-05/2025/0005". The payment receipt stopped doing this on
       2026-12-07.
       Done: the reference row prints only when the payment has one.
+
+## AJ. Message settings, the assessment report and the till receipt, read (2026-12-17)
+
+Settings > Notifications, Templates, WhatsApp and Outbox on the test build,
+and the two documents AI read only in code, now rendered: a published
+assessment report and the till receipt.
+
+### Templates
+
+- [x] AJ1a. "Put my business name in every message" is left over: the shared
+      messages name the business since AH, and every message is signed.
+      Done: the button and its action are gone; the clean-up menu sits in the Messages header.
+- [x] AJ1b. The list says "No messages yet" while nine built-in messages go to
+      clients. They are invisible here, so nobody can see or change what
+      clients receive.
+      Done: the built-in messages are listed, marked "Built in"; Change saves the business's own copy.
+- [x] AJ1c. The line under Message lists the wrong words: {companyName} and
+      {newStatusLabel} are missing, and {jobNumber} is filled by more than
+      status messages.
+      Done: {customerName} and {companyName} in every message, {jobNumber} in job messages, {newStatusLabel} and the links in stage updates.
+- [x] AJ1d. "When to message customers" shows "Dashboard" under every stage,
+      which reads as if clients get nothing.
+      Done: each stage says what the client gets ("Client: WhatsApp · staff dashboard", "Client: nothing" while outsourced); the tick reads "Use the chosen message on WhatsApp", which is what it does.
+
+### WhatsApp
+
+- [x] AJ2a. Not connected is said three times, and the form to connect is
+      last on the page.
+      Done: not connected, the banner says it once and the connect form comes next.
+
+### Notifications and Outbox
+
+- [x] AJ3a. Payment reminders open with two lines saying they are off, and a
+      line on how preview works.
+      Done: the headline only, except in preview, where the warning stays.
+- [x] AJ3b. Payment reminders sign with the account name, every other message
+      with the business name from Branding.
+      Done: the business name from Branding.
+- [x] AJ3c. Outbox: a message that was never sent shows "—" under When.
+      Done: the last try, else when it was queued.
+
+### Assessment report
+
+- [x] AJ4a. The technician's summary is never printed when there are findings.
+      Done: the summary leads the findings.
+- [x] AJ4b. "Total replacement cost" heads a repair estimate.
+      Done: "Estimated cost".
+- [x] AJ4c. Made-up rows: a scope row "Repair as detailed in the recommended
+      solution above", and with no price "Labour & Installation: Included / As
+      per service agreement" and "Pending – awaiting supplier quotation".
+      Done: only the parts named are listed; with no price, "Price to follow" and no rows.
+- [x] AJ4d. Risk notes print under "Warranty and support".
+      Done: "Before you go ahead"; warranty and support stands apart.
+- [x] AJ4e. "Technical department" is made up, and the date is the day it was
+      downloaded, not the day the report was written.
+      Done: no department; dated when the report was written.
+
+### Till receipt
+
+- [x] AJ5a. "Walk-in" where the other documents say "Walk-in customer";
+      "PAYMENT" in capitals.
+      Done: "Walk-in customer". "Payment" keeps the small-capitals label style every document uses.

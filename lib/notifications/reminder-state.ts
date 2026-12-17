@@ -29,7 +29,7 @@ export function reminderState(settings: { enabled: boolean; dryRun: boolean } | 
     return {
       mode: "off",
       headline: "Automatic reminders are off",
-      detail: "Overdue invoices are only chased when someone sends a reminder by hand.",
+      detail: "",
       looksOnButSendsNothing: false,
     };
   }
@@ -46,7 +46,7 @@ export function reminderState(settings: { enabled: boolean; dryRun: boolean } | 
   return {
     mode: "live",
     headline: "Automatic reminders are being sent",
-    detail: "Overdue invoices are chased on their schedule. Every attempt is recorded in the outbox.",
+    detail: "",
     looksOnButSendsNothing: false,
   };
 }

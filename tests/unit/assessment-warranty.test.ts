@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { defaultBranding, getDocumentBrandingSettings, saveDocumentBrandingSettings } from "@/lib/document-branding";
-import { warrantyParagraphs } from "@/lib/pdf/generate-assessment";
+import { riskNoteParagraphs, warrantyParagraphs } from "@/lib/pdf/generate-assessment";
 import { prisma } from "@/lib/prisma";
 
 const own = "3 months on parts and labour. Liquid damage is not covered.";
@@ -16,8 +16,11 @@ describe("warranty on the assessment report", () => {
     expect(out[1]).toBe(own);
   });
 
-  test("adds it after notes that say nothing about a warranty", () => {
-    expect(warrantyParagraphs({ ...base, notes: ["Back up your files first."] })).toEqual(["Back up your files first.", own]);
+  // Risk notes print under their own heading, not as warranty (AJ4d).
+  test("never carries the risk notes", () => {
+    const out = warrantyParagraphs({ ...base, notes: ["Back up your files first."] });
+    expect(out).not.toContain("Back up your files first.");
+    expect(out).toContain(own);
   });
 
   test("claims no warranty for a business that stated none", () => {
@@ -26,20 +29,20 @@ describe("warranty on the assessment report", () => {
     }
   });
 
-  test("leaves notes that already speak of a warranty alone", () => {
+  test("adds nothing that could contradict notes that speak of a warranty", () => {
     const notes = ["The new board carries a one-year warranty."];
-    expect(warrantyParagraphs({ ...base, notes })).toEqual(notes);
+    expect(warrantyParagraphs({ ...base, notes })).not.toContain(own);
   });
 
   test("a caveat that only uses the words is not a warranty", () => {
     for (const note of ["We cannot guarantee that data will be recovered.", "The fault does not warrant replacing the screen."]) {
-      expect(warrantyParagraphs({ ...base, notes: [note] })).toEqual([note, own]);
+      expect(warrantyParagraphs({ ...base, notes: [note] })).toContain(own);
     }
   });
 
-  test("a warranty statement at the end of long notes is kept, and nothing contradicts it", () => {
+  test("a warranty statement at the end of long risk notes is never cut", () => {
     const notes = [`${"The board shows corrosion around the charging circuit. ".repeat(8)}No warranty applies because of liquid damage.`];
-    expect(warrantyParagraphs({ ...base, notes, clamp: true })).toEqual(notes);
+    expect(riskNoteParagraphs(notes, true)).toEqual(notes);
   });
 
   test("a warranty set on the job prints instead", () => {

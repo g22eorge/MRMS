@@ -1046,7 +1046,7 @@ export async function shareStatementDocument(params: {
 
   const statement = await getClientStatement(params.orgId, params.clientId, params.baseCurrency);
   const balance = formatMoney(statement.totals.outstanding, statement.currency);
-  const org = await prisma.organization.findUnique({ where: { id: params.orgId }, select: { name: true } });
+
   const oldest = statement.lines.at(0)?.date ?? null;
 
   // Rendered through the approved template for the same reason the per-invoice
@@ -1059,7 +1059,7 @@ export async function shareStatementDocument(params: {
     channel: params.channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
     variables: {
       customerName: client.fullName,
-      companyName: org?.name ?? "",
+      companyName: await businessNameFor(params.orgId),
       documentCount: String(statement.lines.length),
       amount: balance,
       oldestDate: oldest ? formatEATDocDate(oldest) : "—",

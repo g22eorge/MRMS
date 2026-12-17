@@ -45,6 +45,21 @@ export default async function WhatsAppSettingsPage() {
     { label: "Quality rating from WhatsApp", value: healthData?.quality_rating ?? "—" },
   ];
 
+  const configForm = (
+    <WhatsAppConfigForm
+        orgId={orgId}
+        current={
+          currentConfig
+            ? {
+                businessNumber: currentConfig.businessNumber,
+                phoneNumberId: currentConfig.phoneNumberId,
+                businessAccountId: currentConfig.businessAccountId,
+              }
+            : null
+        }
+      />
+  );
+
   return (
     <section className="max-w-3xl space-y-4">
       {/* Send-health / renewal banner: shows when Meta is rejecting sends, the
@@ -71,34 +86,27 @@ export default async function WhatsAppSettingsPage() {
         </div>
       ) : null}
 
+      {/* Not connected: the banner says so once and the form to connect comes
+          next, not at the foot of the page (design review AJ2a). */}
+      {summary.configured ? (
       <div className={cardClass}>
         <div className={`${cardHead} flex flex-wrap items-center justify-between gap-2`}>
           <span>WhatsApp account</span>
           {health?.ok ? (
             <StatusBadge tone="success" dot>Connected</StatusBadge>
-          ) : summary.configured ? (
-            <StatusBadge tone="danger" dot>Not working</StatusBadge>
           ) : (
-            <StatusBadge>Not connected</StatusBadge>
+            <StatusBadge tone="danger" dot>Not working</StatusBadge>
           )}
         </div>
         <div className="space-y-3 px-4 py-3">
-          <p className="text-[0.8125rem] text-[var(--ink-muted)]">Messages to your clients are sent from this number.</p>
-
-          {summary.configured ? (
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-              {stats.map((s) => (
-                <div key={s.label} className="min-w-0">
-                  <dt className="text-[0.75rem] text-[var(--ink-muted)]">{s.label}</dt>
-                  <dd className="text-[0.8125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{s.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-[0.8125rem] text-amber-700 dark:text-amber-400">
-              WhatsApp is not connected. Fill in the connection details below.
-            </p>
-          )}
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+            {stats.map((s) => (
+              <div key={s.label} className="min-w-0">
+                <dt className="text-[0.75rem] text-[var(--ink-muted)]">{s.label}</dt>
+                <dd className="text-[0.8125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
 
           {health && !health.ok && (
             <p className="text-[0.8125rem] text-red-700 [overflow-wrap:anywhere] dark:text-red-400">
@@ -107,6 +115,7 @@ export default async function WhatsAppSettingsPage() {
           )}
         </div>
       </div>
+      ) : configForm}
 
       <ClientWhatsAppSwitch enabled={orgFlags?.clientStatusWhatsApp ?? true} />
 
@@ -120,18 +129,7 @@ export default async function WhatsAppSettingsPage() {
         />
       ) : null}
 
-      <WhatsAppConfigForm
-        orgId={orgId}
-        current={
-          currentConfig
-            ? {
-                businessNumber: currentConfig.businessNumber,
-                phoneNumberId: currentConfig.phoneNumberId,
-                businessAccountId: currentConfig.businessAccountId,
-              }
-            : null
-        }
-      />
+      {summary.configured ? configForm : null}
     </section>
   );
 }

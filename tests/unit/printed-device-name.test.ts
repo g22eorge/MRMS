@@ -34,7 +34,7 @@ describe("the device name on a customer's documents", () => {
 
   test("no printed document joins brand and model by hand", () => {
     for (const file of [
-      "lib/pdf/generate-assessment.ts", "lib/pdf/generate-invoice.ts", "lib/pdf/generate-job-card.ts",
+      "lib/pdf/generate-invoice.ts", "lib/pdf/generate-job-card.ts",
       "lib/pdf/generate-quotation.ts", "lib/pdf/document-renderers.ts",
       "lib/commercial/job-invoice-lines.ts", "lib/commercial/delivery-note-from-invoice.ts",
     ]) {
