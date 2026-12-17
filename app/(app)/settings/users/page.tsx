@@ -1610,6 +1610,7 @@ export default async function UsersPage({
               {
                 key: "name",
                 header: "Name",
+                className: "min-w-[13rem]",
                 cell: (item) => (
                   <div className="min-w-0">
                     <Link href={userHref(item)} className="font-semibold text-[var(--ink)] hover:underline [overflow-wrap:anywhere]">{item.name}</Link>

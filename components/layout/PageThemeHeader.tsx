@@ -2,12 +2,21 @@
 
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import { can } from "@/lib/permissions";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { PLATFORM_ROUTES } from "@/lib/platform/routes";
-import { isEntityRecordId } from "@/lib/page-state/contract";
-import { addressAliases } from "@/lib/routing/address-alias";
+
+// Settings pages are headed with their name in the settings menu.
+const SETTINGS_TITLES: Record<string, string> = {
+  "/settings/groups": "Groups",
+  "/settings/branches": "Branches",
+  "/settings/billing": "Billing",
+  "/settings/data": "Your data",
+  "/settings/data-heal": "Fix data problems",
+  "/settings/backups": "Backups",
+  "/settings/audit": "Audit log",
+  "/settings/ai": "AI knowledge",
+};
 
 function pageMeta(pathname: string) {
   const parts = pathname.split("/").filter(Boolean);
@@ -25,7 +34,7 @@ function pageMeta(pathname: string) {
   }
   if (pathname === "/clients") return { title: "Clients" };
   if (parts[0] === "clients" && parts[1]) {
-    return { title: "Client details" };
+    return { title: "Clients" };
   }
   if (pathname === "/reports") return { title: "Reports" };
   if (pathname === "/ai-insights") return { title: "Ask Duukar" };
@@ -33,19 +42,21 @@ function pageMeta(pathname: string) {
   if (pathname === "/payout-followups") return { title: "Collections & Payouts", description: "Collect client payments, pay external techs, track supplier bills." };
   if (pathname === "/technicians") return { title: "Technician portal" };
   if (pathname === "/technicians/payouts") return { title: "Technician Payouts" };
-  if (pathname === "/settings/users") return { title: "User Management" };
+  if (pathname === "/settings/users") return { title: "Users" };
   if (pathname === "/documents/receipts") return { title: "Receipts" };
   if (pathname === "/documents/invoices") return { title: "Invoices" };
   if (pathname === "/documents/job-cards") return { title: "Job Cards" };
   if (pathname === "/documents/quotations") return { title: "Quotations" };
-  if (pathname === "/settings/branding") return { title: "Branding", description: "Logo, company details, VAT defaults and document colours." };
-  if (pathname === "/settings/currencies") return { title: "Currencies", description: "Your home currency, the others you use, and exchange rates." };
+  if (pathname === "/settings/branding") return { title: "Branding" };
+  if (pathname === "/settings/currencies") return { title: "Currencies" };
   if (pathname === "/settings/profile") return { title: "Profile" };
+  const settingsTitle = SETTINGS_TITLES[pathname];
+  if (settingsTitle) return { title: settingsTitle };
   if (pathname === "/settings/notifications") return { title: "Notifications" };
-  if (pathname === "/settings/notifications/templates") return { title: "Comms Templates", description: "Templates, follow-ups and status rules." };
-  if (pathname === "/settings/notifications/outbox") return { title: "Outbox", description: "Delivery queue for outbound WhatsApp and email notifications." };
-  if (pathname === COMMUNICATIONS_ROUTES.outbox) return { title: "Outbox", description: "Delivery queue for outbound WhatsApp and email notifications." };
-  if (pathname === COMMUNICATIONS_ROUTES.templates) return { title: "Comms Templates", description: "Templates, follow-ups and status rules." };
+  if (pathname === "/settings/notifications/templates") return { title: "Templates" };
+  if (pathname === "/settings/notifications/outbox") return { title: "Outbox" };
+  if (pathname === COMMUNICATIONS_ROUTES.outbox) return { title: "Outbox" };
+  if (pathname === COMMUNICATIONS_ROUTES.templates) return { title: "Templates" };
   if (pathname === COMMUNICATIONS_ROUTES.whatsapp) return { title: "WhatsApp" };
   if (pathname.startsWith("/communications")) return { title: "Communications" };
   if (pathname === "/intake") return { title: "Repair requests" };
@@ -61,7 +72,7 @@ function pageMeta(pathname: string) {
     // shows nothing when there is no record to ask.
     return { title: "Point of Sale" };
   }
-  if (pathname === "/finance") return { title: "Finance Hub" };
+  if (pathname === "/finance") return { title: "Finance" };
   if (pathname === "/sales") return { title: "Sales" };
   if (pathname === "/service") return { title: "Service hub" };
 
@@ -83,15 +94,6 @@ function pageMeta(pathname: string) {
     return { title };
   }
   return { title: "Workspace" };
-}
-
-async function fetchClientName(id: string) {
-  const res = await fetch(`/api/meta/client/${id}`, { cache: "no-store" });
-  if (!res.ok) return null;
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) return null;
-  const data = (await res.json()) as { fullName?: string };
-  return data.fullName ?? null;
 }
 
 /**
@@ -125,48 +127,7 @@ function isMobileRootPage(pathname: string, role: Role, permissions: string[]) {
 export function PageThemeHeader({ role, permissions = [] }: { role: Role; permissions?: string[] }) {
   const pathname = usePathname();
   const meta = pageMeta(pathname);
-  const [resolvedSubtitle, setResolvedSubtitle] = useState<{ path: string; text: string } | null>(null);
-  const shownRef = useRef<{ path: string; text: string } | null>(null);
   const hideMobile = isMobileRootPage(pathname, role, permissions); // primary-tab pages have own native headers
-
-  useEffect(() => {
-    let cancelled = false;
-    const parts = pathname.split("/").filter(Boolean);
-    // The address was only swapped for its readable form: same page, same
-    // record, so keep what is already shown instead of asking again.
-    const shown = shownRef.current;
-    if (shown && addressAliases.get(pathname) === shown.path) {
-      shownRef.current = { path: pathname, text: shown.text };
-      setResolvedSubtitle(shownRef.current);
-      return;
-    }
-    shownRef.current = null;
-    setResolvedSubtitle(null);
-
-    const load = async () => {
-      // A job names itself in its own record bar and card, so the strip
-      // does not repeat the number.
-      if (parts[0] === "clients" && parts[1] && isEntityRecordId(parts[1])) {
-        const clientName = await fetchClientName(parts[1]);
-        if (!cancelled && clientName) {
-          shownRef.current = { path: pathname, text: clientName };
-          setResolvedSubtitle(shownRef.current);
-        }
-        return;
-      }
-      // A sale shows its number once, in its own bar, as a job does.
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [pathname]);
-
-  // Only ever a resolved identifier. No page supplies a fallback any more, so
-  // the chip is absent until a record answers with its own number or name, and
-  // stays absent when there is no record.
-  const subtitle = resolvedSubtitle?.path === pathname ? resolvedSubtitle.text : null;
 
   // Communications and Documents routes render their own section header
   // (title + tabs) via their shells, so the app-wide page header would just
@@ -181,11 +142,6 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
       <div className={`flex items-center gap-2 sm:hidden ${hideMobile ? "hidden" : ""}`}>
         <div className="flex min-w-0 flex-1 items-baseline gap-2">
           <h1 className="text-[0.9375rem] font-bold tracking-tight text-[var(--ink)]">{meta.title}</h1>
-          {subtitle ? (
-            <span className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-1.5 py-0.5 mono text-[0.75rem] font-medium text-[var(--ink-muted)]">
-              {subtitle}
-            </span>
-          ) : null}
         </div>
       </div>
 
@@ -194,11 +150,6 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
         <div className="h-5 w-[3px] shrink-0 rounded-full bg-[var(--dc-accent)]" />
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
           <h1 className="text-[0.8125rem] font-bold tracking-tight text-[var(--dc-ink)]">{meta.title}</h1>
-          {subtitle ? (
-            <span className="rounded border border-[var(--dc-line)] bg-[var(--dc-panel-2)] px-1.5 py-0.5 text-[0.75rem] mono font-medium text-[var(--dc-ink-3)]">
-              {subtitle}
-            </span>
-          ) : null}
           {meta.description ? (
             <span className="text-[0.8125rem] text-[var(--dc-ink-3)]">{meta.description}</span>
           ) : null}

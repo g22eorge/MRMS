@@ -92,7 +92,7 @@ async function expectPanelOnScreen(page: Page, submitLabel: string) {
 }
 
 const CONTROLS = [
-  { path: "/finance/expenses", trigger: "+ Record Expense", heading: "Record Business Expense", submit: "Save Expense" },
+  { path: "/finance/expenses", trigger: "Record expense", heading: "Record Business Expense", submit: "Save Expense" },
   // Reworded with the Finance redesign (plain words, no "template").
   { path: "/finance/tax-rates", trigger: "Add tax rate", heading: "New tax rate", submit: "Save tax rate" },
   { path: "/finance/recurring", trigger: "New recurring invoice", heading: "New recurring invoice", submit: "Save recurring invoice" },
@@ -124,7 +124,7 @@ test("/finance/expenses: a rejected expense says why, inside the panel", async (
   await page.goto("/finance/expenses");
   await page.waitForLoadState("networkidle");
 
-  await page.getByRole("button", { name: "+ Record Expense" }).click();
+  await page.getByRole("button", { name: "Record expense", exact: true }).click();
   await expectPanelOnScreen(page, "Save Expense");
 
   // Whitespace passes the HTML `required` attribute and is trimmed to "" by the

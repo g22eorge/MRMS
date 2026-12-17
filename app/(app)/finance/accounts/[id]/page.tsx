@@ -1,4 +1,5 @@
 import { RecordAddress } from "@/components/routing/RecordAddress";
+import { docNo } from "@/lib/document-number-display";
 import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
@@ -213,7 +214,7 @@ export default async function AccountLedgerPage({
     .slice(-6)
     .reverse()
     .map((r) => ({
-      label: `${r.journalEntry.entryNumber}, ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
+      label: `${docNo(r.journalEntry.entryNumber)}, ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
       at: new Date(r.journalEntry.date).toLocaleDateString("en-UG", {
         day: "numeric",
         month: "short",
@@ -298,7 +299,7 @@ export default async function AccountLedgerPage({
                   cell: (row) =>
                     !row.journalEntry ? null : (
                       <Link href={entryHref(row.journalEntry.id)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
-                        {row.journalEntry.entryNumber}
+                        {docNo(row.journalEntry.entryNumber)}
                       </Link>
                     ),
                 },
@@ -314,7 +315,7 @@ export default async function AccountLedgerPage({
                         <p className="text-[0.75rem] text-[var(--ink-muted)] 2xl:hidden">
                           {rowDate(row)},{" "}
                           <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)] hover:underline">
-                            {row.journalEntry.entryNumber}
+                            {docNo(row.journalEntry.entryNumber)}
                           </Link>
                         </p>
                         {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
@@ -381,14 +382,14 @@ export default async function AccountLedgerPage({
                       screen, so the label takes one cell and the spacer the rest. */}
                   <td className="px-4 py-3 font-bold text-[var(--ink)]">Totals</td>
                   <td colSpan={3} className="hidden 2xl:table-cell" />
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[var(--ink)]">
                     {formatMoney(totalDebit, currency)}
                   </td>
-                  <td className="px-4 py-3 text-right font-bold tabular-nums text-[var(--ink-muted)]">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[var(--ink-muted)]">
                     {formatMoney(totalCredit, currency)}
                   </td>
                   <td
-                    className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${
+                    className={`whitespace-nowrap px-4 py-3 text-right text-sm font-bold tabular-nums ${
                       closingBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
                     }`}
                   >
@@ -414,7 +415,7 @@ export default async function AccountLedgerPage({
                       <p className="min-w-0 [overflow-wrap:anywhere]">
                         {rowDate(row)},{" "}
                         <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)]">
-                          {row.journalEntry.entryNumber}
+                          {docNo(row.journalEntry.entryNumber)}
                         </Link>
                       </p>
                       <p className={`shrink-0 tabular-nums ${row.runningBalance >= 0 ? "" : "text-red-600 dark:text-red-400"}`}>

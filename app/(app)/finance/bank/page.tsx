@@ -2,7 +2,6 @@
 import { canFollow } from "@/lib/nav/page-guards";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { BankTransactionType } from "@prisma/client";
@@ -11,7 +10,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
+import { RowActionsMenu, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { can } from "@/lib/permissions";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
@@ -302,28 +301,29 @@ export default async function BankPage({
   // The other things to do here; a laptop gets them in the toolbar, a phone under it.
   const otherActions = activeAccount ? (
     <>
-      <a
-        href={`/api/lists/export?${new URLSearchParams({ type: "bank-transactions", account: activeAccount.id, ...(txperiod ? { txperiod } : {}), ...(q ? { q } : {}) }).toString()}`}
-        className={quietButton}
-        title="Download the transactions in this list as a spreadsheet file"
-      >
-        Export
-      </a>
-      {canFollow("/finance/accounts", user) ? <Link href="/finance/accounts" className={quietButton}>Ledger accounts</Link> : null}
       <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
-      {activeAccount.ledgerCode ? null : <RowActionsMenu label="Account actions">
-        <MenuDestructiveRow>
-          <form action={deleteBankAccount}>
-            <input type="hidden" name="id" value={activeAccount.id} />
-            <ConfirmSubmitButton
-              message="Delete this bank account and all its transactions?"
-              className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
-            >
-              Delete bank account
-            </ConfirmSubmitButton>
-          </form>
-        </MenuDestructiveRow>
-      </RowActionsMenu>}
+      <RowActionsMenu label="Account actions">
+        <MenuActionLink
+          href={`/api/lists/export?${new URLSearchParams({ type: "bank-transactions", account: activeAccount.id, ...(txperiod ? { txperiod } : {}), ...(q ? { q } : {}) }).toString()}`}
+          icon="download"
+        >
+          Export these transactions
+        </MenuActionLink>
+        {canFollow("/finance/accounts", user) ? <MenuActionLink href="/finance/accounts" icon="open">Ledger accounts</MenuActionLink> : null}
+        {activeAccount.ledgerCode ? null : (
+          <MenuDestructiveRow>
+            <form action={deleteBankAccount}>
+              <input type="hidden" name="id" value={activeAccount.id} />
+              <ConfirmSubmitButton
+                message="Delete this bank account and all its transactions?"
+                className="w-full px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-500/10 dark:text-red-400"
+              >
+                Delete bank account
+              </ConfirmSubmitButton>
+            </form>
+          </MenuDestructiveRow>
+        )}
+      </RowActionsMenu>
     </>
   ) : null;
 
@@ -399,7 +399,7 @@ export default async function BankPage({
                           {acc.bankName}
                           {acc.accountNumber ? <>, <span className="mono">{acc.accountNumber}</span></> : null}
                         </p>
-                        <p className="shrink-0 tabular-nums">{acc._count.transactions} transactions</p>
+                        <p className="shrink-0 tabular-nums">{acc._count.transactions} {acc._count.transactions === 1 ? "transaction" : "transactions"}</p>
                       </div>
                       {acc.ledgerCode === "1010" || acc.ledgerCode === "1020" || acc.ledgerCode === "1030" ? (
                         <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)]">
@@ -572,7 +572,7 @@ export default async function BankPage({
                   tableFooter={
                     <tr>
                       <td colSpan={2} className="px-4 py-2.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">
-                        {transactions.length} transactions{q ? " (filtered)" : ""}
+                        {transactions.length} {transactions.length === 1 ? "transaction" : "transactions"}{q ? " (filtered)" : ""}
                       </td>
                       <td className="px-4 py-2.5 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                         {formatMoney(txCreditsTotal, currency)}
@@ -612,7 +612,7 @@ export default async function BankPage({
                         </div>
                         {i === pageTransactions.length - 1 && (
                           <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-xs font-semibold">
-                            <span className="text-[var(--ink-muted)]">{transactions.length} transactions{q ? " (filtered)" : ""}</span>
+                            <span className="text-[var(--ink-muted)]">{transactions.length} {transactions.length === 1 ? "transaction" : "transactions"}{q ? " (filtered)" : ""}</span>
                             <span className="text-[var(--ink)]">{formatMoney(activeAccount.currentBalance, currency)}</span>
                           </div>
                         )}

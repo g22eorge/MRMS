@@ -15,14 +15,9 @@ export function OnboardingChecklist({ status }: { status: OnboardingStatus }) {
   const next = status.steps.find((s) => !s.done);
 
   return (
-    <section className="dc-card mb-5 overflow-hidden">
+    <section className="dc-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dc-line)] px-5 py-3.5">
-        <div>
-          <p className="text-[0.875rem] font-bold text-[var(--dc-ink)]">Get started</p>
-          <p className="mt-0.5 text-[0.75rem] text-[var(--dc-ink-3)]">
-            A few steps to finish setting up.
-          </p>
-        </div>
+        <p className="text-[0.875rem] font-bold text-[var(--dc-ink)]">Get started</p>
         <div className="flex items-center gap-2.5">
           <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--dc-line)]" role="presentation">
             <div
@@ -37,45 +32,26 @@ export function OnboardingChecklist({ status }: { status: OnboardingStatus }) {
       </div>
 
       <ul className="divide-y divide-[var(--dc-line)]">
-        {status.steps.map((step) => {
-          const isNext = !step.done && step.id === next?.id;
-          return (
-            <li key={step.id} className="flex items-center gap-3 px-5 py-3">
-              <span
-                aria-hidden="true"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[0.75rem] font-bold ${
-                  step.done
-                    ? "border-[var(--dc-good)] bg-[var(--dc-good)]/15 text-[var(--dc-good)]"
-                    : "border-[var(--dc-line)] text-[var(--dc-ink-3)]"
-                }`}
-              >
-                {step.done ? "✓" : ""}
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <p className={`text-[0.8125rem] font-semibold ${step.done ? "text-[var(--dc-ink-2)] line-through" : "text-[var(--dc-ink)]"}`}>
-                  {step.title}
-                </p>
-                <p className="text-[0.75rem] text-[var(--dc-ink-3)]">{step.description}</p>
-              </div>
-
-              {step.done ? (
-                <span className="shrink-0 text-[0.75rem] font-semibold text-[var(--dc-good)]">Done</span>
-              ) : (
-                <Link
-                  href={step.href}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${
-                    isNext
-                      ? "dc-btn"
-                      : "border border-[var(--dc-line)] text-[var(--dc-ink-2)] hover:text-[var(--dc-ink)]"
-                  }`}
-                >
-                  {step.cta}
-                </Link>
-              )}
-            </li>
-          );
-        })}
+        {/* Finished steps drop off; the count above says how many. */}
+        {status.steps.filter((step) => !step.done).map((step) => (
+          <li key={step.id} className="flex items-center gap-3 px-5 py-3">
+            <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full border border-[var(--dc-line)]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[0.8125rem] font-semibold text-[var(--dc-ink)]">{step.title}</p>
+              <p className="text-[0.75rem] text-[var(--dc-ink-3)] max-sm:hidden">{step.description}</p>
+            </div>
+            <Link
+              href={step.href}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${
+                step.id === next?.id
+                  ? "dc-btn"
+                  : "border border-[var(--dc-line)] text-[var(--dc-ink-2)] hover:text-[var(--dc-ink)]"
+              }`}
+            >
+              {step.cta}
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );

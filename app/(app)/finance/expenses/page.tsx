@@ -33,7 +33,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { enumLabel } from "@/lib/labels";
-import { FilterDisclosure, filterCtrl, quietLink } from "../../payout-followups/toolbar-parts";
+import { FilterDisclosure, filterCtrl } from "../../payout-followups/toolbar-parts";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -816,14 +816,16 @@ export default async function ExpensesPage({ searchParams }: Props) {
     : periodFilter === "last_month" ? { month: `${prevMonthStart.getFullYear()}-${pad(prevMonthStart.getMonth() + 1)}`, words: "last month's" }
     : { month: String(thisYear), words: "this year's" };
   const otherLinks = (
-    <>
-      <Link href="/finance/recurring-expenses" className={quietLink}>Repeating expenses</Link>
-      <Link href="/finance/reports/pl" className={quietLink}>Profit and loss</Link>
+    <RowActionsMenu label="More">
+      <MenuActionLink href="/finance/recurring-expenses" icon="calendar">Repeating expenses</MenuActionLink>
+      <MenuActionLink href="/finance/reports/pl" icon="open">Profit and loss</MenuActionLink>
       {/* Same rule as /api/reports/export for expenses: operations staff see the list but not the file. */}
       {can.runFinancialReports(user) ? (
-  <a href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} className={quietLink} title={`Download ${exportPeriod.words} expenses as a spreadsheet file`}>Export</a>
+        <MenuActionLink href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} icon="download">
+          Export {exportPeriod.words} expenses
+        </MenuActionLink>
       ) : null}
-    </>
+    </RowActionsMenu>
   );
   const dialogProps = {
     action: createExpenseAction,

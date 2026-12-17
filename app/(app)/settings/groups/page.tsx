@@ -251,7 +251,6 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     <Disclosure>
     <section className="space-y-4">
       <div className={`${cardClass} flex flex-wrap items-center gap-2 px-3 py-2`}>
-        <Link href="/settings/users" className="btn-premium-secondary rounded-lg px-3 py-2 text-[0.8125rem] font-semibold">Users</Link>
         <div className="ml-auto">
           <DisclosureButton
             label="New group"
@@ -414,13 +413,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
                 </form>
               </div>
             </>
-          ) : (
+          ) : groups.length > 0 ? (
             <div className={cardClass}>
-              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
-                {groups.length === 0 ? "Use New group to add the first one." : "Choose a group from the list."}
-              </p>
+              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Choose a group from the list.</p>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </section>

@@ -1,4 +1,6 @@
 
+import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
+import { StatusSelect } from "@/components/shared/StatusFilter";
 import Link from "next/link";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { StatCards } from "@/components/ui/StatCards";
@@ -69,7 +71,11 @@ export default async function CashFlowPage({
 
   // Year / month selector arrays
   const yearOptions = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
-  const monthOptions = MONTHS_SHORT.map((m, i) => ({ label: m, value: i + 1 }));
+  const cashFlowHref = (nextMode: "month" | "ytd") => {
+    const p = new URLSearchParams({ mode: nextMode, month: String(month), year: String(year) });
+    if (branchView.picked) p.set("branch", branchView.picked);
+    return `/finance/reports/cash-flow?${p.toString()}`;
+  };
 
   // ── Statement rows (for DataTable) ─────────────────────────────────────────
 
@@ -217,7 +223,6 @@ export default async function CashFlowPage({
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
   const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
-  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
   const goodText = "text-emerald-700 dark:text-emerald-400";
   const badText = "text-red-700 dark:text-red-400";
 
@@ -238,22 +243,18 @@ export default async function CashFlowPage({
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
       <div className="no-print flex flex-wrap items-center gap-2">
-        <form className="flex flex-wrap items-center gap-2" method="GET">
-          <select name="mode" aria-label="Period" defaultValue={mode} className={selectClass}>
-            <option value="month">Month</option>
-            <option value="ytd">Year to date</option>
-          </select>
-          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
-            {monthOptions.map((m) => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
-          </select>
-          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
-            {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-          {branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null}
-          <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportPeriodPicker path="/finance/reports/cash-flow" month={month} year={year} years={yearOptions} keep={{ mode, branch: branchView.picked }} />
+          <StatusSelect
+            label="Period"
+            active={mode}
+            options={[
+              { key: "month", label: "Month", href: cashFlowHref("month") },
+              { key: "ytd", label: "Year to date", href: cashFlowHref("ytd") },
+            ]}
+            className="!h-9 text-[0.8125rem] font-medium max-sm:!h-10"
+          />
+        </div>
         {branchView.showPicker ? (
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:order-last max-sm:basis-full" />
         ) : branchView.showLimitNote && branchView.branchName ? (

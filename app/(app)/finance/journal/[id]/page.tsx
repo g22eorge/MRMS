@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { docNo } from "@/lib/document-number-display";
 import { notFound, redirect } from "next/navigation";
 import type { JournalEntryStatus } from "@prisma/client";
 
@@ -267,7 +268,7 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ i
           <RecordSummaryRail
             headline={{ label: "Amount", value: formatMoney(entry.totalAmount, currency) }}
             rows={[
-              { label: "Number", value: <span className="mono">{entry.entryNumber}</span> },
+              { label: "Number", value: <span className="mono">{docNo(entry.entryNumber)}</span> },
               { label: "Date", value: entryDate },
               ...(entry.shownReference ? [{ label: "Reference", value: <span className="mono">{entry.shownReference}</span> }] : []),
               ...(entry.source ? [{ label: "From", value: entry.source.label }] : []),

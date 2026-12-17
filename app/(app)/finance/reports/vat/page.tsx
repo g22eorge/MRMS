@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { redirect } from "next/navigation";
 
 import { StatCards } from "@/components/ui/StatCards";
@@ -80,7 +81,6 @@ export default async function VatReportPage({
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
   const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
-  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
   const netVatLabel = `Net VAT ${netVatPayable >= 0 ? "payable" : "reclaimable"}`;
   const netVatColor = netVatPayable >= 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400";
 
@@ -96,20 +96,7 @@ export default async function VatReportPage({
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
       <div className="no-print flex flex-wrap items-center gap-2">
-        <form method="GET" className="flex flex-wrap items-center gap-2">
-          <input type="hidden" name="mode" value={mode} />
-          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
-            {MONTHS.map((m, i) => (
-              <option key={i} value={i + 1}>{m}</option>
-            ))}
-          </select>
-          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
-            {[year - 2, year - 1, year, year + 1].map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-          <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">View</button>
-        </form>
+        <ReportPeriodPicker path={"/finance/reports/vat"} month={month} year={year} years={[year - 2, year - 1, year, year + 1]} keep={{ mode, branch: sp.branch }} />
 
         <div className="flex rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-0.5">
           <Link

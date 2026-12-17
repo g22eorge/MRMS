@@ -173,6 +173,7 @@ Recipient | Mpokeaji | Destinataire
 Ready | Tayari | Prêt
 Ready for pickup | Tayari kuchukuliwa | Prêt à retirer
 In Repair | Inatengenezwa | En réparation
+In repair | Inatengenezwa | En réparation
 Diagnosing | Inachunguzwa | Diagnostic
 Unrepairable | Haitengenezeki | Irréparable
 Parts pending | Vipuri vinasubiriwa | Pièces en attente
@@ -434,6 +435,7 @@ Recurring | Zinazojirudia | Récurrent
 Finance Hub | Fedha | Finances
 Intake | Mapokezi | Réception
 New Job | Kazi mpya | Nouvelle réparation
+New job | Kazi mpya | Nouvelle réparation
 New Purchase Order | Oda mpya ya ununuzi | Nouveau bon de commande
 New Purchase Request | Ombi jipya la ununuzi | Nouvelle demande d'achat
 New Stock Count | Hesabu mpya ya bidhaa | Nouvel inventaire

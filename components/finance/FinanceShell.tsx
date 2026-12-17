@@ -17,19 +17,20 @@ const PAGE_PURPOSE: Record<string, string> = {
   "/finance/reports/trial-balance": "Trial balance",
   "/finance/reports/cash-flow": "Cash flow",
   "/finance/reports/vat": "VAT",
-  "/finance/reports/aged-receivables": "Aged receivables: who owes you, and for how long",
-  "/finance/expenses": "An expense reaches the books when it is paid.",
-  "/finance/bank": "Tick each line once it matches your statement or till count.",
-  "/finance/recurring": "Invoices that repeat on a schedule.",
-  "/finance/recurring-expenses": "Bills that repeat on a schedule, such as rent.",
-  "/finance/tax-rates": "Taxes you charge or pay.",
-  "/finance/accounts": "Locked accounts are used automatically.",
+  "/finance/reports/aged-receivables": "Aged receivables",
   "/finance/journal": "Most entries are written for you. Do not add payments or expenses here.",
+};
+
+// Pages with no tab of their own, and the tab they are reached from.
+const TAB_OF: Record<string, string> = {
+  "/finance/recurring-expenses": "/finance/expenses",
 };
 
 function isActive(pathname: string, href: string) {
   // The overview tab must not stay lit on every /finance/* sub-page.
   if (href === FINANCE_ROUTES.home) return pathname === href;
+  const owner = Object.keys(TAB_OF).find((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (owner) return TAB_OF[owner] === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

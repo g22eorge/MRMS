@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { buttonClasses } from "@/components/ui/Button";
+
 import { shortId } from "@/lib/routing/short-ref";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -28,11 +31,14 @@ export function MergeClientPanel({
   sourceName,
   sourceEmail,
   candidates,
+  cancelHref,
 }: {
   sourceId: string;
   sourceName: string;
   sourceEmail: string | null;
   candidates: Candidate[];
+  /** Shown as a Cancel link when the panel was opened from the record's menu. */
+  cancelHref?: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -95,7 +101,7 @@ export function MergeClientPanel({
 
   return (
     <div className="rounded-xl border border-red-500/30 bg-red-500/[0.03] p-4">
-      <p className="text-[0.75rem] font-bold text-red-500/90">Merge / de-duplicate</p>
+      <p className="text-[0.75rem] font-bold text-red-500/90">Merge into another client</p>
       <p className="mt-1 text-[0.8125rem] text-[var(--ink-muted)]">
         Fold <span className="font-semibold text-[var(--ink)]">{sourceName}</span> into another client. All its records move there and this client is removed. This cannot be undone.
       </p>
@@ -180,6 +186,9 @@ export function MergeClientPanel({
       ) : null}
 
       {error ? <p className="mt-2 text-[0.75rem] text-red-600">{error}</p> : null}
+      {cancelHref ? (
+        <Link href={cancelHref} className={buttonClasses("secondary", "sm", { className: "mt-3" })}>Cancel</Link>
+      ) : null}
     </div>
   );
 }

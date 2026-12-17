@@ -20,7 +20,7 @@ const defs = [
   // Core
   { href: "/dashboard", label: "Dashboard", shortLabel: "Home" },
   { href: "/jobs", label: "Jobs" },
-  { href: "/jobs/new", label: "New Job" },
+  { href: "/jobs/new", label: "New job" },
   { href: "/intake", label: "Intake" },
   { href: "/technicians", label: "Technicians", shortLabel: "Techs" },
   { href: "/technicians/payouts", label: "My Payouts" },
@@ -67,7 +67,7 @@ const defs = [
   { href: "/documents/templates", label: "Templates" },
 
   // Finance
-  { href: "/finance", label: "Finance Hub" },
+  { href: "/finance", label: "Finance" },
   { href: "/finance/expenses", label: "Expenses" },
   { href: "/finance/tax-rates", label: "Tax Rates" },
   { href: "/finance/recurring", label: "Recurring" },

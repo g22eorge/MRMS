@@ -13,6 +13,7 @@
  * Colour is kept for state (red, amber) and the brand accent; counts that are
  * merely informative stay in ink.
  */
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { MessagingAlertBar } from "@/app/(app)/dashboard/sections/MessagingAlertBar";
@@ -54,6 +55,8 @@ export type MobileHomeProps = {
    * greeting for any org in another timezone.
    */
   greeting: string;
+  /** Shown straight under the greeting: setup steps, Ask Duukar, own targets. */
+  belowGreeting?: ReactNode;
   needsAction: NeedsActionData;
   quickActions?: MobileQuickAction[];
   recentJobs?: { id: string; device: string; statusLabel: string; dot: string; ago: string }[];
@@ -139,6 +142,7 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
           {" · "}<span className="font-semibold text-[var(--accent)]">{p.orgName}</span>
         </p>
       </div>
+      {p.belowGreeting}
 
       {/* ── Today's money ── */}
       <Link href="/documents/receipts" className="block rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-4 pb-3 pt-4 active:bg-[var(--panel-strong)]">

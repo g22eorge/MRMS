@@ -5,6 +5,7 @@ import { useActionState } from "react";
 
 import { DisclosureClose } from "@/components/shared/DisclosureRegion";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { buttonClasses } from "@/components/ui/Button";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const labelClass = "mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]";
@@ -46,11 +47,11 @@ export function NewClientForm({ action }: { action: (formData: FormData) => Prom
             <input name="fullName" required minLength={2} defaultValue={typed.fullName} className={boxClass} />
           </label>
           <label className="block">
-            <span className={labelClass}>Phone number {star}</span>
+            <span className={labelClass}>Phone {star}</span>
             <input name="phone" required inputMode="tel" defaultValue={typed.phone} className={boxClass} />
           </label>
           <label className="block">
-            <span className={labelClass}>Email address</span>
+            <span className={labelClass}>Email</span>
             <input name="email" type="email" defaultValue={typed.email} className={boxClass} />
           </label>
           <label className="block">
@@ -75,7 +76,7 @@ export function NewClientForm({ action }: { action: (formData: FormData) => Prom
           <SubmitButton bare className="btn-premium rounded-lg px-4 py-2.5 text-[0.8125rem] font-bold">
             Save client
           </SubmitButton>
-          <DisclosureClose className="text-[0.8125rem] font-medium text-[var(--ink-muted)] underline-offset-2 hover:underline">
+          <DisclosureClose className={buttonClasses("secondary", "md")}>
             Cancel
           </DisclosureClose>
         </div>

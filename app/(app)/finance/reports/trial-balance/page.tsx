@@ -1,4 +1,5 @@
 import { canFollow } from "@/lib/nav/page-guards";
+import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { StatCards } from "@/components/ui/StatCards";
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -54,7 +55,6 @@ export default async function TrialBalancePage({
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
   const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
-  const selectClass = "min-h-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-[0.8125rem] text-[var(--ink)] sm:min-h-0 sm:py-1.5";
 
   return (
     <div className="print-area space-y-4">
@@ -66,21 +66,7 @@ export default async function TrialBalancePage({
 
       {/* ── Toolbar: period on the left, Print on the right ─────────────── */}
       <div className="no-print flex flex-wrap items-center gap-2">
-        <form method="GET" className="flex flex-wrap items-center gap-2">
-          <select name="month" aria-label="Month" defaultValue={month} className={selectClass}>
-            {MONTHS.map((m, i) => (
-              <option key={i} value={i + 1}>{m}</option>
-            ))}
-          </select>
-          <select name="year" aria-label="Year" defaultValue={year} className={selectClass}>
-            {[year - 2, year - 1, year, year + 1].map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-          <button type="submit" className="min-h-10 rounded-lg bg-[var(--accent)] px-3.5 text-[0.8125rem] font-semibold text-black sm:min-h-0 sm:py-1.5">
-            View
-          </button>
-        </form>
+        <ReportPeriodPicker path={"/finance/reports/trial-balance"} month={month} year={year} years={[year - 2, year - 1, year, year + 1]} keep={{ branch: sp.branch }} />
         <div className="ml-auto flex items-center gap-2">
           <a
             href={`/api/finance/statements/export?type=trial-balance&year=${year}&month=${month}`}

@@ -56,7 +56,8 @@ describe("the rows", () => {
     }
   });
 
-  it("folds rows with nothing to do into one line instead of a wall of zeros", () => {
-    expect(CARD).toContain("Also clear: ");
+  it("leaves out rows with nothing to do instead of a wall of zeros", () => {
+    expect(CARD).toContain("r.count > 0");
+    expect(CARD).not.toContain("Also clear: ");
   });
 });

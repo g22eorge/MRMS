@@ -46,6 +46,8 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
+import { buttonClasses } from "@/components/ui/Button";
+import { MenuActionLink, RowActionsMenu } from "@/components/shared/RowActionsMenu";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -80,7 +82,7 @@ export default async function ClientDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string; q?: string; error?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; error?: string; edit?: string; merge?: string }>;
 }) {
   const { id: ref } = await params;
   const filters = await searchParams;
@@ -188,6 +190,8 @@ export default async function ClientDetailPage({
   // De-duplication: ADMINs can merge this client into another (moves every
   // linked record, then removes this one). Candidates = the org's other clients.
   const isAdmin = user.role === "ADMIN";
+  const recordHref = `/clients/${shortId(id)}`;
+  const editing = canEdit && filters.edit === "1";
   const mergeCandidates = isAdmin
     ? await prisma.client.findMany({
         where: { orgId, id: { not: id } },
@@ -196,6 +200,8 @@ export default async function ClientDetailPage({
         take: 500,
       }).catch(() => [])
     : [];
+  const canMerge = isAdmin && mergeCandidates.length > 0;
+  const merging = canMerge && filters.merge === "1";
 
   async function updateClient(_prev: UpdateClientState, formData: FormData): Promise<UpdateClientState> {
     "use server";
@@ -232,7 +238,6 @@ export default async function ClientDetailPage({
           organization: names.organization,
           address: sanitizeOptionalText(parsed.data.address),
           accountNumber: sanitizeOptionalText(parsed.data.accountNumber),
-          notes: sanitizeOptionalText(parsed.data.notes),
         },
       });
     } catch (err) {
@@ -244,7 +249,7 @@ export default async function ClientDetailPage({
     }
 
     revalidatePath(`/clients/${id}`);
-    return { ok: true, error: null };
+    redirect(flash(`/clients/${shortId(id)}`, "Client saved"));
   }
 
   async function sendStatementAction(formData: FormData) {
@@ -370,30 +375,42 @@ export default async function ClientDetailPage({
       ) : null}
       <RecordActionBar
         backHref="/clients"
-        // The organisation is the account; the contact shows in the details below.
+        // The organisation is the account; the contact shows in the side panel.
         title={clientDisplayName(client)}
-        // The one filled button on the page.
-        secondary={canEdit && hasJobs ? (
-          <Link href={`/jobs/new?clientId=${client.id}`} className="btn-premium shrink-0 rounded-lg px-3 py-1.5 text-[0.75rem]">New repair</Link>
+        primary={canEdit && hasJobs ? (
+          <Link href={`/jobs/new?clientId=${client.id}`} className={buttonClasses("primary", "sm")}>New repair</Link>
+        ) : undefined}
+        secondary={canEdit && !editing ? (
+          <Link href={`${recordHref}?edit=1`} className={buttonClasses("secondary", "sm")}>Edit</Link>
+        ) : undefined}
+        overflow={canMerge ? (
+          <RowActionsMenu label={`Actions for ${clientDisplayName(client)}`}>
+            <MenuActionLink href={`${recordHref}?merge=1`} icon="person">Merge into another client</MenuActionLink>
+          </RowActionsMenu>
         ) : undefined}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
 
-      <ClientProfileCard
-        client={{
-          fullName: client.fullName,
-          phone: client.phone,
-          email: client.email,
-          organization: client.organization,
-          address: client.address,
-          accountNumber: client.accountNumber,
-          notes: client.notes,
-        }}
-        canEdit={canEdit}
-        action={updateClient}
-      />
+      {editing ? (
+        <ClientProfileCard
+          client={{
+            fullName: client.fullName,
+            phone: client.phone,
+            email: client.email,
+            organization: client.organization,
+            address: client.address,
+            accountNumber: client.accountNumber,
+          }}
+          cancelHref={recordHref}
+          action={updateClient}
+        />
+      ) : null}
+
+      {merging ? (
+        <MergeClientPanel sourceId={client.id} sourceName={clientDisplayName(client)} sourceEmail={client.email} candidates={mergeCandidates} cancelHref={recordHref} />
+      ) : null}
 
       {/* Repair history. Left out for a business without the repair module. */}
       {hasJobs ? (
@@ -625,7 +642,7 @@ export default async function ClientDetailPage({
         <p className={cardHead}>Notes for staff</p>
         <form action={addClientNote} className="flex flex-col gap-2 p-4">
           <label className="block">
-            <span className={labelClass}>Write a note about this client. Only staff see it.</span>
+            <span className={labelClass}>New note (only staff see it)</span>
             <textarea name="body" required className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none transition focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/20" />
           </label>
           <SubmitButton bare disabled={!notesFeatureAvailable} className="btn-premium-secondary self-start rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold disabled:opacity-60">Add note</SubmitButton>
@@ -636,8 +653,14 @@ export default async function ClientDetailPage({
             <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">Notes could not be loaded just now. Try again in a moment; if it keeps happening, tell your administrator.</p>
           ) : null}
 
+          {client.notes?.trim() ? (
+            <div className="border-b border-[var(--line)] pb-2">
+              <p className="whitespace-pre-line text-[0.8125rem] leading-relaxed text-[var(--ink)]/90 [overflow-wrap:anywhere]">{client.notes}</p>
+              <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">Earlier note</p>
+            </div>
+          ) : null}
           {client.notesEntries.length === 0 ? (
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
+            client.notes?.trim() ? null : <p className="text-[0.75rem] text-[var(--ink-muted)]">No notes yet.</p>
           ) : (
             client.notesEntries.map((note: ClientDetail["notesEntries"][number]) => (
               <div key={note.id} className="border-t border-[var(--line)] pt-2 first:border-t-0 first:pt-0">
@@ -792,14 +815,22 @@ export default async function ClientDetailPage({
         </div>
       ) : null}
 
-      {isAdmin && mergeCandidates.length > 0 ? (
-        <MergeClientPanel sourceId={client.id} sourceName={clientDisplayName(client)} sourceEmail={client.email} candidates={mergeCandidates} />
-      ) : null}
 
         </div>
 
-        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+        <div className="order-first min-w-0 lg:sticky lg:top-4 lg:self-start">
           <RecordSummaryRail
+            party={{
+              title: "Contact",
+              name: client.fullName,
+              phone: client.phone,
+              lines: [
+                client.email,
+                client.organization && client.organization !== clientDisplayName(client) ? client.organization : null,
+                client.address,
+                client.accountNumber ? `Account ${client.accountNumber}` : null,
+              ],
+            }}
             headline={statement
               ? { label: "They owe", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
               : hasJobs

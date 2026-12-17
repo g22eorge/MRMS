@@ -43,8 +43,8 @@ export function splitEvenly<G extends { rows: unknown[] }>(groups: G[]): [G[], G
 
 /**
  * "Needs action", grouped by what the reader will do: customers waiting,
- * money to collect, money out and stock, sales. Rows with nothing to do fold
- * into one "Also clear" line so the eye lands on real work, and broken
+ * money to collect, money out and stock, sales. Rows with nothing to do are
+ * left out so the eye lands on real work, and broken
  * messaging is one warning with its cause rather than a count of history.
  */
 export function NeedsActionCard({
@@ -61,7 +61,6 @@ export function NeedsActionCard({
   const live = data.groups
     .map((g) => ({ ...g, rows: g.rows.filter((r) => r.count > 0) }))
     .filter((g) => g.rows.length > 0);
-  const clear = data.groups.flatMap((g) => g.rows.filter((r) => r.count === 0).map((r) => r.label));
   const openRows = live.reduce((n, g) => n + g.rows.length, 0);
   const startHere = live[0]?.rows[0]?.key ?? null;
 
@@ -129,11 +128,8 @@ export function NeedsActionCard({
         ))}
       </div>
 
-      {clear.length > 0 ? (
-        <p className="mt-auto border-t border-[var(--dc-line)] px-2 pt-2.5 text-[0.75rem] leading-relaxed text-[var(--dc-ink-3)]">
-          {live.length === 0 ? "Nothing waiting: " : "Also clear: "}
-          {clear.map((label) => label.toLowerCase()).join(", ")}
-        </p>
+      {live.length === 0 ? (
+        <p className="px-2 py-2.5 text-[0.8125rem] text-[var(--dc-ink-3)]">Nothing waiting.</p>
       ) : null}
     </Card>
   );

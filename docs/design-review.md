@@ -1276,3 +1276,73 @@ till), Sales (hub, lead, new quotation, quotation) and Campaigns.
       stray "Tax rates" label and a text-link Cancel. (Done: Header with a back arrow to the lead, client or list; the explaining line dropped; "Change tax rates"; Cancel is a button; "Date on it" / "Good until".)
 - [x] AC4b. New quotation: the price box is too narrow for millions and the
       line total wraps ("UGX / 5,000,000"). (Done: Price and total columns widened (shared with the invoice form); the total stays on one line.)
+
+## AD. Clients, Finance, Settings and the dashboard, walked (2026-12-17)
+
+Walked on the test build at 1280x900 and 375x812: Clients (list, record, new,
+edit), Finance (hub, expenses, bank, both recurring lists, tax rates, accounts
+and one account, journal and one entry, books check, setup, the reports page
+and its six reports), Settings (every page in its menu) and the dashboard with
+Ask Duukar.
+
+### AD1. Clients
+
+- [x] AD1a. The client record is built differently from every other record:
+      a "Client details" heading with the name in a code chip, Edit inside a
+      "Client profile" card with an explaining line, no contact block, the
+      phone printed raw ("+256701100001") and not tappable. (Done: The record follows the house pattern: heading "Clients" with no chip, New repair as the main button, Edit beside it, a Contact block in the side panel with the phone formatted and tappable.)
+- [x] AD1b. Empty fields print a dash each (business name, address, account
+      number, internal notes); on a phone the card is mostly dashes. (Done: The profile card is gone; the Contact block shows only what is filled in.)
+- [x] AD1c. Two places for staff notes: an "Internal notes" field in the
+      profile and a "Notes for staff" card. (Done: Notes card only (owner's choice). The old box is no longer offered; text already in it shows at the top of the card as "Earlier note".)
+- [x] AD1d. "Merge / de-duplicate" sits open at the bottom of every record in
+      red, with its search box, though it is used rarely. (Done: Under More as "Merge into another client" (owner's choice); it opens at the top of the record, with Cancel, and still warns it cannot be undone.)
+- [x] AD1e. Edit: "Edit client profile" heading with an explaining line, "Save
+      Client" in title case. New client: Cancel is a text link; "Email
+      address" / "Phone number" where the record says "Email" / "Phone". (Done: "Edit client" with no explaining line, "Save changes", Cancel a button, and a save goes back to the record with "Client saved". New client: "Phone" / "Email", Cancel a button.)
+- [x] AD1f. The Repairs status tabs run off the card ("Re..."). (Done: Kept: the strip scrolls sideways, as every tab strip does.)
+
+### AD2. Finance
+
+- [x] AD2a. Profit and loss: the headline says "Profit UGX 325,000" and the
+      card under it says "No posted accounting entries for this period." The
+      card is the ledger, but it has no heading to say so. (Done: The card is headed "Ledger accounts, December 2026" and says "Nothing posted to the books for December 2026.")
+- [x] AD2b. An explaining line under the tabs on six pages (expenses, bank,
+      both recurring lists, tax rates, accounts). The journal's ("Do not add
+      payments or expenses here") is a warning and stays. (Done: Dropped on all six; the journal's warning stays.)
+- [x] AD2c. Recurring expenses lights the Overview tab. (Done: Lights Expenses, where Repeating expenses is reached from.)
+- [x] AD2d. The hub is headed "Finance Hub", every other page "Finance". (Done: "Finance", in the heading and the menu.)
+- [x] AD2e. Reports: the period pickers need a "View" button (lists apply on
+      choosing); cash flow orders them differently ("Month, Dec, 2026"). (Done: One picker on all six reports (components/finance/ReportPeriodPicker): month and year apply on choosing; cash flow adds its Month / Year to date dropdown after them.)
+- [x] AD2f. Bank: "1 transactions". (Done: "1 transaction".)
+- [x] AD2g. Journal entry and account ledger print whole old numbers
+      ("EAGLE-INFO-TECH/JE/2026/08/0001") that wrap; the heading uses the
+      short one. The ledger's Totals wrap in narrow columns. (Done: Short numbers in the entry's details, the ledger rows and its activity; Totals stay on one line.)
+- [x] AD2h. Expenses: "+ Record expense" carries a plus no other main button
+      has; on a phone Filters, Repeating expenses, Profit and loss and Export
+      spread over two loose rows. (Done: "Record expense"; Repeating expenses, Profit and loss and Export go under one More menu beside Filters.)
+- [x] AD2i. Bank: five buttons squeeze the search box to "Sea". (Done: Export and Ledger accounts moved under the account's More menu; the search has room.)
+
+### AD3. Settings
+
+- [x] AD3a. Page headings follow no rule: "User Management", "Settings" (on
+      groups, branches, billing, your data, AI, audit), "Comms Templates"
+      (menu: Templates); four carry a grey subtitle ("Delivery queue for
+      outbound WhatsApp and email notifications."). (Done: Every page is headed with its menu name ("Users", "Groups", "Templates", "Audit log", "AI knowledge"...), with no subtitles.)
+- [x] AD3b. Notifications opens with three link buttons (Messages sent,
+      Message wording, WhatsApp setup) that repeat the side menu under other
+      names (Outbox, Templates, WhatsApp). (Done: Removed; the side menu (on a phone, the tab strip) is the way there.)
+- [x] AD3c. Users: the name column is squeezed, names wrap word by word and
+      emails break mid-word; the audit log's emails break the same way. (Done: Name column given room; emails no longer break mid-word.)
+- [x] AD3d. Groups: a stray "Users" button, and a side card that says "Use
+      New group to add the first one." beside the empty list. (Done: Both removed; with groups, the side card says only "Choose a group from the list.")
+
+### AD4. Dashboard and Ask Duukar
+
+- [x] AD4a. The greeting and "+ New Job" come third, below Get started and the
+      overdue line; on a phone Get started fills the first screen, finished
+      steps included. (Done: Greeting and New job first, then Get started showing only the steps still to do (owner's choice), then the Ask Duukar line. On a phone each step shows its name and button only.)
+- [x] AD4b. Repair pipeline labels in title case ("Awaiting Approval", "Ready
+      for Pickup"); "New Job". (Done: "Awaiting approval", "In repair", "Ready for pickup", "New job" (translations kept).)
+- [x] AD4c. Needs action ends with a paragraph listing what else is clear. (Done: Removed; a card with nothing waiting says "Nothing waiting.")
+- [x] AD4d. Ask Duukar on a phone puts the question box under every list. (Done: The question box comes first on a phone and a tablet.)

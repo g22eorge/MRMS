@@ -153,7 +153,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     } satisfies SettingsNavItem,
     audit: {
       href: "/settings/audit",
-      label: "Audit Log",
+      label: "Audit log",
       icon: (
         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
           <path fillRule="evenodd" d="M4.75 2.5A1.75 1.75 0 0 0 3 4.25v11.5A1.75 1.75 0 0 0 4.75 17.5h10.5A1.75 1.75 0 0 0 17 15.75V7.6a1.75 1.75 0 0 0-.5-1.23l-3.37-3.37a1.75 1.75 0 0 0-1.24-.5H4.75Zm1.5 6.25a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5h-7Zm0 3a.75.75 0 0 0 0 1.5h4a.75.75 0 0 0 0-1.5h-4Z" clipRule="evenodd" />
@@ -162,7 +162,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     } satisfies SettingsNavItem,
     ai: {
       href: "/settings/ai",
-      label: "AI Knowledge",
+      label: "AI knowledge",
       icon: (
         <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
           <path d="M10 2.5a.75.75 0 0 1 .7.48l1.02 2.65 2.65 1.02a.75.75 0 0 1 0 1.4l-2.65 1.02-1.02 2.65a.75.75 0 0 1-1.4 0L8.28 9.07 5.63 8.05a.75.75 0 0 1 0-1.4l2.65-1.02L9.3 2.98A.75.75 0 0 1 10 2.5ZM4.5 12.5a.6.6 0 0 1 .56.38l.5 1.3 1.3.5a.6.6 0 0 1 0 1.12l-1.3.5-.5 1.3a.6.6 0 0 1-1.12 0l-.5-1.3-1.3-.5a.6.6 0 0 1 0-1.12l1.3-.5.5-1.3a.6.6 0 0 1 .56-.38Z" />

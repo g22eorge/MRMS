@@ -139,15 +139,25 @@ export default async function DashboardPage({
   // established workspace nothing.
   const onboarding = orgId ? await getOnboardingStatus(orgId, { role: user.role, permissions: user.permissions ?? [] }).catch(() => null) : null;
 
-  // Everyone but an outside technician sees their own leads and targets,
-  // under their dashboard's title (sections/my-progress-slot.tsx).
-  if (user.role !== "TECHNICIAN_EXTERNAL") {
-    fillMyProgressSlot(<MyProgress orgId={orgId} userId={user.id} baseCurrency={org.baseCurrency} zone={org.timezone} />);
-  }
+  // Under each dashboard's greeting (sections/my-progress-slot.tsx): the
+  // setup steps still to do, the Ask Duukar line and, for everyone but an
+  // outside technician, their own leads and targets.
+  fillMyProgressSlot(
+    <>
+      {onboarding ? <OnboardingChecklist status={onboarding} /> : null}
+      {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (
+        <Suspense fallback={<AskDuukarLineLoading />}>
+          <AskDuukarLine orgId={orgId} modules={enabledModules as Set<string>} branch={branch} viewer={permissionUser} />
+        </Suspense>
+      ) : null}
+      {user.role !== "TECHNICIAN_EXTERNAL" ? (
+        <MyProgress orgId={orgId} userId={user.id} baseCurrency={org.baseCurrency} zone={org.timezone} />
+      ) : null}
+    </>,
+  );
 
   return (
     <div className="calm-scope">
-      {onboarding ? <OnboardingChecklist status={onboarding} /> : null}
       {branchView.showPicker ? (
         <div className="mb-3 flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={pickedBranch} className="max-sm:flex-1" />
@@ -163,11 +173,6 @@ export default async function DashboardPage({
       {user.role === "ADMIN" && enabledModules.has("INVOICING") && !org.access.isSuspended ? (
         <Suspense fallback={null}>
           <PlanLimitLine orgId={orgId} kind="documents" seePlans className="mb-5" />
-        </Suspense>
-      ) : null}
-      {enabledModules.has("REPORTS") && canFollow("/ai-insights", permissionUser) ? (
-        <Suspense fallback={<AskDuukarLineLoading />}>
-          <AskDuukarLine orgId={orgId} modules={enabledModules as Set<string>} branch={branch} viewer={permissionUser} />
         </Suspense>
       ) : null}
       {content}

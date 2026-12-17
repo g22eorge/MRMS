@@ -62,7 +62,7 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
         onClick={() => setOpen(true)}
         className={triggerClassName ?? "btn-premium cursor-pointer rounded-lg px-3 py-1.5 text-[0.75rem]"}
       >
-        + Record expense
+        Record expense
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} size="md" ariaLabel="Record business expense">

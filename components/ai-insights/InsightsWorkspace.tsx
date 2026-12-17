@@ -15,8 +15,9 @@ import {
  * own, so the number being asked about stays in view. The split is draggable
  * because the right ratio depends on whether you are reading or asking.
  *
- * Below the xl breakpoint this is a plain stack with the question card last:
- * dragging a divider is a pointer gesture, and on a phone it steals the scroll.
+ * Below the xl breakpoint this is a plain stack with the question card first,
+ * since asking is what the page is for: dragging a divider is a pointer
+ * gesture, and on a phone it steals the scroll.
  */
 export function InsightsWorkspace({
   figures,
@@ -27,10 +28,10 @@ export function InsightsWorkspace({
 }) {
   return (
     <>
-      {/* Small and medium screens: one column, question card last. */}
+      {/* Small and medium screens: one column, question card first. */}
       <div className="min-w-0 space-y-4 xl:hidden">
-        {figures}
         {copilot}
+        {figures}
       </div>
 
       {/* Desktop: draggable split, each side scrolling on its own.

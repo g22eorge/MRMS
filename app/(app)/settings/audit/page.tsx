@@ -122,11 +122,11 @@ export default async function SettingsAuditPage({
           {
             key: "actor",
             header: "Who",
-            className: "align-top text-[0.75rem] text-[var(--ink-muted)]",
+            className: "min-w-[11rem] align-top text-[0.75rem] text-[var(--ink-muted)]",
             cell: (event) => {
               const actor = event.actorUserId ? actorMap.get(event.actorUserId) : null;
               return actor ? (
-                <span className="[overflow-wrap:anywhere]">{actor.name}<br /><span className="mono">{actor.email}</span></span>
+                <span>{actor.name}<br /><span className="break-all">{actor.email}</span></span>
               ) : (
                 event.actorUserId ?? "-"
               );

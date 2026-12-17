@@ -174,7 +174,7 @@ describe("screens every business shares follow the modules it chose", () => {
     const list = readFileSync("app/(app)/clients/page.tsx", "utf8");
     expect(list).toContain("...(hasJobs ? [{");
     const detail = readFileSync("app/(app)/clients/[id]/page.tsx", "utf8");
-    expect(detail).toContain("secondary={canEdit && hasJobs ? (");
+    expect(detail).toContain("primary={canEdit && hasJobs ? (");
     expect(detail).toContain("{hasJobs ? (");
   });
 });

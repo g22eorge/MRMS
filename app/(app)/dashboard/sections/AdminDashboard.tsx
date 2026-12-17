@@ -184,8 +184,8 @@ export async function AdminDashboard({
         quickActions={quickActions}
         recentJobs={recentJobs}
         showRepairs={hasJobs}
+        belowGreeting={<MyProgressSlot />}
       />
-      <div className="lg:hidden"><MyProgressSlot /></div>
 
       {/* ════════ Desktop dashboard — calm layout (hidden on mobile) ════════ */}
       <div className="dash-cal hidden lg:flex lg:flex-col lg:gap-6">
@@ -198,7 +198,7 @@ export async function AdminDashboard({
           </div>
           {canCreateJob ? (
             <Link href="/jobs/new" className="dc-btn ml-auto inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.8125rem] font-semibold">
-              + {routeLabel("/jobs/new")}
+              {routeLabel("/jobs/new")}
             </Link>
           ) : null}
         </div>
