@@ -417,7 +417,7 @@ sets up `prisma/test.db` and runs each file in its own process via
 `scripts/run-unit-tests.mjs`; a green run there means something. `bun test
 <single-file>` is fine for one file.
 
-`bun run predeploy:check` uses its own database, `mrms_gate` on the scratch
+`bun run predeploy:check` uses its own database, `mrms_gate_test` on the scratch
 server (5434), which it creates and reseeds with the demo data on every run.
 It does not share `mrms_scratch` with the unit tests: their leftover `TEST-`
 jobs used to fail its data-integrity step. The end-to-end suite (`bun run

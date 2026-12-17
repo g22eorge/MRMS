@@ -29,15 +29,21 @@ if (process.env.PROD !== "true") {
   // mrms_scratch with the unit tests, whose leftover TEST- jobs (no audit
   // entries, no bill) failed the data-integrity step for reasons that had
   // nothing to do with the code being checked.
+  //
+  // The name ends in _test on purpose: the browser tests' clean-up
+  // (tests/e2e/fixtures/destroy-org.ts) and the test-only sign-in limit switch
+  // (authRateLimitBypassed in lib/rate-limit.ts) both act only on a database
+  // named as a test one. As mrms_gate both refused it, and 18 browser tests
+  // failed on clean-up and on sign-ins refused for too many attempts.
   const GATE_SERVER = "postgresql://mrms:mrms_dev_password@localhost:5434";
   if (!process.env.PREDEPLOY_DATABASE_URL) {
     // Fails harmlessly when the database is already there.
     spawnSync("bunx", ["prisma", "db", "execute", "--url", `${GATE_SERVER}/postgres`, "--stdin"], {
-      input: 'CREATE DATABASE "mrms_gate";',
+      input: 'CREATE DATABASE "mrms_gate_test";',
       stdio: ["pipe", "ignore", "ignore"],
     });
   }
-  process.env.DATABASE_URL = process.env.PREDEPLOY_DATABASE_URL ?? `${GATE_SERVER}/mrms_gate?schema=public`;
+  process.env.DATABASE_URL = process.env.PREDEPLOY_DATABASE_URL ?? `${GATE_SERVER}/mrms_gate_test?schema=public`;
   process.env.BETTER_AUTH_SECRET ??= "predeploy-local-better-auth-secret-32-chars";
   process.env.NEXT_PUBLIC_APP_URL ??= "http://127.0.0.1:4020";
   process.env.BETTER_AUTH_URL ??= process.env.NEXT_PUBLIC_APP_URL;
