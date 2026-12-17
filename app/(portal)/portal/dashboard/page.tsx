@@ -13,12 +13,6 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
 
-const ROLE_LABEL: Record<string, string> = {
-  ORG_ADMIN: "Organization Administrator",
-  IT_OFFICER: "IT Officer",
-  MEMBER: "Member",
-};
-
 // Shared with the staff dashboard rather than restated here. This list had
 // omitted IN_EXTERNAL_REPAIR, so a client whose device had gone to an external
 // repairer saw it drop out of their active jobs — the job had not stalled, the
@@ -54,8 +48,7 @@ export default async function PortalDashboardPage() {
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
       <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="dashboard" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
       <div>
-        <h1 className="text-xl font-black text-[var(--ink)]">Welcome, {portalUser.name}</h1>
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">{companyName} · {ROLE_LABEL[portalUser.role] ?? portalUser.role}</p>
+        <h1 className="text-xl font-black text-[var(--ink)]">Welcome, {portalUser.name.split(" ")[0]}</h1>
       </div>
 
       {/* Summary */}
@@ -122,9 +115,10 @@ export default async function PortalDashboardPage() {
       </div>
       ) : null}
 
-      <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">
-        You are viewing repairs for {companyName} only.
-      </p>
+      {/* Said only where the login switches between accounts. */}
+      {accessibleClients.length > 1 ? (
+        <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">Repairs for {companyName}.</p>
+      ) : null}
     </div>
   );
 }

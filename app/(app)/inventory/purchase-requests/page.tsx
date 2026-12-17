@@ -237,9 +237,8 @@ export default async function PurchaseRequestsPage({
         extra={exportLink}
         primary={<Link href="/inventory/purchase-requests/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New request</Link>}
         phonePrimary={<Link href="/inventory/purchase-requests/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New request</Link>}
+        phoneExtra={<>{exportLink}</>}
       />
-      {/* The toolbar shows sort and export on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{exportLink}</div>
 
       <DataTable stickyHeader
         rows={requests}

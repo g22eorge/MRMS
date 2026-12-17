@@ -1390,3 +1390,66 @@ Payables. Four small items left over from AD are at the end.
 - [x] AE5c. Outbox and Templates each repeat the side menu with a "My
       notifications" button. (Done: Removed from both; Templates keeps only its two admin actions.)
 - [x] AE5d. Dashboard: the "Owed, no due date" line is cut off. (Done: The line under it gives only the number of invoices.)
+
+
+## AF. What clients see, walked (2026-12-17)
+
+Walked on the test build at 1280x900 and 375x812, signed out: the repair form
+on the home page (all three steps, not sent), the status page and one repair on
+it, the complaint form, and the client portal (sign-in, first password,
+dashboard, repairs and one repair, new repair, documents, complaints) with a
+test portal login. The repair form needs nothing. The phone list toolbar is at
+the end.
+
+### AF1. Status page
+
+- [x] AF1a. Title Case throughout ("Repair Status Tracker", "Job Number",
+      "Est. Time", "Awaiting Approval", "In Repair", "Ready for Pickup").
+      (Done: sentence case throughout: "Repair status", "Job number", "Estimated time", "Wait time".)
+- [x] AF1b. Its steps are worded differently from the portal's for the same
+      repair ("Diagnosing" / "Diagnosis", "Awaiting Approval" / "Awaiting your
+      approval", "Ready for Pickup" / "Ready for collection").
+      (Done: the status page reads the portal's words from `lib/portal/status-label.ts`: Received, Diagnosis, Awaiting your approval, In repair, Ready for collection, Completed.)
+- [x] AF1c. The job number box has no label tied to it; a screen reader reads
+      the placeholder.
+      (Checked: the box already has a label tied to it, "Job number"; nothing to change.)
+- [x] AF1d. The browser tab says "Duukar" on every client page, not the
+      business's name.
+      (Done: `lib/client-tab-title.ts`. Status, complaint, rating and portal tabs read "<page> | <business>": the job's or login's business, Eagle Info Solutions on care, the page alone where neither is known.)
+
+### AF2. Complaint form
+
+- [x] AF2a. Title Case ("Submit a Complaint", "Your Job Reference", "Your
+      Details", "Complaint Details", "Submit Complaint").
+      (Done: "Make a complaint", "Your details", "Your complaint", "Send complaint", "Complaint received".)
+- [x] AF2b. Name, phone, email, details and resolution have no labels, only
+      placeholders that vanish as the client types.
+      (Done: every field has a visible label; placeholders removed.)
+- [x] AF2c. The page never says which business it is for.
+      (Done: the heading already names the business when the link carries a job and on care; the tab title now does too.)
+
+### AF3. Portal
+
+- [x] AF3a. Sign-in says "Use the credentials your service provider gave you"
+      and "Ask your service provider"; the business has a name.
+      (Done: "<business> · Client portal"; the credentials line removed; trouble line asks the business by name.)
+- [x] AF3b. The client's name appears three times at the top of the dashboard.
+      (Done: "Welcome, <first name>"; the header shows the name once, and the account only when it differs.)
+- [x] AF3c. On a phone the menu wraps onto two rows with Sign out among the
+      tabs.
+      (Done: Change password and Sign out sit in the header line; the four tabs are one row that scrolls sideways.)
+- [x] AF3d. "+ Submit a repair"; the new-repair page is narrower than the
+      others, so the menu jumps.
+      (Done: "Submit a repair"; the new-repair page is as wide as the others.)
+- [x] AF3e. Explaining lines: "You are viewing repairs for ... only",
+      "Showing documents for ... only", "Your quotations, invoices, purchases
+      and receipts appear here", "Report an issue with a repair or our
+      service. ... will follow up", "We hope it stays that way".
+      (Done: removed, except "Repairs for ..." / "Documents for ..." where the login switches between accounts.)
+
+### AF4. Phone list toolbar
+
+- [x] AF4a. On a phone, Collections, Payables, Expenses and seven other lists
+      put Export, Filters or More on a row of their own under the status
+      dropdown, mostly empty.
+      (Done: `phoneExtra` on DocListToolbar puts Export, Filters and More beside the status dropdown on nine lists. Sales and the journal keep their own row: their control is too wide to share it.)

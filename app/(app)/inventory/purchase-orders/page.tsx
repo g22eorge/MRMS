@@ -286,9 +286,8 @@ export default async function PurchaseOrdersPage({
         extra={otherLinks}
         primary={<Link href="/inventory/purchase-orders/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New order</Link>}
         phonePrimary={<Link href="/inventory/purchase-orders/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New order</Link>}
+        phoneExtra={<>{otherLinks}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherLinks}</div>
 
       <DataTable stickyHeader
         rows={orders}

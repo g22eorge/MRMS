@@ -667,9 +667,8 @@ export default async function PayablesPage({
         extra={<>{filterPanel}{exportLink}</>}
         primary={canAddBill ? <Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New bill</Link> : null}
         phonePrimary={canAddBill ? <Link href="/inventory/supplier-bills/new" className="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold">New bill</Link> : null}
+        phoneExtra={<>{exportLink}{filterPanel}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="relative flex flex-wrap items-center justify-end gap-2 lg:hidden">{exportLink}{filterPanel}</div>
 
       {/* Everything, one age group chosen: pay the whole group in one go, on
           the branch shown (the action checks the branch it is sent). */}

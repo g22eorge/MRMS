@@ -128,8 +128,7 @@ export default async function PortalComplaintsPage({
       <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="complaints" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="mb-3">
-        <h1 className="text-lg font-black text-[var(--ink)]">Complaints &amp; feedback</h1>
-        <p className="text-[0.8125rem] text-[var(--ink-muted)]">Report an issue with a repair or our service — {org.name}&rsquo;s team will follow up.</p>
+        <h1 className="text-lg font-black text-[var(--ink)]">Complaints</h1>
       </div>
 
       {submitted ? (
@@ -184,7 +183,7 @@ export default async function PortalComplaintsPage({
       <div className="mt-5">
         <p className="mb-2 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Your complaints</p>
         {complaints.length === 0 ? (
-          <div className="dc-card px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No complaints on record. We hope it stays that way.</div>
+          <div className="dc-card px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No complaints yet.</div>
         ) : (
           <div className="dc-card divide-y divide-[var(--line)] overflow-hidden">
             {complaints.map((c) => (

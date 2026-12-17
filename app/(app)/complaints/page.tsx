@@ -300,9 +300,8 @@ export default async function ComplaintsPage({
               active: (filterStatus ?? "") === key,
             }))}
             extra={feedbackLink}
+            phoneExtra={<>{feedbackLink}</>}
           />
-          {/* The toolbar shows this on a laptop only; a phone gets it here. */}
-          <div className="flex lg:hidden">{feedbackLink}</div>
         </>
       }
     >

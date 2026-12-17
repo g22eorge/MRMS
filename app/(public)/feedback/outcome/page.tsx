@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clientTabTitle } from "@/lib/client-tab-title";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -13,7 +14,11 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your complaint", robots: { index: false, follow: false } };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ c?: string }> }): Promise<Metadata> {
+  const c = (await searchParams).c?.trim();
+  const owner = c ? await prisma.complaint.findFirst({ where: { complaintNumber: c }, select: { org: { select: { name: true } } } }) : null;
+  return { title: await clientTabTitle("Your complaint", owner?.org?.name), robots: { index: false, follow: false } };
+}
 
 /** The complaint an outcome link points at, or null when the key is not the one sent for it. */
 async function complaintForLink(complaintNumber: string, key: string) {

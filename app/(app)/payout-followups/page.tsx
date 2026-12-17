@@ -360,9 +360,8 @@ export default async function PayoutFollowupsPage({
         navLabel="Show"
         tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
         extra={<>{filterPanel}{exportLink}</>}
+        phoneExtra={<>{exportLink}{filterPanel}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="relative flex flex-wrap items-center justify-end gap-2 lg:hidden">{exportLink}{filterPanel}</div>
 
       {/* ── Unpaid invoices ────────────────────────────────────────────────── */}
       {activeTab === "invoices" && canSeeInvoices && (

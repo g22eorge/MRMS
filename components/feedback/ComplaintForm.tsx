@@ -16,6 +16,7 @@ export type ComplaintFormValues = {
 
 export type ComplaintFormState = { error: string; values: ComplaintFormValues } | null;
 
+const labelText = "mb-1 block text-[0.75rem] font-semibold text-[var(--ink)]";
 const field =
   "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50";
 
@@ -53,35 +54,54 @@ export function ComplaintForm({
       ) : null}
 
       <div className="dc-card p-4 space-y-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Your Job Reference</p>
-        <input name="jobNumber" aria-label="Job number" defaultValue={typed?.jobNumber ?? jobNumber} required className={`${field} mono`} />
+        <label className="block">
+          <span className={labelText}>Job number</span>
+          <input name="jobNumber" defaultValue={typed?.jobNumber ?? jobNumber} required className={`${field} mono`} />
+        </label>
       </div>
 
       <div className="dc-card p-4 space-y-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Your Details</p>
-        <input name="clientName" aria-label="Full name" defaultValue={typed?.clientName} placeholder="Full name *" required maxLength={120} className={field} />
-        <input name="clientPhone" aria-label="Phone number" defaultValue={typed?.clientPhone} placeholder="Phone number *" required maxLength={30} className={field} />
-        <input name="clientEmail" aria-label="Email" defaultValue={typed?.clientEmail} placeholder="Email (optional)" maxLength={200} className={field} />
+        <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Your details</p>
+        <label className="block">
+          <span className={labelText}>Full name</span>
+          <input name="clientName" defaultValue={typed?.clientName} required maxLength={120} autoComplete="name" className={field} />
+        </label>
+        <label className="block">
+          <span className={labelText}>Phone number</span>
+          <input name="clientPhone" type="tel" defaultValue={typed?.clientPhone} required maxLength={30} autoComplete="tel" className={field} />
+        </label>
+        <label className="block">
+          <span className={labelText}>Email <span className="font-normal text-[var(--ink-muted)]">(optional)</span></span>
+          <input name="clientEmail" type="email" defaultValue={typed?.clientEmail} maxLength={200} autoComplete="email" className={field} />
+        </label>
       </div>
 
       <div className="dc-card p-4 space-y-3">
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Complaint Details</p>
-        {/* Keyed: React puts a select back to its first default after a send. */}
-        <select key={category} name="category" aria-label="What it is about" defaultValue={category} className={field}>
-          {categories.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <textarea name="description" aria-label="Your complaint" defaultValue={typed?.description} placeholder="Describe your complaint in detail *" required rows={4} className={`${field} resize-none`} />
-        <textarea name="expectedResolution" aria-label="What you would like done" defaultValue={typed?.expectedResolution} placeholder="What resolution would you like? (optional)" rows={2} className={`${field} resize-none`} />
+        <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Your complaint</p>
+        <label className="block">
+          <span className={labelText}>What it is about</span>
+          {/* Keyed: React puts a select back to its first default after a send. */}
+          <select key={category} name="category" defaultValue={category} className={field}>
+            {categories.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelText}>What went wrong</span>
+          <textarea name="description" defaultValue={typed?.description} required rows={4} className={`${field} resize-none`} />
+        </label>
+        <label className="block">
+          <span className={labelText}>What you would like done <span className="font-normal text-[var(--ink-muted)]">(optional)</span></span>
+          <textarea name="expectedResolution" defaultValue={typed?.expectedResolution} rows={2} className={`${field} resize-none`} />
+        </label>
       </div>
 
       <SubmitButton bare pendingLabel="Sending" className="btn-premium w-full rounded-xl py-3 text-sm font-bold">
-        Submit Complaint
+        Send complaint
       </SubmitButton>
-      <p className="text-center text-[0.75rem] text-[var(--ink-muted)]">You will receive a reference number.</p>
     </form>
   );
 }

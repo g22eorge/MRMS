@@ -171,7 +171,7 @@ export default async function PortalDocumentsPage() {
       {/* Quotations */}
       {quotations.length + invoices.length + purchases.length + receipts.length === 0 ? (
         <section className={cardClass}>
-          <p className={emptyClass}>No documents yet. Your quotations, invoices, purchases and receipts appear here.</p>
+          <p className={emptyClass}>No documents yet.</p>
         </section>
       ) : null}
 
@@ -271,9 +271,9 @@ export default async function PortalDocumentsPage() {
       </section>
       ) : null}
 
-      <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">
-        Showing documents for {companyName} only.
-      </p>
+      {accessibleClients.length > 1 ? (
+        <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">Documents for {companyName}.</p>
+      ) : null}
     </div>
   );
 }

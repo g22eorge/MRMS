@@ -4,9 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { statusPassCookieName, statusPassIsValid, statusPathFor } from "@/lib/public-status-access";
 import { unlockJobStatus } from "@/lib/public-status-unlock";
 import type { Metadata } from "next";
+import { clientTabTitle } from "@/lib/client-tab-title";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { CountWhenShown } from "@/components/public/VisitorCount";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { portalStatusLabel } from "@/lib/portal/status-label";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +16,10 @@ export const dynamic = "force-dynamic";
 
 const STATUS_STEPS = [
   { key: "RECEIVED",          label: "Received",          desc: "We have your device and it's in the queue." },
-  { key: "DIAGNOSING",        label: "Diagnosing",         desc: "Our technician is assessing the fault." },
-  { key: "AWAITING_APPROVAL", label: "Awaiting Approval",  desc: "We've sent you a quote — please approve to proceed." },
-  { key: "IN_REPAIR",         label: "In Repair",          desc: "Repair work is underway." },
-  { key: "READY_FOR_PICKUP",  label: "Ready for Pickup",   desc: "Your device is repaired and ready to collect." },
+  { key: "DIAGNOSING",        label: portalStatusLabel("DIAGNOSING"),         desc: "Our technician is assessing the fault." },
+  { key: "AWAITING_APPROVAL", label: portalStatusLabel("AWAITING_APPROVAL"),  desc: "We've sent you a quote — please approve to proceed." },
+  { key: "IN_REPAIR",         label: portalStatusLabel("IN_REPAIR"),          desc: "Repair work is underway." },
+  { key: "READY_FOR_PICKUP",  label: portalStatusLabel("READY_FOR_PICKUP"),   desc: "Your device is repaired and ready to collect." },
   { key: "COMPLETED",         label: "Completed",          desc: "Job complete. Thank you for your business." },
 ] as const;
 
@@ -35,18 +37,7 @@ const STATUS_STEP_INDEX: Record<string, number> = {
   CLOSED: 5,
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Referred to Specialist",
-  IN_EXTERNAL_REPAIR: "With External Technician",
-  AWAITING_APPROVAL: "Awaiting Your Approval",
-  AWAITING_RESPONSE: "Awaiting Response",
-  IN_REPAIR: "In Repair",
-  READY_FOR_PICKUP: "Ready for Pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+// Clients read the same words here as in the portal.
 
 const STATUS_COLORS: Record<string, string> = {
   RECEIVED:           "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]",
@@ -69,8 +60,9 @@ export async function generateMetadata({
   params: Promise<{ jobNumber: string[] }>;
 }): Promise<Metadata> {
   const jobNumber = (await params).jobNumber.join("/");
+  const owner = await prisma.job.findUnique({ where: { jobNumber }, select: { org: { select: { name: true } } } });
   return {
-    title: `Repair Status — ${jobNumber}`,
+    title: await clientTabTitle(`Repair status — ${jobNumber}`, owner?.org?.name),
     description: `Track the repair status of job ${jobNumber}.`,
     // One client's repair: not for search results.
     robots: { index: false, follow: false },
@@ -92,7 +84,7 @@ function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) 
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
       <div className="mx-auto max-w-md space-y-5">
         <div>
-          <p className="text-xs font-bold text-amber-600">Repair Status Tracker</p>
+          <p className="text-xs font-bold text-amber-600">Repair status</p>
           <p className="mt-1 text-2xl font-bold tracking-tight text-gray-900">{jobNumber}</p>
         </div>
         <form action={unlockStatusAction} className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -203,10 +195,10 @@ export default async function PublicStatusPage({
             <p className="text-xs font-bold text-amber-600">
               {job.org?.name ?? "Repair Shop"}
             </p>
-            <p className="text-[0.8125rem] text-gray-400">Repair Status Tracker</p>
+            <p className="text-[0.8125rem] text-gray-400">Repair status</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_COLORS[job.status] ?? "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
-            {STATUS_LABELS[job.status] ?? job.status}
+            {portalStatusLabel(job.status)}
           </span>
         </div>
 
@@ -214,7 +206,7 @@ export default async function PublicStatusPage({
         <div className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
           {/* Header */}
           <div className="bg-amber-50 border-b border-amber-100 px-5 py-4">
-            <p className="text-[0.75rem] font-bold text-amber-600">Job Number</p>
+            <p className="text-[0.75rem] font-bold text-amber-600">Job number</p>
             <p className="mt-0.5 text-2xl font-bold text-gray-900 tracking-tight">{job.jobNumber}</p>
           </div>
 
@@ -249,12 +241,12 @@ export default async function PublicStatusPage({
               <div>
                 {timelineLabel ? (
                   <>
-                    <p className="text-[0.75rem] font-bold text-gray-400">Est. Time</p>
+                    <p className="text-[0.75rem] font-bold text-gray-400">Estimated time</p>
                     <p className="mt-0.5 text-sm font-medium text-gray-700">{timelineLabel}</p>
                   </>
                 ) : (
                   <>
-                    <p className="text-[0.75rem] font-bold text-gray-400">Wait Time</p>
+                    <p className="text-[0.75rem] font-bold text-gray-400">Wait time</p>
                     <p className={`mt-0.5 text-sm font-semibold ${ageDays > 7 ? "text-amber-600" : "text-gray-700"}`}>
                       {ageDays === 0 ? "Same day" : ageDays === 1 ? "1 day" : `${ageDays} days`}
                     </p>
@@ -326,7 +318,7 @@ export default async function PublicStatusPage({
               href={`/feedback?ref=${encodeURIComponent(jobNumber)}`}
               className="font-medium text-amber-500 underline-offset-2 hover:underline"
             >
-              Submit a complaint →
+              Make a complaint →
             </a>
           </p>
         </div>

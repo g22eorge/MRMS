@@ -58,7 +58,7 @@ export default async function PortalRepairsPage({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-black text-[var(--ink)]">Repairs</h1>
         <Link href="/portal/repairs/new" className="btn-premium inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] text-white">
-          + Submit a repair
+          Submit a repair
         </Link>
       </div>
 

@@ -90,19 +90,19 @@ test("a wrong job number keeps what the client typed; the right one is sent and 
   await page.getByLabel("Full name").fill("Feedback Client");
   await page.getByLabel("Phone number").fill("0700555123");
   await page.getByLabel("What it is about").selectOption("REPAIR_DELAY");
-  await page.getByLabel("Your complaint").fill("The fan is still loud.");
-  await page.getByRole("button", { name: "Submit Complaint" }).click();
+  await page.getByLabel("What went wrong").fill("The fan is still loud.");
+  await page.getByRole("button", { name: "Send complaint" }).click();
 
   await expect(page.getByText("Job number not found")).toBeInViewport({ timeout: 15000 });
   await expect(page.getByLabel("Full name")).toHaveValue("Feedback Client");
   await expect(page.getByLabel("Phone number")).toHaveValue("0700555123");
   await expect(page.getByLabel("What it is about")).toHaveValue("REPAIR_DELAY");
-  await expect(page.getByLabel("Your complaint")).toHaveValue("The fan is still loud.");
+  await expect(page.getByLabel("What went wrong")).toHaveValue("The fan is still loud.");
   expect(page.url()).not.toContain("0700555123");
 
   await page.getByLabel("Job number").fill("E2EFB/0003");
-  await page.getByRole("button", { name: "Submit Complaint" }).click();
-  await expect(page.getByText("Complaint Received")).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: "Send complaint" }).click();
+  await expect(page.getByText("Complaint received")).toBeVisible({ timeout: 15000 });
   const complaint = await prisma.complaint.findFirstOrThrow({ where: { jobId: job.id } });
   expect(complaint).toMatchObject({ category: "REPAIR_DELAY", description: "The fan is still loud." });
 

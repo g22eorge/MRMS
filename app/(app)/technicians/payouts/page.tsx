@@ -224,9 +224,8 @@ export default async function TechnicianPayoutsPage({
           { key: "unpaid", label: "Unpaid" },
         ].map((s) => ({ ...s, href: paidTabHref(s.key), active: paidFilter === s.key }))}
         extra={<>{filterForm}{otherLinks}</>}
+        phoneExtra={<>{filterForm}{otherLinks}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{filterForm}{otherLinks}</div>
 
       <DataTable stickyHeader
         rows={jobs}

@@ -395,9 +395,8 @@ export default async function ChartOfAccountsPage({
         extra={otherActions}
         primary={noAccounts ? loadStandard(filledButton) : addAccount(filledButton)}
         phonePrimary={noAccounts ? loadStandard(phoneFilledButton) : addAccount(phoneFilledButton)}
+        phoneExtra={<>{otherActions}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherActions}</div>
 
       <DataTable stickyHeader
         rows={shownAccounts}

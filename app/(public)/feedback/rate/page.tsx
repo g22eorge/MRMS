@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clientTabTitle } from "@/lib/client-tab-title";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -15,7 +16,11 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Rate your repair", robots: { index: false, follow: false } };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ job?: string }> }): Promise<Metadata> {
+  const jobNumber = (await searchParams).job?.trim();
+  const owner = jobNumber ? await prisma.job.findUnique({ where: { jobNumber }, select: { org: { select: { name: true } } } }) : null;
+  return { title: await clientTabTitle("Rate your repair", owner?.org?.name), robots: { index: false, follow: false } };
+}
 
 /** The job a rating link points at, or null when the link's key is not the one sent for it. */
 async function jobForLink(jobNumber: string, key: string) {

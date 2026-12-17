@@ -927,9 +927,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
             <CreateExpenseDialog {...dialogProps} triggerClassName="btn-premium shrink-0 cursor-pointer rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />
           ) : undefined
         }
+        phoneExtra={<>{filterForm}{otherLinks}</>}
       />
-      {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-      <div className="relative flex flex-wrap items-center gap-2 lg:hidden">{filterForm}{otherLinks}</div>
 
       <DataTable stickyHeader
         rows={expenses}

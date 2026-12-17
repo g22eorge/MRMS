@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { clientTabTitle } from "@/lib/client-tab-title";
 import { complaintOpened } from "@/lib/complaint-loop";
 import { headers } from "next/headers";
 import { isCareDomain } from "@/lib/org";
@@ -20,7 +21,9 @@ import type { ComplaintCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await clientTabTitle("Make a complaint"), robots: { index: false, follow: false } };
+}
 
 const CATEGORIES = COMPLAINT_CATEGORIES as unknown as ComplaintCategory[];
 
@@ -165,7 +168,7 @@ export default async function FeedbackPage({
               </svg>
             </div>
             <p className="text-lg font-bold text-emerald-800 dark:text-emerald-400">
-              Complaint Received
+              Complaint received
             </p>
             <p className="mt-1 text-sm text-emerald-700 dark:text-emerald-300">
               Reference: <span className="mono font-bold">{submitted}</span>
@@ -174,9 +177,6 @@ export default async function FeedbackPage({
               Someone will contact you.
             </p>
           </div>
-          <p className="text-center text-xs text-[var(--ink-muted)]">
-            Please keep your reference number for follow-up.
-          </p>
         </div>
       </div>
     );
@@ -189,10 +189,7 @@ export default async function FeedbackPage({
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
             {shopName}
           </p>
-          <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Submit a Complaint</h1>
-          <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Enter your repair job number to get started.
-          </p>
+          <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Make a complaint</h1>
         </div>
 
         <ComplaintForm

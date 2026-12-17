@@ -37,6 +37,7 @@ export function DocListToolbar({
   primary,
   phonePrimary,
   extra,
+  phoneExtra,
   filters = [],
   navLabel = "Filter by status",
 }: {
@@ -52,6 +53,8 @@ export function DocListToolbar({
   phonePrimary?: ReactNode;
   /** Optional controls between the search and the primary button (desktop). */
   extra?: ReactNode;
+  /** The same controls on a phone: beside the status dropdown, not on a row of their own. */
+  phoneExtra?: ReactNode;
   /** Dropdowns shown beside the search on a laptop and under it on a phone. */
   filters?: DocListFilter[];
   navLabel?: string;
@@ -129,16 +132,19 @@ export function DocListToolbar({
           </form>
           {phonePrimary}
         </div>
-        <div className={filters.length ? "grid grid-cols-2 gap-2" : undefined}>
-          <StatusSelect
-            label={navLabel}
-            className="w-full"
-            active={tabs.find((t) => t.active)?.key ?? null}
-            options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
-          />
-          {filters.map((f) => (
-            <StatusSelect key={f.label} label={f.label} active={f.active} options={f.options} className="w-full" />
-          ))}
+        <div className={phoneExtra ? "relative flex items-center gap-2" : undefined}>
+          <div className={`${phoneExtra ? "min-w-0 flex-1" : ""} ${filters.length ? "grid grid-cols-2 gap-2" : ""}`.trim() || undefined}>
+            <StatusSelect
+              label={navLabel}
+              className="w-full"
+              active={tabs.find((t) => t.active)?.key ?? null}
+              options={tabs.map((t) => ({ key: t.key, href: t.href, label: t.count ? `${t.label} (${t.count})` : t.label }))}
+            />
+            {filters.map((f) => (
+              <StatusSelect key={f.label} label={f.label} active={f.active} options={f.options} className="w-full" />
+            ))}
+          </div>
+          {phoneExtra ? <div className="flex shrink-0 items-center gap-2">{phoneExtra}</div> : null}
         </div>
       </div>
     </>

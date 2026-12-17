@@ -463,6 +463,7 @@ export default async function BankPage({
                     count: t.count,
                   }))}
                   extra={otherActions}
+                  phoneExtra={otherActions}
                   primary={
                     activeAccount.ledgerCode ? undefined : <AddBankTransactionDialog
                       action={addTransaction}
@@ -487,8 +488,6 @@ export default async function BankPage({
                 {activeAccount.ledgerCode ? (
                   <p className="text-[0.8125rem] text-[var(--ink-muted)]">{AUTOMATIC_ACCOUNT_NOTE}</p>
                 ) : null}
-                {/* The toolbar shows these on a laptop only; a phone gets them here. */}
-                <div className="flex flex-wrap items-center gap-2 lg:hidden">{otherActions}</div>
 
                 <DataTable stickyHeader
                   rows={pageTransactions}
