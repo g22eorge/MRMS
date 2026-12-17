@@ -68,15 +68,15 @@ function reminderBody(params: {
       : ` for the work collected on ${params.anchorLabel}`;
 
   if (tone === "courtesy") {
-    return `Hello ${clientName},\n\nA friendly note that invoice ${invoiceNumber}${received} — ${amount} — falls due on ${dueLabel}.\n\nIf it is already on its way, thank you and please ignore this.\n\n${companyName}`;
+    return `Hi ${clientName},\n\nA friendly note that invoice ${invoiceNumber}${received} — ${amount} — falls due on ${dueLabel}.\n\nIf it is already on its way, thank you and please ignore this.\n\n${companyName}`;
   }
   if (tone === "due") {
-    return `Hello ${clientName},\n\nInvoice ${invoiceNumber}${received} — ${amount} — is due today, ${dueLabel}.\n\nIf you would like the invoice sent again or need another payment method, just reply to this message.\n\n${companyName}`;
+    return `Hi ${clientName},\n\nInvoice ${invoiceNumber}${received} — ${amount} — is due today, ${dueLabel}.\n\nIf you would like the invoice sent again or need another payment method, just reply to this message.\n\n${companyName}`;
   }
   if (tone === "firm") {
-    return `Hello ${clientName},\n\nInvoice ${invoiceNumber}${received} was due on ${dueLabel} and ${amount} is still outstanding.\n\nCould you let us know when payment will be made? If something is wrong with the invoice, tell us and we will put it right.\n\n${companyName}`;
+    return `Hi ${clientName},\n\nInvoice ${invoiceNumber}${received} was due on ${dueLabel} and ${amount} is still outstanding.\n\nCould you let us know when payment will be made? If something is wrong with the invoice, tell us and we will put it right.\n\n${companyName}`;
   }
-  return `Hello ${clientName},\n\nInvoice ${invoiceNumber} — ${amount} — remains unpaid since ${dueLabel}.\n\nThis is our last automatic reminder; one of our team will follow up personally. If payment has been made, please send us the reference so we can clear it.\n\n${companyName}`;
+  return `Hi ${clientName},\n\nInvoice ${invoiceNumber} — ${amount} — remains unpaid since ${dueLabel}.\n\nThis is our last automatic reminder; one of our team will follow up personally. If payment has been made, please send us the reference so we can clear it.\n\n${companyName}`;
 }
 
 export { REMINDER_LADDER, effectiveDueDate, reminderAnchor, stageDueNow, withinQuietHours };
@@ -286,7 +286,9 @@ export async function runPaymentReminders(params: {
       // template cannot branch and "falls due on" is wrong for July.
       const rendered = await renderCommunicationTemplate({
         orgId: params.orgId,
-        key: stage.offsetDays < 0 ? "PAYMENT_REMINDER_UPCOMING" : "PAYMENT_REMINDER_OVERDUE",
+        // The due day itself takes the upcoming one: "falls due on" today is
+        // true, "was due on" today is not (design review AH2g).
+        key: stage.offsetDays <= 0 ? "PAYMENT_REMINDER_UPCOMING" : "PAYMENT_REMINDER_OVERDUE",
         channel: channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
         variables: {
           customerName: invoice.client.fullName,

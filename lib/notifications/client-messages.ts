@@ -22,6 +22,9 @@ import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { automaticSendAt, statusMessageSendAt } from "@/lib/notifications/client-send-window";
 import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
+import { formatMoney } from "@/lib/currency";
+import { portalStatusLabel } from "@/lib/portal/status-label";
 
 export async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus) {
   try {
@@ -163,7 +166,7 @@ export function buildTrackingUrl(appUrl: string | undefined, jobNumber: string):
  * template pre-empts the fallback). A link already in the body — a custom
  * template that opts in — is skipped so it isn't duplicated.
  */
-function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string, trackingUrl?: string): string {
+function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string, trackingUrl?: string, companyName?: string): string {
   const extra: string[] = [];
   if (trackingUrl && !body.includes(trackingUrl)) {
     extra.push(`Track your repair live: ${trackingUrl}`);
@@ -175,7 +178,12 @@ function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string
     extra.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
   }
   if (extra.length === 0) return body;
-  return `${body.trimEnd()}\n\n${extra.join("\n\n")}`;
+  // The business's name stays the last line, below the links.
+  const name = companyName?.trim() ?? "";
+  const text = body.trimEnd();
+  const signed = name !== "" && text.endsWith(name);
+  const main = signed ? text.slice(0, -name.length).trimEnd() : text;
+  return signedBy(`${main}\n\n${extra.join("\n\n")}`, signed ? name : "");
 }
 
 export async function sendClientWhatsAppForStatusChange(input: {
@@ -209,20 +217,21 @@ export async function sendClientWhatsAppForStatusChange(input: {
   // On completion we ask for a rating and still offer the complaint form.
   // Mid-repair updates carry just the
   // complaint link.
-  const blocks = [`Hi ${client.fullName}, update on job ${input.jobNumber}: status is now ${input.newStatus.replaceAll("_", " ")}.`];
+  const companyName = await businessNameFor(input.orgId);
+  const blocks = [`Hi ${client.fullName}, an update on your repair, job ${input.jobNumber}: ${portalStatusLabel(input.newStatus)}.`];
   if (trackingUrl) blocks.push(`Track your repair live: ${trackingUrl}`);
   if (ratingUrl) blocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
   if (complaintUrl) blocks.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
-  blocks.push("- Your Repair Team");
-  const fallback = blocks.join("\n\n");
+  const fallback = signedBy(blocks.join("\n\n"), companyName);
 
   const templateVars = {
     customerName: client.fullName,
     jobNumber: input.jobNumber,
     oldStatus: input.oldStatus,
     newStatus: input.newStatus,
-    oldStatusLabel: input.oldStatus.replaceAll("_", " "),
-    newStatusLabel: input.newStatus.replaceAll("_", " "),
+    oldStatusLabel: portalStatusLabel(input.oldStatus),
+    newStatusLabel: portalStatusLabel(input.newStatus),
+    companyName,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
     ratingUrl,
@@ -241,7 +250,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
     fallback: { body: fallback },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName);
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -285,23 +294,24 @@ export async function notifyClientJobCreated(input: {
     ? buildTrackingUrl(linkOriginForOrg(input.orgId), input.jobNumber)
     : "";
 
+  const companyName = await businessNameFor(input.orgId);
   const fallbackBlocks = [
     numbers.length > 1
-      ? `Hello ${input.customerName},\n\nYour devices have been registered as Jobs #${numbers.join(", #")}.`
-      : `Hello ${input.customerName},\n\nYour device has been registered as Job #${input.jobNumber}.`,
+      ? `Hi ${input.customerName}, we have your devices. Their job numbers are ${jobNumber}.`
+      : `Hi ${input.customerName}, we have your device. Its job number is ${input.jobNumber}.`,
   ];
   if (trackingUrl) fallbackBlocks.push(`Track your repair live: ${trackingUrl}`);
-  fallbackBlocks.push("We will update you as the repair progresses.\n\nBest regards,\nYour Repair Team");
+  fallbackBlocks.push("We will message you as the repair moves on.");
 
   const rendered = await renderCommunicationTemplate({
     orgId: input.orgId,
     key: "JOB_CREATED",
     channel: "WHATSAPP",
-    variables: { customerName: input.customerName, jobNumber, trackingUrl },
-    fallback: { body: fallbackBlocks.join("\n\n") },
+    variables: { customerName: input.customerName, jobNumber, trackingUrl, companyName },
+    fallback: { body: signedBy(fallbackBlocks.join("\n\n"), companyName) },
   });
 
-  const body = appendClientLinks(rendered.body, "", "", trackingUrl);
+  const body = appendClientLinks(rendered.body, "", "", trackingUrl, companyName);
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -313,7 +323,7 @@ export async function notifyClientJobCreated(input: {
     jobId: input.jobId,
     provider: "meta",
     templateKey: "JOB_CREATED",
-    templateVars: JSON.stringify({ customerName: input.customerName, jobNumber, trackingUrl }),
+    templateVars: JSON.stringify({ customerName: input.customerName, jobNumber, trackingUrl, companyName }),
     metaTemplateName: rendered.metaTemplateName,
     metaTemplateLanguage: rendered.metaLanguageCode,
     metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
@@ -347,7 +357,10 @@ export async function sendClientPaymentConfirmation(input: {
   // the two meant a database blip read as "this customer has no number".
   if (!client?.phone) return;
 
-  const body = `Hi ${client.fullName}, we've received your payment of ${input.currency} ${input.amount.toLocaleString()} for job ${input.jobNumber}. Thank you! — Your Repair Team`;
+  const body = signedBy(
+    `Hi ${client.fullName}, we have received your payment of ${formatMoney(input.amount, input.currency)} for job ${input.jobNumber}. Thank you.`,
+    await businessNameFor(input.orgId),
+  );
 
   // This is the one that mattered. The outbox exists so a failed message is
   // visible afterwards — but that only holds once a row exists. If enqueueing
@@ -418,10 +431,11 @@ export async function scheduleReadyForPickupNudges(input: {
   const key1 = input.templateKey ? input.templateKey : OutboundMessageType.READY_FOR_PICKUP_NUDGE_1;
   const key2 = input.templateKey ? nudge2KeyFrom(input.templateKey) : OutboundMessageType.READY_FOR_PICKUP_NUDGE_2;
 
-  const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber };
+  const companyName = await businessNameFor(input.orgId);
+  const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber, companyName };
 
   const makeRendered = async (key: string) => {
-    const fallback = `Hi ${client.fullName}, your device for job ${input.jobNumber} is ready for pickup. Please visit us to collect it. - Your Repair Team`;
+    const fallback = signedBy(`Hi ${client.fullName}, a reminder that your device (job ${input.jobNumber}) is ready for collection.`, companyName);
     return renderCommunicationTemplate({
       orgId: input.orgId,
       key,
@@ -495,13 +509,15 @@ export async function sendClientEmailForStatusChange(input: {
   const { complaintUrl, ratingUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, { id: input.jobId, jobNumber: input.jobNumber }, input.newStatus);
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
 
+  const companyName = await businessNameFor(input.orgId);
   const vars = {
     customerName: client.fullName,
     jobNumber: input.jobNumber,
     oldStatus: input.oldStatus,
     newStatus: input.newStatus,
-    oldStatusLabel: input.oldStatus.replaceAll("_", " "),
-    newStatusLabel: input.newStatus.replaceAll("_", " "),
+    oldStatusLabel: portalStatusLabel(input.oldStatus),
+    newStatusLabel: portalStatusLabel(input.newStatus),
+    companyName,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
     ratingUrl,
@@ -512,13 +528,12 @@ export async function sendClientEmailForStatusChange(input: {
     trackingUrl,
   };
 
-  const fallbackSubject = `Update on Job #${input.jobNumber}`;
-  const bodyBlocks = [`Hello ${client.fullName},`, `Update on Job #${input.jobNumber}: status is now ${vars.newStatusLabel}.`];
+  const fallbackSubject = `Your repair, job ${input.jobNumber}: ${vars.newStatusLabel}`;
+  const bodyBlocks = [`Hi ${client.fullName},`, `An update on your repair, job ${input.jobNumber}: ${vars.newStatusLabel}.`];
   if (trackingUrl) bodyBlocks.push(`Track your repair live: ${trackingUrl}`);
   if (ratingUrl) bodyBlocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
   if (complaintUrl) bodyBlocks.push(`${ratingUrl ? "Something not right? Tell us: " : "Not happy with something? Let us know: "}${complaintUrl}`);
-  bodyBlocks.push("Your Repair Team");
-  const fallbackBody = bodyBlocks.join("\n\n");
+  const fallbackBody = signedBy(bodyBlocks.join("\n\n"), companyName);
 
   const rendered = await renderCommunicationTemplate({
     orgId: input.orgId,
@@ -528,7 +543,7 @@ export async function sendClientEmailForStatusChange(input: {
     fallback: { subject: fallbackSubject, body: fallbackBody },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName);
 
   await sendMessage({
     channel: "EMAIL",
@@ -572,14 +587,15 @@ export async function scheduleReadyForPickupEmailNudges(input: {
   const key1 = baseKey;
   const key2 = input.templateKey ? nudge2KeyFrom(baseKey) : OutboundMessageType.READY_FOR_PICKUP_NUDGE_2;
 
+  const companyName = await businessNameFor(input.orgId);
   const makeEmail = async (key: string) => {
-    const fallbackSubject = `Pickup Reminder: Job #${input.jobNumber}`;
-    const fallbackBody = `Hello ${client.fullName},\n\nReminder: your device for job ${input.jobNumber} is ready for pickup.\n\nYour Repair Team`;
+    const fallbackSubject = `Ready for collection: job ${input.jobNumber}`;
+    const fallbackBody = signedBy(`Hi ${client.fullName},\n\nA reminder that your device (job ${input.jobNumber}) is ready for collection.`, companyName);
     const rendered = await renderCommunicationTemplate({
       orgId: input.orgId,
       key,
       channel: "EMAIL",
-      variables: { customerName: client.fullName, jobNumber: input.jobNumber },
+      variables: { customerName: client.fullName, jobNumber: input.jobNumber, companyName },
       fallback: { subject: fallbackSubject, body: fallbackBody },
     });
     return { subject: rendered.subject ?? fallbackSubject, body: rendered.body };
@@ -651,12 +667,13 @@ export async function notifyWarrantyClaim(input: {
 
   // Rejection is the message that most needs to read like a person wrote it:
   // say the decision, give the reason, and leave the door open.
-  const body =
+  const text =
     input.event === "OPENED"
-      ? `Hi ${name}, we've logged a warranty claim on job ${input.jobNumber}. We'll look at it and come back to you shortly. — Your Repair Team`
+      ? `Hi ${name}, we have logged a warranty claim on job ${input.jobNumber}. We will look at it and come back to you shortly.`
       : input.event === "RESOLVED"
-        ? `Hi ${name}, your warranty claim on job ${input.jobNumber} has been settled.${outcome ? ` ${outcome}` : ""} — Your Repair Team`
-        : `Hi ${name}, we've reviewed your warranty claim on job ${input.jobNumber} and we're not able to cover this one.${outcome ? ` ${outcome}` : ""} Please get in touch if you'd like to talk it through. — Your Repair Team`;
+        ? `Hi ${name}, your warranty claim on job ${input.jobNumber} has been settled.${outcome ? ` ${outcome}` : ""}`
+        : `Hi ${name}, we have looked at your warranty claim on job ${input.jobNumber} and we are not able to cover this one.${outcome ? ` ${outcome}` : ""} Please get in touch if you would like to talk it through.`;
+  const body = signedBy(text, await businessNameFor(input.orgId));
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -687,14 +704,18 @@ export async function sendIntakeDecision(input: {
 }) {
   if (!input.phone?.trim()) return;
   const approved = input.decision === "APPROVED";
-  const preferredDropoffDateLine = input.preferredDropoffDate ? `Preferred drop-off date: ${input.preferredDropoffDate}` : "";
-  const fallback = approved
-    ? `Hello ${input.customerName},\n\nYour repair request (${input.requestNumber}) has been APPROVED.\n\nPlease bring your device to our shop at your convenience.\n\nBest regards,\nYour Repair Team`
-    : `Hello ${input.customerName},\n\nUnfortunately, we are unable to process your repair request (${input.requestNumber}) at this time.\n\nPlease contact us for more information.\n\nBest regards,\nYour Repair Team`;
+  const preferredDropoffDateLine = input.preferredDropoffDate ? `Drop-off date you asked for: ${input.preferredDropoffDate}` : "";
+  const companyName = await businessNameFor(input.orgId);
+  const fallback = signedBy(
+    approved
+      ? [`Hi ${input.customerName}, we can take your repair request ${input.requestNumber}.`, preferredDropoffDateLine, "Bring the device in when it suits you."].filter(Boolean).join("\n\n")
+      : `Hi ${input.customerName}, we are not able to take your repair request ${input.requestNumber} at the moment. Please contact us if you would like to know more.`,
+    companyName,
+  );
   const key = approved ? OutboundMessageType.FRONT_DESK_APPROVED : OutboundMessageType.FRONT_DESK_REJECTED;
   const variables = approved
-    ? { customerName: input.customerName, requestNumber: input.requestNumber, preferredDropoffDateLine }
-    : { customerName: input.customerName, requestNumber: input.requestNumber };
+    ? { customerName: input.customerName, requestNumber: input.requestNumber, preferredDropoffDateLine, companyName }
+    : { customerName: input.customerName, requestNumber: input.requestNumber, companyName };
   const rendered = await renderCommunicationTemplate({ orgId: input.orgId, key, channel: "WHATSAPP", variables, fallback: { body: fallback } });
   await sendMessage({
     channel: "WHATSAPP",

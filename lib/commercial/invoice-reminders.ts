@@ -1,5 +1,6 @@
 import { OutboundMessageType } from "@prisma/client";
 
+import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatMoney } from "@/lib/currency";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, type CreditedRow } from "@/lib/commercial/amount-owed";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -97,10 +98,10 @@ export function buildOverdueReminderMessages(args: {
     whatsappBody:
       `Hi ${args.recipientName}, friendly reminder: invoice ${args.invoiceNumber} is ${overdueLine}.\n` +
       `${balanceLine}${pdfLine}\n\nPlease arrange payment at your earliest convenience. Thank you.`,
-    emailSubject: `Payment reminder: Invoice ${args.invoiceNumber}`,
+    emailSubject: `Payment reminder: invoice ${args.invoiceNumber}`,
     emailBody:
       `Hi ${args.recipientName},\n\nThis is a friendly reminder that invoice ${args.invoiceNumber} is ${overdueLine}.\n\n` +
-      `${balanceLine}${pdfLine}\n\nPlease arrange payment at your earliest convenience.\n\nThank you.`,
+      `${balanceLine}${pdfLine}\n\nPlease arrange payment at your earliest convenience. Thank you.`,
   };
 }
 
@@ -205,7 +206,7 @@ export async function dispatchOverdueInvoiceReminder(
       invoiceId: invoice.id,
       to: recipient.phone,
       type: OutboundMessageType.INVOICE_REMINDER,
-      body: copy.whatsappBody,
+      body: signedBy(copy.whatsappBody, await businessNameFor(orgId)),
     });
     channel = "whatsapp";
   } else if (recipient.email) {
@@ -216,7 +217,7 @@ export async function dispatchOverdueInvoiceReminder(
       invoiceId: invoice.id,
       to: recipient.email,
       subject: copy.emailSubject,
-      body: copy.emailBody,
+      body: signedBy(copy.emailBody, await businessNameFor(orgId)),
       type: OutboundMessageType.INVOICE_REMINDER,
     });
     channel = "email";

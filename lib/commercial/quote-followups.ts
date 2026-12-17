@@ -1,5 +1,6 @@
 import { OutboundMessageType, type Role } from "@prisma/client";
 
+import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatMoney } from "@/lib/currency";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import {
@@ -73,7 +74,10 @@ export function buildQuoteFollowUpMessages(args: {
   daysPending: number;
   /** The customer's portal, when they have an account; otherwise no link. */
   portalUrl?: string | null;
+  /** How the quote is named when it has no number of its own yet. */
+  quoteLabel?: string;
 }): { whatsappBody: string; emailSubject: string; emailBody: string } {
+  const quote = args.quoteLabel ?? `quotation ${args.quoteNumber}`;
   const amountLine =
     typeof args.totalAmount === "number"
       ? `Amount: ${formatMoney(args.totalAmount, args.currency)}`
@@ -83,12 +87,12 @@ export function buildQuoteFollowUpMessages(args: {
 
   return {
     whatsappBody:
-      `Hi ${args.recipientName}, following up on quotation ${args.quoteNumber} (${pendingLine}).\n` +
+      `Hi ${args.recipientName}, following up on ${quote} (${pendingLine}).\n` +
       `${detailLines}\n\nPlease let us know if you would like to proceed.`,
-    emailSubject: `Follow-up: Quotation ${args.quoteNumber}`,
+    emailSubject: args.quoteLabel ? "Following up on your quote" : `Following up on quotation ${args.quoteNumber}`,
     emailBody:
-      `Hi ${args.recipientName},\n\nWe are following up on quotation ${args.quoteNumber} (${pendingLine}).\n\n` +
-      `${detailLines}\n\nPlease reply if you would like to proceed or have any questions.\n\nThank you.`,
+      `Hi ${args.recipientName},\n\nWe are following up on ${quote} (${pendingLine}).\n\n` +
+      `${detailLines}\n\nPlease reply if you would like to proceed or have any questions.`,
   };
 }
 
@@ -98,6 +102,7 @@ async function dispatchQuoteFollowUp(params: {
   jobId?: string | null;
   quotationId?: string | null;
   quoteNumber: string;
+  quoteLabel?: string;
   recipient: DocumentRecipient;
   totalAmount?: number | null;
   currency: string;
@@ -114,7 +119,9 @@ async function dispatchQuoteFollowUp(params: {
     currency: params.currency,
     daysPending: params.daysPending,
     portalUrl,
+    quoteLabel: params.quoteLabel,
   });
+  const companyName = await businessNameFor(params.orgId);
 
   let channel: "whatsapp" | "email" | null = null;
   if (params.recipient.phone) {
@@ -124,7 +131,7 @@ async function dispatchQuoteFollowUp(params: {
       jobId: params.jobId ?? undefined,
       to: params.recipient.phone,
       type: OutboundMessageType.JOB_STATUS_UPDATE,
-      body: copy.whatsappBody,
+      body: signedBy(copy.whatsappBody, companyName),
     });
     channel = "whatsapp";
   } else if (params.recipient.email) {
@@ -134,7 +141,7 @@ async function dispatchQuoteFollowUp(params: {
       jobId: params.jobId ?? undefined,
       to: params.recipient.email,
       subject: copy.emailSubject,
-      body: copy.emailBody,
+      body: signedBy(copy.emailBody, companyName),
       type: OutboundMessageType.JOB_STATUS_UPDATE,
     });
     channel = "email";
@@ -215,7 +222,9 @@ export async function sendQuoteFollowUpForJob(params: {
     return { ok: false, targetType: "job", targetId: job.id, error: "No client on job" };
   }
 
-  const quoteNumber = persistedQuote?.quoteNumber ?? `Quote-${job.jobNumber}`;
+  // A job quoted without a quotation document has no number: name the job.
+  const quoteNumber = persistedQuote?.quoteNumber ?? job.jobNumber;
+  const quoteLabel = persistedQuote ? undefined : `the quote for job ${job.jobNumber}`;
   const anchor = persistedQuote?.sentAt ?? job.quotedAt ?? job.updatedAt;
   const daysPending = computeQuoteDaysPending({ anchor });
 
@@ -225,6 +234,7 @@ export async function sendQuoteFollowUpForJob(params: {
     jobId: job.id,
     quotationId: persistedQuote?.id ?? null,
     quoteNumber,
+    quoteLabel,
     recipient,
     totalAmount: persistedQuote?.totalAmount ?? job.clientBill,
     currency: persistedQuote?.currency ?? "UGX",

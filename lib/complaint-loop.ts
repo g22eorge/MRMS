@@ -31,7 +31,7 @@ export function complaintReceivedText(input: { clientName: string; complaintNumb
   return [
     `Hi ${input.clientName}, we have received your complaint. Your reference is ${input.complaintNumber}.`,
     "Someone from our team will look into it and come back to you.",
-    `- ${input.shopName}`,
+    input.shopName,
   ].join("\n\n");
 }
 
@@ -45,7 +45,7 @@ export function complaintResolvedText(input: {
   const blocks = [`Hi ${input.clientName}, your complaint ${input.complaintNumber} has been resolved.`];
   if (input.resolution?.trim()) blocks.push(`What we did: ${input.resolution.trim()}`);
   if (input.outcomeUrl) blocks.push(`Is it settled? Tell us here: ${input.outcomeUrl}`);
-  blocks.push(`- ${input.shopName}`);
+  blocks.push(input.shopName);
   return blocks.join("\n\n");
 }
 

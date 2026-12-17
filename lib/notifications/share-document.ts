@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
+import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { getClientStatement } from "@/lib/commercial/statements";
@@ -107,10 +108,13 @@ async function sendDocumentAsPDF(params: {
   buffer: Buffer;
   filename: string;
   caption: string;
+  /** The email subject: what the document is, not the WhatsApp caption. */
+  subject: string;
   jobId?: string | null;
 }): Promise<boolean> {
   const to = params.channel === "whatsapp" ? params.recipient.phone : params.recipient.email;
   if (!to) return false;
+  const body = signedBy(params.caption, await businessNameFor(params.orgId));
   const common = {
     orgId: params.orgId,
     to,
@@ -120,8 +124,8 @@ async function sendDocumentAsPDF(params: {
   };
   const result = await sendMessage(
     params.channel === "whatsapp"
-      ? { channel: "WHATSAPP", ...common, body: params.caption }
-      : { channel: "EMAIL", ...common, subject: params.caption, body: params.caption },
+      ? { channel: "WHATSAPP", ...common, body }
+      : { channel: "EMAIL", ...common, subject: params.subject, body },
   ).catch(() => null);
   return result?.status === "SENT";
 }
@@ -507,6 +511,7 @@ async function dispatchDocumentShare(params: {
   metaTemplateVars?: string | null;
 }): Promise<boolean> {
   const messageType = params.type ?? OutboundMessageType.JOB_STATUS_UPDATE;
+  const companyName = await businessNameFor(params.orgId);
 
   // sendMessage writes the row and delivers it now. A provider failure is not
   // a failure of the share: the row carries the error and the sweep retries it.
@@ -520,7 +525,7 @@ async function dispatchDocumentShare(params: {
       reminderStage: params.reminderStage ?? undefined,
       to: params.recipient.phone,
       type: messageType,
-      body: params.whatsappBody,
+      body: signedBy(params.whatsappBody, companyName),
       metaTemplateName: params.metaTemplateName ?? null,
       metaTemplateLanguage: params.metaTemplateLanguage ?? null,
       metaTemplateVars: params.metaTemplateVars ?? null,
@@ -537,7 +542,7 @@ async function dispatchDocumentShare(params: {
     reminderStage: params.reminderStage ?? undefined,
     to: params.recipient.email,
     subject: params.emailSubject,
-    body: params.emailBody,
+    body: signedBy(params.emailBody, companyName),
     type: messageType,
   });
   return true;
@@ -616,7 +621,8 @@ export async function shareReceiptDocument(params: {
   });
   if (!recipient) return false;
 
-  const source = payment.invoice?.invoiceNumber ?? payment.sale?.saleNumber ?? "payment";
+  const source = payment.invoice?.invoiceNumber ?? payment.sale?.saleNumber ?? null;
+  const receiptFor = source ? `your receipt for ${source} is ready.` : "your receipt is ready.";
   // The portal link only for a customer who has a portal account; anyone
   // else was being sent a link to a sign-in they cannot get past.
   const pdfUrl = await customerPortalLink(params.orgId, recipient);
@@ -636,7 +642,8 @@ export async function shareReceiptDocument(params: {
       recipient,
       buffer,
       filename: `receipt-${receiptName}.pdf`,
-      caption: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+      caption: `Hi ${recipient.fullName}, ${receiptFor}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+      subject: source ? `Receipt for ${source}` : `Receipt ${receiptName}`,
       jobId: payment.invoice?.job?.id,
     });
     if (sent) return true;
@@ -651,9 +658,9 @@ export async function shareReceiptDocument(params: {
     channel: params.channel,
     jobId: payment.invoice?.job?.id,
     recipient,
-    whatsappBody: `Hi ${recipient.fullName}, your receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
-    emailSubject: `Receipt for ${source}`,
-    emailBody: `Hi ${recipient.fullName},\n\nYour receipt for ${source} is ready.\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+    whatsappBody: `Hi ${recipient.fullName}, ${receiptFor}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+    emailSubject: source ? `Receipt for ${source}` : `Receipt ${receiptName}`,
+    emailBody: `Hi ${recipient.fullName},\n\nY${receiptFor.slice(1)}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
 }
 
@@ -696,8 +703,8 @@ export async function shareCreditNoteDocument(params: {
 
   const amountLine = `Amount: ${formatMoney(creditNote.totalAmount, creditNote.currency)}`;
   const intro = parent.reference
-    ? `Your credit note ${creditNote.creditNoteNumber} for ${parent.reference} is ready.`
-    : `Your credit note ${creditNote.creditNoteNumber} is ready.`;
+    ? `your credit note ${creditNote.creditNoteNumber} for ${parent.reference} is ready.`
+    : `your credit note ${creditNote.creditNoteNumber} is ready.`;
 
   // Try to send the actual PDF; fall back to link-only share.
   const buffer = await renderCreditNotePDF(params.orgId, creditNote as never);
@@ -709,6 +716,7 @@ export async function shareCreditNoteDocument(params: {
       buffer,
       filename: `credit-note-${creditNote.creditNoteNumber}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}`,
+      subject: `Credit note ${creditNote.creditNoteNumber}`,
       jobId: creditNote.invoice?.job?.id,
     });
     if (sent) return true;
@@ -755,9 +763,9 @@ export async function shareRefundDocument(params: {
     refund.invoice?.invoiceNumber ??
     refund.sale?.saleNumber ??
     refund.creditNote?.creditNoteNumber ??
-    "refund";
+    null;
   const amountLine = `Amount: ${formatMoney(refund.amount, refund.currency)}`;
-  const intro = `Your refund document for ${source} is ready.`;
+  const intro = source ? `here is the record of your refund for ${source}.` : "here is the record of your refund.";
 
   // Try to send the actual PDF; fall back to link-only share.
   const buffer = await renderRefundPDF(params.orgId, {
@@ -780,6 +788,7 @@ export async function shareRefundDocument(params: {
       buffer,
       filename: `refund-${refundDisplayNumber(refund)}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}`,
+      subject: `Refund ${refundDisplayNumber(refund)}`,
       jobId: refund.invoice?.job?.id,
     });
     if (sent) return true;
@@ -814,7 +823,9 @@ export async function shareDeliveryNoteDocument(params: {
   if (!recipient) return false;
 
   const source = note.invoice?.invoiceNumber ?? note.sale?.saleNumber ?? note.deliveryNoteNumber;
-  const intro = `Your delivery note ${note.deliveryNoteNumber} for ${source} is ready.`;
+  const intro = source === note.deliveryNoteNumber
+    ? `your delivery note ${note.deliveryNoteNumber} is ready.`
+    : `your delivery note ${note.deliveryNoteNumber} for ${source} is ready.`;
 
   // Try to send the actual PDF; fall back to link-only share.
   const buffer = await renderDeliveryNotePDF(params.orgId, { id: note.id });
@@ -826,6 +837,7 @@ export async function shareDeliveryNoteDocument(params: {
       buffer,
       filename: `delivery-note-${note.deliveryNoteNumber}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}`,
+      subject: `Delivery note ${note.deliveryNoteNumber}`,
       jobId: note.invoice?.job?.id,
     });
     if (sent) return true;
@@ -880,7 +892,7 @@ async function deliverInvoice(params: InvoiceShare): Promise<boolean> {
   // else was being sent a link to a sign-in they cannot get past.
   const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(invoice.totalAmount, invoice.currency)}`;
-  const intro = `Your invoice ${invoice.invoiceNumber} is ready.`;
+  const intro = `your invoice ${invoice.invoiceNumber} is ready.`;
 
   // Try to send the actual PDF; fall back to link-only share.
   const staff = await getStaffInfo(params.orgId);
@@ -893,6 +905,7 @@ async function deliverInvoice(params: InvoiceShare): Promise<boolean> {
       buffer,
       filename: `invoice-${invoice.invoiceNumber}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+      subject: `Invoice ${invoice.invoiceNumber}`,
       jobId: invoice.job?.id,
     });
     if (sent) return true;
@@ -909,7 +922,7 @@ async function deliverInvoice(params: InvoiceShare): Promise<boolean> {
     recipient,
     whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
     emailSubject: `Invoice ${invoice.invoiceNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+    emailBody: `Hi ${recipient.fullName},\n\nY${intro.slice(1)}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
 }
 
@@ -952,7 +965,7 @@ export async function shareQuotationDocument(params: {
   // else was being sent a link to a sign-in they cannot get past.
   const pdfUrl = await customerPortalLink(params.orgId, recipient);
   const amountLine = `Amount: ${formatMoney(quotation.totalAmount, quotation.currency)}`;
-  const intro = `Your quotation ${quotation.quoteNumber} is ready.`;
+  const intro = `your quotation ${quotation.quoteNumber} is ready.`;
 
   // Try to send the actual PDF; fall back to link-only share.
   const staff = await getStaffInfo(params.orgId);
@@ -965,6 +978,7 @@ export async function shareQuotationDocument(params: {
       buffer,
       filename: `quotation-${quotation.quoteNumber}.pdf`,
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+      subject: `Quotation ${quotation.quoteNumber}`,
       jobId: quotation.job?.id,
     });
     if (sent) return true;
@@ -981,7 +995,7 @@ export async function shareQuotationDocument(params: {
     recipient,
     whatsappBody: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
     emailSubject: `Quotation ${quotation.quoteNumber}`,
-    emailBody: `Hi ${recipient.fullName},\n\n${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
+    emailBody: `Hi ${recipient.fullName},\n\nY${intro.slice(1)}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
   });
   }
 }
@@ -1068,6 +1082,7 @@ export async function shareStatementDocument(params: {
       buffer,
       filename: `statement-${client.fullName.replace(/\s+/g, "-")}-${balance}.pdf`,
       caption: `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
+      subject: `Statement of account — balance ${balance}`,
     });
     if (sent) return true;
   }

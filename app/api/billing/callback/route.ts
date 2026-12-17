@@ -100,7 +100,7 @@ export async function GET(req: NextRequest) {
       select: { email: true, name: true },
     });
     if (admin) {
-      void sendPaymentConfirmation(admin.email, admin.name, updatedOrg.name, plan as OrgPlan, tx.amount);
+      void sendPaymentConfirmation(admin.email, admin.name, updatedOrg.name, plan as OrgPlan, tx.amount, tx.currency);
     }
 
     // Deliberately the same idempotency key the webhook uses, so the ledger

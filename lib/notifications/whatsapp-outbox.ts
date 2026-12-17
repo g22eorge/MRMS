@@ -1,4 +1,4 @@
-import { senderNamedForOrg, withSenderName } from "@/lib/notifications/sender";
+import { clientSenderForOrg, senderNamedForOrg } from "@/lib/notifications/sender";
 import { linkOriginForOrg } from "@/lib/org-links";
 import type { OutboundMessageType } from "@prisma/client";
 import React from "react";
@@ -195,7 +195,7 @@ async function sendFileNow(
       subject: input.subject,
       text: input.body,
       attachments: [{ filename, content: file.content }],
-      from: await senderNamedForOrg(input.orgId),
+      from: await clientSenderForOrg(input.orgId),
     });
   } else {
     const cfg = await messageProviders().whatsappConfigFor(input.orgId);
@@ -433,10 +433,10 @@ async function deliverEmail(row: {
     process.env.RESEND_ALERTS_FROM ||
     "Duukar Alerts <alerts@app.eagleinfosolutions.com>";
 
-  // A customer's first email from the shop says whose it is, not "Alerts".
-  if (row.type === "REPAIR_REQUEST_CONFIRMATION" && row.subject && row.orgId) {
-    const org = await prisma.organization.findUnique({ where: { id: row.orgId }, select: { name: true } }).catch(() => null);
-    return messageProviders().sendEmail({ to, subject: row.subject, text: row.body, from: withSenderName(from, org?.name) });
+  // An email to a client says whose it is, not "Alerts" (design review AH1c).
+  // Staff alerts and test sends keep the alerts name.
+  if (row.subject && row.orgId && row.type !== "REPAIR_REQUEST_EMAIL_ALERT" && row.type !== "ADMIN_TEST") {
+    return messageProviders().sendEmail({ to, subject: row.subject, text: row.body, from: (await clientSenderForOrg(row.orgId)) ?? from });
   }
 
   // Prefer a structured template when we have the DB id.
@@ -500,7 +500,7 @@ async function deliverEmail(row: {
     return messageProviders().sendEmail({ to, subject: row.subject, text: row.body, from });
   }
 
-  const legacySubject = row.body.split("\n")[0] ?? "MRMS Notification";
+  const legacySubject = row.body.split("\n")[0]?.trim() || "A message for you";
   return messageProviders().sendEmail({ to, subject: legacySubject, text: row.body, from });
 }
 

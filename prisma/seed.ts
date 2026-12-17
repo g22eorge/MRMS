@@ -75,61 +75,48 @@ async function seedDefaultCommsTemplates() {
       channel: "WHATSAPP",
       label: "Repair request confirmation",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, thank you for your repair request {requestNumber}.",
         "",
-        "Thank you for submitting your repair request ({requestNumber}).",
+        "We will contact you shortly about bringing the device in and how long the check will take.",
         "",
-        "Your request has been received and logged successfully. Our team will contact you shortly with next steps, including device drop-off/pick-up guidance and the diagnosis timeline.",
-        "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "FRONT_DESK_APPROVED",
       channel: "WHATSAPP",
-      label: "Intake approved",
+      label: "Repair request accepted",
       body: [
-        "Hello {customerName},",
-        "",
-        "Your repair request ({requestNumber}) has been APPROVED.",
-        "",
+        "Hi {customerName}, we can take your repair request {requestNumber}.",
         "{preferredDropoffDateLine}",
         "",
-        "Please bring your device to our shop at your convenience.",
+        "Bring the device in when it suits you.",
         "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "FRONT_DESK_REJECTED",
       channel: "WHATSAPP",
-      label: "Intake rejected",
+      label: "Repair request turned down",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, we are not able to take your repair request {requestNumber} at the moment.",
         "",
-        "Unfortunately, we are unable to process your repair request ({requestNumber}) at this time.",
+        "Please contact us if you would like to know more.",
         "",
-        "Please contact us for more information.",
-        "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "JOB_CREATED",
       channel: "WHATSAPP",
-      label: "Job created",
+      label: "Job received",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, we have your device. Its job number is {jobNumber}.",
         "",
-        "Your device has been registered as Job #{jobNumber}.",
+        "We will message you as the repair moves on.",
         "",
-        "We will update you as the repair progresses.",
-        "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
@@ -137,71 +124,56 @@ async function seedDefaultCommsTemplates() {
       channel: "WHATSAPP",
       label: "Job completed",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, an update on your repair, job {jobNumber}: {newStatusLabel}.",
         "",
-        "Great news! Your device (Job #{jobNumber}) is ready for pickup.",
+        "Thank you for choosing us.",
         "",
-        "Please visit our shop to collect your device.",
-        "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "JOB_STATUS_UPDATE",
       channel: "WHATSAPP",
-      label: "Generic job status update (WhatsApp)",
+      label: "Job status update (WhatsApp)",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, an update on your repair, job {jobNumber}: {newStatusLabel}.",
         "",
-        "Update on Job #{jobNumber}:",
-        "Status: {newStatusLabel}",
-        "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "JOB_STATUS_UPDATE",
       channel: "EMAIL",
-      label: "Generic job status update (Email)",
-      subject: "Update on Job #{jobNumber}",
+      label: "Job status update (email)",
+      subject: "Your repair, job {jobNumber}: {newStatusLabel}",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName},",
         "",
-        "Update on Job #{jobNumber}:",
-        "Status: {newStatusLabel}",
+        "An update on your repair, job {jobNumber}: {newStatusLabel}.",
         "",
-        "Best regards,",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "READY_FOR_PICKUP_NUDGE_1",
       channel: "WHATSAPP",
-      label: "Ready for pickup (nudge 1)",
+      label: "Ready for collection (reminder 1)",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, a reminder that your device (job {jobNumber}) is ready for collection.",
         "",
-        "Reminder: Your device for Job #{jobNumber} is ready for pickup.",
-        "",
-        "Please visit us to collect it.",
-        "",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
     {
       key: "READY_FOR_PICKUP_NUDGE_2",
       channel: "WHATSAPP",
-      label: "Ready for pickup (nudge 2)",
+      label: "Ready for collection (reminder 2)",
       body: [
-        "Hello {customerName},",
+        "Hi {customerName}, your device (job {jobNumber}) is still waiting for you to collect it.",
         "",
-        "Final reminder: Job #{jobNumber} is still ready for pickup.",
+        "If you would like it delivered, reply and we will arrange it.",
         "",
-        "If you need delivery, reply and we will advise.",
-        "",
-        "Eagle Info Solutions",
+        "{companyName}",
       ].join("\n"),
     },
   ];
@@ -216,25 +188,31 @@ async function seedDefaultCommsTemplates() {
       .map((v) => v.replaceAll("{", "").replaceAll("}", ""))
       .sort();
 
-    await prisma.communicationTemplate.upsert({
-      where: { key_channel_orgId: { key: t.key, channel: t.channel, orgId: "" } },
-      update: {
-        label: t.label,
-        subject: t.subject ?? null,
-        body: t.body,
-        variables: variables.length ? JSON.stringify(variables) : null,
-        isActive: true,
-      },
-      create: {
-        key: t.key,
-        channel: t.channel,
-        label: t.label,
-        subject: t.subject ?? null,
-        body: t.body,
-        variables: variables.length ? JSON.stringify(variables) : null,
-        isActive: true,
-      },
+    // A shared row has no org. Postgres lets several rows share a null orgId,
+    // and the compound key cannot look one up, so the upsert this replaces
+    // added a fresh copy on every run (57 of each in the gate database).
+    // Keep one, update it, and drop the copies.
+    const data = {
+      label: t.label,
+      subject: t.subject ?? null,
+      body: t.body,
+      variables: variables.length ? JSON.stringify(variables) : null,
+      isActive: true,
+    };
+    const existing = await prisma.communicationTemplate.findMany({
+      where: { key: t.key, channel: t.channel, orgId: null },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
     });
+    const [keep, ...copies] = existing;
+    if (keep) {
+      await prisma.communicationTemplate.update({ where: { id: keep.id }, data });
+      if (copies.length > 0) {
+        await prisma.communicationTemplate.deleteMany({ where: { id: { in: copies.map((c) => c.id) } } });
+      }
+    } else {
+      await prisma.communicationTemplate.create({ data: { key: t.key, channel: t.channel, ...data } });
+    }
   }
 }
 

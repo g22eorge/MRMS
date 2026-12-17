@@ -138,7 +138,7 @@ export async function GET(req: NextRequest) {
       // Both paths run for every payment; only the one that applied it writes
       // to the customer, so they get one confirmation and not two.
       if (admin && application.applied) {
-        void sendPaymentConfirmation(admin.email, admin.name, org.name, plan as OrgPlan, tx.amount);
+        void sendPaymentConfirmation(admin.email, admin.name, org.name, plan as OrgPlan, tx.amount, tx.currency);
       }
     } else if (tx.payment_status_description === "Failed" || tx.payment_status_description === "Reversed") {
       // A reversal of a payment that had extended the plan takes that period back.

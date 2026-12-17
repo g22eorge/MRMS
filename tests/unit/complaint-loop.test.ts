@@ -17,7 +17,7 @@ describe("messages a client gets about a complaint", () => {
     const { complaintReceivedText } = await import("@/lib/complaint-loop");
     const text = complaintReceivedText({ clientName: "Amina", complaintNumber: "EIS-CMP-2026-0004", shopName: "Eagle Info" });
     expect(text).toContain("Hi Amina, we have received your complaint. Your reference is EIS-CMP-2026-0004.");
-    expect(text.endsWith("- Eagle Info")).toBe(true);
+    expect(text.endsWith("\n\nEagle Info")).toBe(true);
   });
 
   test("resolved: says what was done and where to answer; leaves out what is missing", async () => {

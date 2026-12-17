@@ -1518,3 +1518,76 @@ left over from AF.
 
 - [x] AG5a. A job 16 days old shows "Estimated time 3-4 days".
       (Done: `lib/jobs/estimate.ts` reads the stored range or the typed words; past it, the page says "Taking longer than expected" in amber, counted from the received date shown beside it. Not once the job is ready.)
+
+## AH. What clients receive, read (2026-12-17)
+
+Read in the code: every WhatsApp and email a client gets from the system
+(status updates, job received, payment received, collection reminders,
+warranty, repair requests, complaints, portal replies, shared documents,
+payment reminders, quotation follow-ups, campaign STOP replies), and the
+account emails a subscriber gets. Clients get no system SMS. Nothing was sent.
+
+### AH1. Who it is from
+
+- [x] AH1a. Eleven built-in messages sign off "Your Repair Team"
+      (`lib/notifications/client-messages.ts`): status update, job received,
+      payment received, both collection reminders, warranty, repair request
+      approved or turned down. Shared documents, invoice reminders and
+      quotation follow-ups name no business at all.
+      Done: every built-in message, document share, invoice reminder and quote follow-up ends with the business's name on its own line (`lib/notifications/client-words.ts`); complaints lost their hyphen.
+- [x] AH1b. The shared default templates in `prisma/seed.ts` (no business of
+      their own) sign "Eagle Info Solutions", and every business without its
+      own template falls back to them.
+      Done: rewritten in `prisma/seed.ts` with `{companyName}`; migration `20261217120000_rewrite_shared_message_templates` rewrites shared rows still signed the old way. Production holds none today.
+- [x] AH1c. Client emails come from "Duukar Alerts" unless the business set
+      its own sender; only the repair-request confirmation uses its name.
+      Done: every client email, with or without a file, comes from the business's name (`clientSenderForOrg`); staff alerts and test sends keep the alerts name.
+
+### AH2. Words
+
+- [x] AH2a. Status updates print the code: "status is now READY FOR PICKUP",
+      "AWAITING APPROVAL", "CLOSED". The portal and status page say "Ready
+      for collection", "Awaiting your approval".
+      Done: status updates use the portal's words (`portalStatusLabel`), also as `{newStatusLabel}` for templates.
+- [x] AH2b. The same thing three ways: "ready for pickup" / "ready for
+      collection"; "job", "Job #", "repair job"; "Hi" / "Hello"; sign-off
+      with a hyphen, a dash or none.
+      Done for the built-in texts: "Hi", "ready for collection", "job <number>", one sign-off line.
+- [x] AH2c. "has been APPROVED"; "Pickup Reminder: Job #..." subject.
+      Done: "we can take your repair request"; subject "Ready for collection: job <number>".
+- [x] AH2d. "Hi Sam, Your invoice ... is ready" (capital mid-sentence) on
+      refunds, delivery notes, invoices and quotations.
+      Done: "Hi Sam, your invoice ... is ready".
+- [x] AH2e. Fallback words reach the client: "your receipt for payment is
+      ready", "your refund document for refund"; a follow-up can quote a
+      made-up number "Quote-<job number>".
+      Done: "your receipt is ready", "here is the record of your refund"; a quote with no number is "the quote for job <number>".
+- [x] AH2f. The default "job completed" template says the device "is ready
+      for pickup" but is sent when the job is completed or delivered.
+      Done: the default completed template says the update in the portal's words, not "ready for pickup".
+- [x] AH2g. On the due date the reminder template says the invoice "was due
+      on <today> and is still outstanding".
+      Done: the due day takes the upcoming template ("falls due on").
+
+### AH3. Email
+
+- [x] AH3a. A document emailed with its PDF uses the whole WhatsApp caption
+      as the subject: greeting, amount and link on one line.
+      Done: each document email has its own subject ("Invoice <number>", "Receipt for <number>" ...).
+- [x] AH3b. An email with no subject goes out as "MRMS Notification".
+      Done: the last-resort subject is "A message for you".
+- [x] AH3c. Subscribers' payment email says "Your STANDARD subscription"
+      (the plan code) and prints "UGX" whatever the currency.
+      Done: plan name from `planLabel`, amount in the payment's own currency.
+- [x] AH3d. The payment-received WhatsApp builds the amount itself
+      (`toLocaleString`) instead of `formatMoney`, which every other message
+      uses.
+      Done: `formatMoney`.
+
+### AH4. Found while checking
+
+- [x] AH4a. A template with its own text had the tracking and complaint links
+      added below the business's name. Done: the name stays the last line.
+- [x] AH4b. The seed added another copy of each shared template on every run
+      (57 of each in the gate database): the compound key cannot look up a
+      null org. Done: it keeps one, updates it and drops the copies.

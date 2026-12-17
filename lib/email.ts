@@ -1,5 +1,7 @@
 import { Resend } from "resend";
 
+import { formatMoney } from "@/lib/currency";
+import { planLabel } from "@/lib/plan-labels";
 import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { duukarSender } from "@/lib/notifications/sender";
@@ -91,13 +93,13 @@ export async function sendTrialExpiryWarning(to: string, name: string, orgName: 
   `));
 }
 
-export async function sendPaymentConfirmation(to: string, name: string, orgName: string, plan: string, amount: number) {
+export async function sendPaymentConfirmation(to: string, name: string, orgName: string, plan: string, amount: number, currency?: string | null) {
   await send(to, `Payment confirmed — ${esc(orgName)}`, base(`
     <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Payment confirmed ✓</h2>
-    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Thank you, ${esc(name)}. Your <strong style="color:#fff">${esc(plan)}</strong> subscription for <strong style="color:#fff">${esc(orgName)}</strong> is active.</p>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Thank you, ${esc(name)}. Your <strong style="color:#fff">${esc(planLabel(plan))}</strong> subscription for <strong style="color:#fff">${esc(orgName)}</strong> is active.</p>
     <div style="background:#1a1a1a;border-radius:8px;padding:16px;margin-bottom:24px">
       <p style="margin:0;font-size:13px;color:#aaa">Amount charged</p>
-      <p style="margin:4px 0 0;font-size:24px;font-weight:700;color:#C9A227">UGX ${amount.toLocaleString()}</p>
+      <p style="margin:4px 0 0;font-size:24px;font-weight:700;color:#C9A227">${esc(formatMoney(amount, currency || "UGX"))}</p>
     </div>
     <p style="color:#555;font-size:12px;margin:0">Nothing is charged automatically. Pay again in Settings → Billing before your paid time ends.</p>
   `));

@@ -33,6 +33,21 @@ export async function senderNamedForOrg(orgId: string | null | undefined): Promi
   return withSenderName(sender, org?.name);
 }
 
+/**
+ * The From line for an email to a business's client: the business's own name
+ * on whichever address sends for it (design review AH1c). Undefined only when
+ * no address is configured at all, which leaves the provider's own default.
+ */
+export async function clientSenderForOrg(
+  orgId: string | null | undefined,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string | undefined> {
+  const address = senderForOrg(orgId, env) || env.RESEND_ALERTS_FROM || env.RESEND_FROM;
+  if (!address || !orgId) return address;
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).catch(() => null);
+  return withSenderName(address, org?.name);
+}
+
 /** Put a name on a From address. A name that leaves nothing printable changes nothing. */
 export function withSenderName(sender: string, name: string | null | undefined): string {
   const address = /<([^<>]+)>\s*$/.exec(sender)?.[1]?.trim() ?? sender.trim();
