@@ -61,6 +61,8 @@ const PUBLIC_PATHS = [
   // The service worker and the page it shows when there is no connection.
   "/sw.js",
   "/offline.html",
+  // Android reads this to let the Duukar app open the site full-screen.
+  "/.well-known/assetlinks.json",
 ];
 
 /**
