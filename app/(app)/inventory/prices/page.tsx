@@ -19,6 +19,7 @@ import {
   parseCondition,
   priceAgeDays,
 } from "@/lib/inventory/supplier-price-facts";
+import { getOrgModules, OrgModule } from "@/lib/module-access";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { requireOrgSession } from "@/lib/org-context";
 import { prisma } from "@/lib/prisma";
@@ -71,6 +72,9 @@ export default async function PriceFinderPage({
       ],
     })),
   };
+
+  // Supplier pages belong to the purchase orders module; without it the name is plain text.
+  const supplierPagesOpen = (await getOrgModules(orgId)).has(OrgModule.PURCHASE_ORDERS);
 
   const [prices, priceCount, stock, suppliers] = await Promise.all([
     prisma.supplierPrice.findMany({
@@ -143,9 +147,13 @@ export default async function PriceFinderPage({
     const s = known.get(p.supplierId);
     return (
       <div className="min-w-0">
-        <Link href={`/inventory/suppliers/${shortId(p.supplierId)}`} className="block truncate font-semibold text-[var(--ink)] hover:underline">
-          {s?.name ?? "Supplier"}
-        </Link>
+        {supplierPagesOpen ? (
+          <Link href={`/inventory/suppliers/${shortId(p.supplierId)}`} className="block truncate font-semibold text-[var(--ink)] hover:underline">
+            {s?.name ?? "Supplier"}
+          </Link>
+        ) : (
+          <p className="truncate font-semibold text-[var(--ink)]">{s?.name ?? "Supplier"}</p>
+        )}
         {s?.phone ? <PhoneLinks phone={s.phone} /> : null}
       </div>
     );

@@ -27,7 +27,7 @@ export const HREF_MODULE: Record<string, string> = {
   "/inventory/goods-received": "PURCHASE_ORDERS",
   "/inventory/supplier-bills": "PURCHASE_ORDERS",
   "/inventory/suppliers": "PURCHASE_ORDERS",
-  "/inventory/prices": "PURCHASE_ORDERS",
+  "/inventory/prices": "INVENTORY",
   "/finance": "INVOICING",
   "/documents/job-cards": "JOBS",
   "/documents/quotations": "INVOICING",

@@ -7,6 +7,6 @@ import type { ReactNode } from "react";
 import { OrgModule, requireModule } from "@/lib/module-access";
 
 export default async function ModuleGateLayout({ children }: { children: ReactNode }) {
-  await requireModule(OrgModule.PURCHASE_ORDERS);
+  await requireModule(OrgModule.INVENTORY);
   return <>{children}</>;
 }

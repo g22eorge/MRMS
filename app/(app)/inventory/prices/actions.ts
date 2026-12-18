@@ -23,7 +23,7 @@ const BACK = "/inventory/prices";
  */
 export async function addQuickPriceAction(formData: FormData): Promise<void> {
   const ctx = await requireOrgSession();
-  await assertModule(ctx.orgId, "PURCHASE_ORDERS");
+  await assertModule(ctx.orgId, "INVENTORY");
   if (!pageAdmits("/inventory/prices", ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   const { orgId, user } = ctx;
