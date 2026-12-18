@@ -14,6 +14,7 @@ import { isUnknownSupplier, realSuppliers } from "@/lib/inventory/purchase-detai
 import { flash } from "@/lib/flash";
 import { planSupplierTidy, tidySupplierNames } from "@/lib/names/tidy";
 import { recordAudit } from "@/lib/audit/record";
+import { parseCondition, parseSource } from "@/lib/inventory/supplier-price-facts";
 /**
  * Suppliers are inventory work, and every sibling action in this folder —
  * locations, purchase orders, purchase requests, stock counts, supplier bills,
@@ -110,6 +111,9 @@ export async function createSupplierPriceAction(formData: FormData): Promise<voi
       currency,
       minQuantity: minQuantityRaw ? Math.max(1, Math.floor(Number(minQuantityRaw))) : null,
       leadTimeDays: leadTimeRaw ? Math.max(0, Math.floor(Number(leadTimeRaw))) : null,
+      condition: parseCondition(formData.get("condition")),
+      specs: String(formData.get("specs") ?? "").trim().slice(0, 500) || null,
+      source: parseSource(formData.get("source")),
     },
   });
 
@@ -146,6 +150,8 @@ export async function updateSupplierPriceAction(formData: FormData): Promise<voi
       minQuantity: minQuantityRaw ? Math.max(1, Math.floor(Number(minQuantityRaw))) : null,
       leadTimeDays: leadTimeRaw ? Math.max(0, Math.floor(Number(leadTimeRaw))) : null,
       validTo: validToRaw ? new Date(validToRaw) : null,
+      condition: parseCondition(formData.get("condition")),
+      specs: String(formData.get("specs") ?? "").trim().slice(0, 500) || null,
     },
   });
 

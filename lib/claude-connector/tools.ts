@@ -1,6 +1,7 @@
 import type { JobStatus, LeadStatus, QuotationStatus } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
+import { CONDITION_LABELS, SOURCE_LABELS, daysPriceHolds, isPriceFresh, parseCondition, parseSource, priceAgeDays } from "@/lib/inventory/supplier-price-facts";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
 import type { Db } from "@/lib/prisma";
@@ -318,50 +319,64 @@ const searchStock: ToolDef = {
 const searchSupplierPrices: ToolDef = {
   name: "search_supplier_prices",
   description:
-    "Search current supplier prices (Redington, neighbour shops and others) by words in the description or SKU. Each price shows its supplier, date and age; prices older than 30 days are marked unconfirmed. Always confirm availability with the supplier before quoting.",
+    "Search current supplier prices (Redington, resellers on WhatsApp, neighbour shops and others) by words in the description, specs or SKU. Each price shows its supplier and phone, condition, specs, how it came in, and its age. A WhatsApp or phone price older than 7 days, or a list price older than 30 days, is marked unconfirmed. Always confirm availability with the supplier before quoting.",
   inputSchema: {
     type: "object",
     properties: {
       query: { type: "string" },
       supplier: { type: "string", description: "Part of a supplier's name." },
+      condition: { type: "string", enum: ["new", "refurbished", "uk_used", "used"] },
       limit: { type: "integer", minimum: 1, maximum: 200 },
     },
   },
   readOnly: true,
   async run(args, { orgId, db, now = new Date() }) {
+    const condition = parseCondition(args.condition);
     const words = (text(args, "query") ?? "").split(/\s+/).filter(Boolean).slice(0, 6);
     const supplierName = text(args, "supplier", 100);
     const suppliers = await db.supplier.findMany({
       where: { orgId, ...(supplierName ? { name: { contains: supplierName, mode: "insensitive" } } : {}) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, phone: true },
     });
     if (suppliers.length === 0) return [];
     const names = new Map(suppliers.map((s) => [s.id, s.name]));
+    const phones = new Map(suppliers.map((s) => [s.id, s.phone]));
     const prices = await db.supplierPrice.findMany({
       where: {
         orgId,
         supplierId: { in: [...names.keys()] },
         OR: [{ validTo: null }, { validTo: { gte: now } }],
+        ...(condition ? { condition } : {}),
         AND: words.map((w) => ({
-          OR: [{ description: { contains: w, mode: "insensitive" as const } }, { sku: { contains: w, mode: "insensitive" as const } }],
+          OR: [
+            { description: { contains: w, mode: "insensitive" as const } },
+            { specs: { contains: w, mode: "insensitive" as const } },
+            { sku: { contains: w, mode: "insensitive" as const } },
+          ],
         })),
       },
       orderBy: [{ validFrom: "desc" }, { unitCost: "asc" }],
       take: limitOf(args),
     });
     return prices.map((p) => {
-      const ageDays = Math.floor((now.getTime() - p.validFrom.getTime()) / DAY_MS);
+      const ageDays = priceAgeDays(p.validFrom, now);
       return {
         supplier: names.get(p.supplierId) ?? null,
+        supplierPhone: phones.get(p.supplierId) ?? null,
         sku: p.sku,
         description: p.description,
+        specs: p.specs,
+        condition: p.condition ? CONDITION_LABELS[p.condition] : null,
+        cameBy: p.source ? SOURCE_LABELS[p.source] : null,
+        sourceNote: p.sourceNote,
         unitCost: p.unitCost,
         currency: p.currency,
         unitCostUgx: p.currency === "UGX" ? p.unitCost : p.exchangeRateToBase ? Math.round(p.unitCost * p.exchangeRateToBase) : null,
         minQuantity: p.minQuantity,
         priceDate: day(p.validFrom),
         ageDays,
-        confirmed: ageDays <= 30,
+        holdsForDays: daysPriceHolds(p.source),
+        confirmed: isPriceFresh(p, now),
       };
     });
   },
@@ -388,7 +403,13 @@ const listSuppliers: ToolDef = {
   },
 };
 
-export type PriceRow = { description: string; sku: string | null; unitCost: number };
+export type PriceRow = {
+  description: string;
+  sku: string | null;
+  unitCost: number;
+  condition: ReturnType<typeof parseCondition>;
+  specs: string | null;
+};
 
 /** Checks and cleans the rows of a price list. Throws ToolInputError on bad input. */
 export function parsePriceRows(items: unknown): PriceRow[] {
@@ -401,19 +422,22 @@ export function parsePriceRows(items: unknown): PriceRow[] {
     const sku = typeof row.sku === "string" && row.sku.trim() ? row.sku.trim().slice(0, 100) : null;
     const unitCost = Number(row.unit_cost);
     if (!Number.isFinite(unitCost) || unitCost <= 0) throw new ToolInputError(`item ${i + 1} has no valid unit_cost`);
-    return { description, sku, unitCost: Math.round(unitCost * 100) / 100 };
+    const specs = typeof row.specs === "string" && row.specs.trim() ? row.specs.trim().slice(0, 500) : null;
+    return { description, sku, unitCost: Math.round(unitCost * 100) / 100, condition: parseCondition(row.condition), specs };
   });
 }
 
 const importSupplierPrices: ToolDef = {
   name: "import_supplier_prices",
   description:
-    "Load a supplier's price list (for example a Redington Excel list or a neighbour shop's prices) into supplier prices. Creates the supplier if it does not exist. Earlier open prices from the same supplier for the same SKU, or the same description when there is no SKU, are closed the day before valid_from. Prices in a currency other than UGX need exchange_rate_to_ugx. Writes nothing but suppliers and supplier prices.",
+    "Load a supplier's price list or prices sent by WhatsApp (for example a Redington Excel list, a reseller's iPhone prices or a neighbour shop's prices) into supplier prices. Give each item's condition and specs when the supplier states them, and channel for how the prices came in. Creates the supplier if it does not exist. Earlier open prices from the same supplier for the same SKU, or the same description when there is no SKU, are closed the day before valid_from. Prices in a currency other than UGX need exchange_rate_to_ugx. Writes nothing but suppliers and supplier prices.",
   inputSchema: {
     type: "object",
     properties: {
       supplier_name: { type: "string" },
-      source: { type: "string", description: "Where the list came from, for example the email subject or file name." },
+      source: { type: "string", description: "Where the prices came from, for example the email subject, file name, or 'WhatsApp from Musa'." },
+      channel: { type: "string", enum: ["price_list", "whatsapp", "email", "phone", "other"], description: "How the prices came in. WhatsApp and phone prices count as fresh for 7 days, others for 30." },
+      supplier_phone: { type: "string", description: "The supplier's phone, saved only when the supplier is new." },
       valid_from: { type: "string", description: "Date of the price list, YYYY-MM-DD. Defaults to today." },
       currency: { type: "string", description: "UGX (default) or USD." },
       exchange_rate_to_ugx: { type: "number", description: "UGX per 1 unit of currency. Required when currency is not UGX." },
@@ -422,7 +446,13 @@ const importSupplierPrices: ToolDef = {
         maxItems: MAX_IMPORT_ROWS,
         items: {
           type: "object",
-          properties: { description: { type: "string" }, sku: { type: "string" }, unit_cost: { type: "number" } },
+          properties: {
+            description: { type: "string" },
+            sku: { type: "string" },
+            unit_cost: { type: "number" },
+            condition: { type: "string", enum: ["new", "refurbished", "uk_used", "used"] },
+            specs: { type: "string" },
+          },
           required: ["description", "unit_cost"],
         },
       },
@@ -434,6 +464,8 @@ const importSupplierPrices: ToolDef = {
     const supplierName = text(args, "supplier_name", 120);
     if (!supplierName) throw new ToolInputError("supplier_name is required");
     const source = text(args, "source", 200) ?? null;
+    const channel = parseSource(args.channel);
+    const supplierPhone = text(args, "supplier_phone", 60) ?? null;
     const currency = (text(args, "currency", 3) ?? "UGX").toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) throw new ToolInputError("currency must be a three letter code");
     let rate: number | null = null;
@@ -454,7 +486,7 @@ const importSupplierPrices: ToolDef = {
       const created = !supplier;
       if (!supplier) {
         supplier = await tx.supplier.create({
-          data: { orgId, name: supplierName, notes: "Added by the Claude connector from a supplier price list." },
+          data: { orgId, name: supplierName, phone: supplierPhone, notes: "Added by the Claude connector from a supplier price list." },
           select: { id: true, name: true },
         });
       }
@@ -480,6 +512,10 @@ const importSupplierPrices: ToolDef = {
           currency,
           exchangeRateToBase: rate,
           validFrom,
+          condition: r.condition,
+          specs: r.specs,
+          source: channel,
+          sourceNote: source,
         })),
       });
       return { supplier, created, closed: closed.count, added: added.count };

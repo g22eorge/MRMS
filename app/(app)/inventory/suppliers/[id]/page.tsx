@@ -19,6 +19,8 @@ import { SupplierEditForm } from "./SupplierEditForm";
 import { SupplierActivityFeed, type SupplierActivityItem } from "./SupplierActivityFeed";
 import { createSupplierPriceAction, deleteSupplierPriceAction, updateSupplierPriceAction } from "../actions";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
+import { CONDITION_LABELS, SOURCE_LABELS } from "@/lib/inventory/supplier-price-facts";
+import type { ItemCondition } from "@prisma/client";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
@@ -265,7 +267,13 @@ export default async function SupplierDetailPage({
   const dash = <span className="text-[var(--ink-muted)]">—</span>;
   const priceName = (price: PriceRow) => (price.partId ? partLabel.get(price.partId) ?? price.description : price.description);
   const priceFacts = (price: PriceRow) =>
-    [price.sku ? `Code ${price.sku}` : null, `from ${fmt(price.validFrom)}`].filter(Boolean).join(", ");
+    [
+      price.condition ? CONDITION_LABELS[price.condition] : null,
+      price.specs,
+      price.sku ? `Code ${price.sku}` : null,
+      price.source ? SOURCE_LABELS[price.source] : null,
+      `from ${fmt(price.validFrom)}`,
+    ].filter(Boolean).join(", ");
 
   const renderPriceActions = (price: PriceRow) => (
     <RowActionsMenu label={`Price for ${price.description}`}>
@@ -335,6 +343,15 @@ export default async function SupplierDetailPage({
                 </label>
                 <label className={fieldLabel}>Cost each <span className="text-red-500">*</span>
                   <input name="unitCost" required inputMode="decimal" className={fieldInput} />
+                </label>
+                <label className={fieldLabel}>Condition
+                  <select name="condition" defaultValue="" className={fieldInput}>
+                    <option value="">Not stated</option>
+                    {(Object.keys(CONDITION_LABELS) as ItemCondition[]).map((c) => <option key={c} value={c}>{CONDITION_LABELS[c]}</option>)}
+                  </select>
+                </label>
+                <label className={fieldLabel}>Specs
+                  <input name="specs" className={fieldInput} />
                 </label>
                 <label className={fieldLabel}>Smallest order
                   <input name="minQuantity" inputMode="numeric" className={fieldInput} />
@@ -463,6 +480,17 @@ export default async function SupplierDetailPage({
               </label>
               <label className={fieldLabel}>Currency
                 <input name="currency" defaultValue={editPrice.currency} className={fieldInput} />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={fieldLabel}>Condition
+                <select name="condition" defaultValue={editPrice.condition ?? ""} className={fieldInput}>
+                  <option value="">Not stated</option>
+                  {(Object.keys(CONDITION_LABELS) as ItemCondition[]).map((c) => <option key={c} value={c}>{CONDITION_LABELS[c]}</option>)}
+                </select>
+              </label>
+              <label className={fieldLabel}>Specs
+                <input name="specs" defaultValue={editPrice.specs ?? ""} className={fieldInput} />
               </label>
             </div>
             <SubmitButton bare className="btn-premium w-full rounded-lg px-3 py-2 text-sm font-bold">Save price</SubmitButton>

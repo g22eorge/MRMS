@@ -2572,6 +2572,14 @@ model SupplierPrice {
   exchangeRateToBase Decimal?  @db.Decimal(12, 6)
   minQuantity        Int?
   leadTimeDays       Int?
+  /// New, refurbished or used. Null for older prices and parts where it does not matter.
+  condition          ItemCondition?
+  /// Specs the supplier gave beside the name, such as "16GB RAM, 512GB SSD, Core i7".
+  specs              String?
+  /// How the price reached us. WhatsApp and phone prices go stale sooner than a price list.
+  source             PriceSource?
+  /// Who sent it or which list it came from, such as "Redington list, November 2026".
+  sourceNote         String?
   validFrom          DateTime  @default(now())
   validTo            DateTime?
   createdAt          DateTime  @default(now())
@@ -3889,4 +3897,19 @@ model TwoFactor {
 
   @@index([userId])
   @@index([secret])
+}
+
+enum ItemCondition {
+  NEW
+  REFURBISHED
+  UK_USED
+  USED
+}
+
+enum PriceSource {
+  PRICE_LIST
+  WHATSAPP
+  EMAIL
+  PHONE
+  OTHER
 }

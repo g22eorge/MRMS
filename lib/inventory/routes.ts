@@ -21,6 +21,7 @@ import type { HubTab } from "@/components/shared/HubTabs";
  */
 export const INVENTORY_TABS: HubTab[] = [
   { href: "/inventory", label: "Items", exact: true },
+  { href: "/inventory/prices", label: "Prices" },
   { href: "/inventory/suppliers", label: "Suppliers" },
   { href: "/inventory/purchase-requests", label: "Requests" },
   { href: "/inventory/purchase-orders", label: "Purchase orders" },

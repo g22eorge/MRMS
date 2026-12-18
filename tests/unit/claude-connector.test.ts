@@ -80,7 +80,13 @@ describe("handleMessage", () => {
 describe("parsePriceRows", () => {
   test("cleans rows and rounds costs", () => {
     expect(parsePriceRows([{ description: " Dell Latitude 3550 i5 ", sku: " LAT3550 ", unit_cost: "812.456" }])).toEqual([
-      { description: "Dell Latitude 3550 i5", sku: "LAT3550", unitCost: 812.46 },
+      { description: "Dell Latitude 3550 i5", sku: "LAT3550", unitCost: 812.46, condition: null, specs: null },
+    ]);
+  });
+
+  test("keeps a stated condition and specs", () => {
+    expect(parsePriceRows([{ description: "iPhone 13", unit_cost: 1850000, condition: "uk used", specs: " 128GB, battery 88% " }])).toEqual([
+      { description: "iPhone 13", sku: null, unitCost: 1850000, condition: "UK_USED", specs: "128GB, battery 88%" },
     ]);
   });
 

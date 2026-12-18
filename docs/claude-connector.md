@@ -20,6 +20,12 @@ Tests: `tests/unit/claude-connector.test.ts`.
 | `search_supplier_prices`, `list_suppliers` | reads suppliers and current prices |
 | `import_supplier_prices` | writes `Supplier` (only to add a missing one) and `SupplierPrice` |
 
+Each supplier price can carry a condition (new, refurbished, UK used, used),
+specs, how it came in (`channel`: price list, WhatsApp, email, phone) and a note
+on who sent it. WhatsApp and phone prices count as confirmed for 7 days, others
+for 30 (`lib/inventory/supplier-price-facts.ts`). Staff see every current price
+in one search on Inventory > Prices (`/inventory/prices`).
+
 Nothing else is written: no jobs, clients, documents, payments or stock.
 Every call is written to the audit log (`ClaudeConnector` / `CLAUDE_READ`,
 and `SupplierPrice` / `CLAUDE_PRICE_IMPORT` for imports).

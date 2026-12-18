@@ -37,6 +37,7 @@ const defs = [
   { href: "/inventory/transfers", label: "Transfers" },
   { href: "/inventory/stock-counts", label: "Stock Counts" },
   { href: "/inventory/stock-counts/new", label: "New Stock Count" },
+  { href: "/inventory/prices", label: "Price Finder" },
   { href: "/inventory/suppliers", label: "Suppliers" },
   { href: "/inventory/suppliers/new", label: "New Supplier" },
   { href: "/inventory/purchase-requests", label: "Purchase Requests" },
