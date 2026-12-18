@@ -42,7 +42,7 @@ function ageText(days: number) {
 
 /**
  * The Price finder: every current offer from every supplier in one search,
- * with Eagle's own stock above it, so an inquiry can be answered at once.
+ * with our own stock above it, so an inquiry can be answered at once.
  */
 export default async function PriceFinderPage({
   searchParams,
