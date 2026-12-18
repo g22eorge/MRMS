@@ -1,6 +1,7 @@
 import type { JobStatus, LeadStatus, QuotationStatus } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
+import { shownDeviceName } from "@/lib/jobs/device-name";
 import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
 import type { Db } from "@/lib/prisma";
 
@@ -179,7 +180,8 @@ const listJobs: ToolDef = {
       id: j.id,
       jobNumber: j.jobNumber,
       status: j.status,
-      device: [j.deviceType, j.brand, j.model].filter(Boolean).join(" "),
+      deviceType: j.deviceType,
+      device: shownDeviceName(j.brand, j.model) || null,
       fault: clip(j.issueDescription, 300),
       statusNote: clip(j.statusNote, 200),
       client: j.client?.fullName ?? null,
