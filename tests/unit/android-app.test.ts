@@ -32,6 +32,11 @@ describe("/.well-known/assetlinks.json", () => {
     expect(assetLinksFor("duukar.com")[0].target.sha256_cert_fingerprints).toEqual([...DUUKAR_ANDROID_FINGERPRINTS]);
   });
 
+  test("inside the installed app, pull-to-refresh and the end-of-page stretch are off", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    expect(css).toMatch(/@media \(display-mode: standalone\) \{\s*html,\s*body \{\s*overscroll-behavior-y: none;/);
+  });
+
   test("the proxy lets Android read it without signing in", () => {
     const proxy = readFileSync(join(import.meta.dir, "..", "..", "proxy.ts"), "utf8");
     expect(proxy).toContain('"/.well-known/assetlinks.json"');

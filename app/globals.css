@@ -18,6 +18,17 @@
    added to a home screen or desktop), where links to install it make no sense. */
 @custom-variant installed (@media (display-mode: standalone));
 
+/* Inside the installed app, pulling past the top ran the browser's pull-to-
+   refresh: the page reloaded and shifted under the finger, so the next touch
+   could open the wrong thing. The page also stretched at either end. An app
+   does neither. A browser tab keeps both. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
 :root {
   --page-bg: #F5F3EF;
   --ink: #111111;
