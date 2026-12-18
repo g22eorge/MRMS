@@ -14,6 +14,10 @@
   }
 }
 
+/* `installed:` applies inside the installed app (the Android app, or the site
+   added to a home screen or desktop), where links to install it make no sense. */
+@custom-variant installed (@media (display-mode: standalone));
+
 :root {
   --page-bg: #F5F3EF;
   --ink: #111111;

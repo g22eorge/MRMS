@@ -68,7 +68,11 @@ describe("how-to guides", () => {
 describe("where the guides are reached", () => {
   it("the install guide opens without signing in, and the sign-in page links to it", () => {
     expect(readFileSync("proxy.ts", "utf8")).toContain('"/help/install",');
-    expect(readFileSync("app/(auth)/login/login-form.tsx", "utf8")).toContain('href="/help/install"');
+    const form = readFileSync("app/(auth)/login/login-form.tsx", "utf8");
+    expect(form).toContain('href="/help/install"');
+    // Hidden inside the installed app, which reports display-mode standalone.
+    expect(form).toMatch(/installed:hidden">\s*<Link href="\/help\/install"/);
+    expect(readFileSync("app/globals.css", "utf8")).toContain("@custom-variant installed (@media (display-mode: standalone));");
     const page = readFileSync("app/(public)/help/install/page.tsx", "utf8");
     expect(page).toContain("INSTALL_GUIDES");
     expect(page).not.toContain("requireOrgSession");

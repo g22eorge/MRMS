@@ -185,7 +185,7 @@ export function LoginForm({
           </Link>
         </p>
       ) : null}
-      <p className="text-center text-xs text-white/60">
+      <p className="text-center text-xs text-white/60 installed:hidden">
         <Link href="/help/install" className="text-[#C9A227]/70 transition hover:text-[#C9A227]">
           Install the app on your phone or computer
         </Link>
