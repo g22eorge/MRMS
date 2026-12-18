@@ -218,6 +218,11 @@ jobs:
           # ENV_CI need not be pasted again to add them.
           GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET_VAR: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # The Claude connector (docs/claude-connector.md). Off until the
+          # CLAUDE_CONNECTOR_KEY secret is set; care's own org and address only.
+          CLAUDE_CONNECTOR_KEY_VAR: ${{ secrets.CLAUDE_CONNECTOR_KEY }}
+          CLAUDE_CONNECTOR_ORG_ID_VAR: ${{ vars.CLAUDE_CONNECTOR_ORG_ID || 'org_eis_01' }}
+          CLAUDE_CONNECTOR_HOST_VAR: ${{ vars.CLAUDE_CONNECTOR_HOST || 'care.eagleinfosolutions.com' }}
         run: |
           {
             # Keys a repository variable sets are dropped from ENV_CI first, so
@@ -228,6 +233,7 @@ jobs:
             [ -n "$GOOGLE_CLIENT_SECRET_VAR" ] && drop="$drop|^GOOGLE_CLIENT_SECRET="
             [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
             [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ] && drop="$drop|^REPAIR_REQUEST_ALERT_EMAIL="
+            [ -n "$CLAUDE_CONNECTOR_KEY_VAR" ] && drop="$drop|^CLAUDE_CONNECTOR_(KEY|ORG_ID|HOST)="
             printf '%s\n' "$ENV_CI" | grep -vE "$drop" || true
             printf 'NEXT_PUBLIC_APP_URL=%s\nBETTER_AUTH_URL=%s\n' "$CARE_APP_URL_VAR" "$CARE_APP_URL_VAR"
             if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
@@ -244,6 +250,10 @@ jobs:
             fi
             if [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ]; then
               printf 'REPAIR_REQUEST_ALERT_EMAIL=%s\n' "$REPAIR_REQUEST_ALERT_EMAIL_VAR"
+            fi
+            if [ -n "$CLAUDE_CONNECTOR_KEY_VAR" ]; then
+              printf 'CLAUDE_CONNECTOR_KEY=%s\nCLAUDE_CONNECTOR_ORG_ID=%s\nCLAUDE_CONNECTOR_HOST=%s\n' \
+                "$CLAUDE_CONNECTOR_KEY_VAR" "$CLAUDE_CONNECTOR_ORG_ID_VAR" "$CLAUDE_CONNECTOR_HOST_VAR"
             fi
             if [ -n "$DUUKAR_EMAIL_FROM_VAR" ]; then
               printf 'DUUKAR_EMAIL_FROM="%s"\n' "$DUUKAR_EMAIL_FROM_VAR"

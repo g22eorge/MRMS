@@ -1,0 +1,520 @@
+import type { JobStatus, LeadStatus, QuotationStatus } from "@prisma/client";
+
+import { recordAudit } from "@/lib/audit/record";
+import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
+import type { Db } from "@/lib/prisma";
+
+/**
+ * The tools the Claude connector offers. Every query is scoped to the one
+ * organisation the connector serves (`ctx.orgId`). All tools only read,
+ * except `import_supplier_prices`, which writes supplier prices and nothing
+ * else.
+ */
+export type ToolContext = { orgId: string; db: Db; now?: Date };
+
+type JsonSchema = Record<string, unknown>;
+export type ToolDef = {
+  name: string;
+  description: string;
+  inputSchema: JsonSchema;
+  readOnly: boolean;
+  run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
+};
+
+export class ToolInputError extends Error {}
+
+const LEAD_STATUSES: LeadStatus[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "WON", "LOST", "STALE"];
+const JOB_STATUSES: JobStatus[] = [
+  "RECEIVED", "DIAGNOSING", "REFERRED", "PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL",
+  "IN_EXTERNAL_REPAIR", "WAITING_FOR_PARTS", "RETURNED_FROM_EXTERNAL", "AWAITING_APPROVAL", "IN_REPAIR",
+  "READY_FOR_PICKUP", "DELIVERED", "COMPLETED", "CLOSED",
+];
+const CLOSED_JOB_STATUSES: JobStatus[] = ["DELIVERED", "COMPLETED", "CLOSED"];
+const QUOTE_STATUSES: QuotationStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "VOID"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_IMPORT_ROWS = 2000;
+
+function limitOf(args: Record<string, unknown>, fallback = 50, max = 200): number {
+  const n = Number(args.limit ?? fallback);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(Math.floor(n), max);
+}
+
+function text(args: Record<string, unknown>, key: string, max = 200): string | undefined {
+  const v = args[key];
+  if (v == null || v === "") return undefined;
+  if (typeof v !== "string") throw new ToolInputError(`${key} must be text`);
+  return v.trim().slice(0, max) || undefined;
+}
+
+function oneOf<T extends string>(args: Record<string, unknown>, key: string, allowed: readonly T[]): T | undefined {
+  const v = text(args, key, 60);
+  if (v === undefined) return undefined;
+  const up = v.toUpperCase() as T;
+  if (!allowed.includes(up)) throw new ToolInputError(`${key} must be one of ${allowed.join(", ")}`);
+  return up;
+}
+
+const clip = (s: string | null | undefined, n = 400) => (s && s.length > n ? `${s.slice(0, n)}...` : s ?? null);
+const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+
+const listLeads: ToolDef = {
+  name: "list_leads",
+  description:
+    "List leads, newest activity first, with interest (Hot, Warm, Cold), follow up date, owner, notes and the last recorded activity. Use status OPEN for every lead still being worked.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      status: { type: "string", enum: ["OPEN", ...LEAD_STATUSES] },
+      follow_up_due: { type: "boolean", description: "Only leads whose follow up date is today or earlier." },
+      limit: { type: "integer", minimum: 1, maximum: 200 },
+    },
+  },
+  readOnly: true,
+  async run(args, { orgId, db, now = new Date() }) {
+    const status = oneOf(args, "status", ["OPEN", ...LEAD_STATUSES] as const);
+    const statusWhere = !status ? {} : status === "OPEN" ? { status: { in: OPEN_LEAD_STATUSES } } : { status };
+    const endOfToday = new Date(now.getTime() + DAY_MS);
+    const leads = await db.lead.findMany({
+      where: { orgId, ...statusWhere, ...(args.follow_up_due ? { followUpAt: { lt: endOfToday } } : {}) },
+      orderBy: { updatedAt: "desc" },
+      take: limitOf(args),
+      include: {
+        assignedTo: { select: { name: true } },
+        activities: { orderBy: { createdAt: "desc" }, take: 1, select: { type: true, note: true, createdAt: true } },
+      },
+    });
+    return leads.map((l) => {
+      const last = l.activities[0];
+      const score = leadScore(
+        { status: l.status, estimatedValue: l.estimatedValue, lastTouchAt: last?.createdAt ?? l.createdAt, followUpAt: l.followUpAt },
+        now,
+      );
+      return {
+        id: l.id,
+        name: l.fullName,
+        organisation: l.organization,
+        phone: l.phone,
+        email: l.email,
+        interest: l.interest,
+        source: l.source,
+        status: l.status,
+        temperature: leadTemperature(score),
+        estimatedValueUgx: l.estimatedValue,
+        followUpOn: day(l.followUpAt),
+        owner: l.assignedTo?.name ?? null,
+        notes: clip(l.notes),
+        lastActivity: last ? { type: last.type, note: clip(last.note, 300), on: day(last.createdAt) } : null,
+        createdOn: day(l.createdAt),
+      };
+    });
+  },
+};
+
+const getLead: ToolDef = {
+  name: "get_lead",
+  description: "One lead in full: details, every recorded activity (newest first, up to 50) and its quotations.",
+  inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  readOnly: true,
+  async run(args, { orgId, db }) {
+    const id = text(args, "id", 60);
+    if (!id) throw new ToolInputError("id is required");
+    const l = await db.lead.findFirst({
+      where: { id, orgId },
+      include: {
+        assignedTo: { select: { name: true } },
+        activities: { orderBy: { createdAt: "desc" }, take: 50, include: { user: { select: { name: true } } } },
+        quotations: { select: { quoteNumber: true, status: true, totalAmount: true, currency: true, issueDate: true } },
+      },
+    });
+    if (!l) return { found: false };
+    return {
+      found: true,
+      id: l.id,
+      name: l.fullName,
+      organisation: l.organization,
+      phone: l.phone,
+      email: l.email,
+      interest: l.interest,
+      source: l.source,
+      status: l.status,
+      estimatedValueUgx: l.estimatedValue,
+      followUpOn: day(l.followUpAt),
+      owner: l.assignedTo?.name ?? null,
+      notes: l.notes,
+      lostReason: l.lostReason,
+      createdOn: day(l.createdAt),
+      activities: l.activities.map((a) => ({ type: a.type, note: a.note, by: a.user?.name ?? null, on: day(a.createdAt) })),
+      quotations: l.quotations.map((q) => ({ ...q, issueDate: day(q.issueDate) })),
+    };
+  },
+};
+
+const listJobs: ToolDef = {
+  name: "list_jobs",
+  description:
+    "List repair jobs. By default only open jobs (not delivered, completed or closed), oldest first, with device, fault, client, quote and payment state.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      status: { type: "string", enum: JOB_STATUSES },
+      include_closed: { type: "boolean" },
+      limit: { type: "integer", minimum: 1, maximum: 200 },
+    },
+  },
+  readOnly: true,
+  async run(args, { orgId, db, now = new Date() }) {
+    const status = oneOf(args, "status", JOB_STATUSES);
+    const jobs = await db.job.findMany({
+      where: { orgId, ...(status ? { status } : args.include_closed ? {} : { status: { notIn: CLOSED_JOB_STATUSES } }) },
+      orderBy: { receivedAt: "asc" },
+      take: limitOf(args),
+      select: {
+        id: true, jobNumber: true, status: true, deviceType: true, brand: true, model: true, issueDescription: true,
+        statusNote: true, receivedAt: true, quotedAmount: true, clientApproved: true, clientBill: true, clientPaid: true,
+        completedAt: true, updatedAt: true, client: { select: { fullName: true, phone: true } },
+      },
+    });
+    return jobs.map((j) => ({
+      id: j.id,
+      jobNumber: j.jobNumber,
+      status: j.status,
+      device: [j.deviceType, j.brand, j.model].filter(Boolean).join(" "),
+      fault: clip(j.issueDescription, 300),
+      statusNote: clip(j.statusNote, 200),
+      client: j.client?.fullName ?? null,
+      clientPhone: j.client?.phone ?? null,
+      receivedOn: day(j.receivedAt),
+      daysOpen: Math.floor((now.getTime() - j.receivedAt.getTime()) / DAY_MS),
+      quotedUgx: j.quotedAmount,
+      clientApproved: j.clientApproved,
+      billUgx: j.clientBill,
+      clientPaid: j.clientPaid,
+      lastUpdatedOn: day(j.updatedAt),
+    }));
+  },
+};
+
+const listQuotations: ToolDef = {
+  name: "list_quotations",
+  description: "List quotations, newest first, with customer, total, status and validity.",
+  inputSchema: {
+    type: "object",
+    properties: { status: { type: "string", enum: QUOTE_STATUSES }, limit: { type: "integer", minimum: 1, maximum: 200 } },
+  },
+  readOnly: true,
+  async run(args, { orgId, db }) {
+    const status = oneOf(args, "status", QUOTE_STATUSES);
+    const quotes = await db.quotation.findMany({
+      where: { orgId, ...(status ? { status } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: limitOf(args),
+      select: {
+        quoteNumber: true, status: true, customerName: true, totalAmount: true, currency: true, issueDate: true,
+        validUntil: true, sentAt: true, client: { select: { fullName: true } }, lead: { select: { fullName: true, organization: true } },
+      },
+    });
+    return quotes.map((q) => ({
+      quoteNumber: q.quoteNumber,
+      status: q.status,
+      customer: q.customerName ?? q.client?.fullName ?? q.lead?.organization ?? q.lead?.fullName ?? null,
+      total: q.totalAmount,
+      currency: q.currency,
+      issuedOn: day(q.issueDate),
+      validUntil: day(q.validUntil),
+      sentOn: day(q.sentAt),
+    }));
+  },
+};
+
+const listUnpaidInvoices: ToolDef = {
+  name: "list_unpaid_invoices",
+  description: "Issued invoices with a balance still owed, oldest due first. overdue_only keeps those past their due date.",
+  inputSchema: {
+    type: "object",
+    properties: { overdue_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 200 } },
+  },
+  readOnly: true,
+  async run(args, { orgId, db, now = new Date() }) {
+    const invoices = await db.invoice.findMany({
+      where: { orgId, status: "ISSUED", ...(args.overdue_only ? { dueDate: { lt: now } } : {}) },
+      orderBy: [{ dueDate: "asc" }, { issuedAt: "asc" }],
+      take: 500,
+      select: {
+        invoiceNumber: true, customerName: true, totalAmount: true, paidAmount: true, currency: true, dueDate: true,
+        issuedAt: true, client: { select: { fullName: true, phone: true } },
+      },
+    });
+    return invoices
+      .filter((i) => (i.totalAmount ?? 0) - (i.paidAmount ?? 0) > 0.005)
+      .slice(0, limitOf(args))
+      .map((i) => ({
+        invoiceNumber: i.invoiceNumber,
+        customer: i.customerName ?? i.client?.fullName ?? null,
+        phone: i.client?.phone ?? null,
+        total: i.totalAmount,
+        paid: i.paidAmount,
+        balance: Math.round(((i.totalAmount ?? 0) - (i.paidAmount ?? 0)) * 100) / 100,
+        currency: i.currency,
+        issuedOn: day(i.issuedAt),
+        dueOn: day(i.dueDate),
+        daysOverdue: i.dueDate && i.dueDate < now ? Math.floor((now.getTime() - i.dueDate.getTime()) / DAY_MS) : 0,
+      }));
+  },
+};
+
+const searchStock: ToolDef = {
+  name: "search_stock",
+  description:
+    "Search Eagle's own stock (machines, parts and accessories) by words in the name, SKU, brand, category or description. low_stock_only lists items at or below their reorder level.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      query: { type: "string" },
+      low_stock_only: { type: "boolean" },
+      in_stock_only: { type: "boolean" },
+      limit: { type: "integer", minimum: 1, maximum: 200 },
+    },
+  },
+  readOnly: true,
+  async run(args, { orgId, db }) {
+    const words = (text(args, "query") ?? "").split(/\s+/).filter(Boolean).slice(0, 6);
+    const fields = ["name", "sku", "manufacturer", "category", "description", "shortDescription"] as const;
+    const parts = await db.part.findMany({
+      where: {
+        orgId,
+        isActive: true,
+        ...(args.in_stock_only ? { qtyOnHand: { gt: 0 } } : {}),
+        AND: words.map((w) => ({ OR: fields.map((f) => ({ [f]: { contains: w, mode: "insensitive" as const } })) })),
+      },
+      orderBy: { name: "asc" },
+      take: args.low_stock_only ? 1000 : limitOf(args),
+      select: {
+        sku: true, name: true, manufacturer: true, category: true, shortDescription: true, description: true,
+        qtyOnHand: true, qtyReserved: true, reorderLevel: true, sellingPrice: true, unitCost: true,
+      },
+    });
+    return parts
+      .filter((p) => !args.low_stock_only || Number(p.qtyOnHand) <= p.reorderLevel)
+      .slice(0, limitOf(args))
+      .map((p) => ({
+        sku: p.sku,
+        name: p.name,
+        brand: p.manufacturer,
+        category: p.category,
+        description: clip(p.shortDescription ?? p.description, 300),
+        onHand: p.qtyOnHand,
+        reserved: p.qtyReserved,
+        available: Number(p.qtyOnHand) - p.qtyReserved,
+        reorderLevel: p.reorderLevel,
+        sellingPriceUgx: p.sellingPrice,
+        costUgx: p.unitCost,
+      }));
+  },
+};
+
+const searchSupplierPrices: ToolDef = {
+  name: "search_supplier_prices",
+  description:
+    "Search current supplier prices (Redington, neighbour shops and others) by words in the description or SKU. Each price shows its supplier, date and age; prices older than 30 days are marked unconfirmed. Always confirm availability with the supplier before quoting.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      query: { type: "string" },
+      supplier: { type: "string", description: "Part of a supplier's name." },
+      limit: { type: "integer", minimum: 1, maximum: 200 },
+    },
+  },
+  readOnly: true,
+  async run(args, { orgId, db, now = new Date() }) {
+    const words = (text(args, "query") ?? "").split(/\s+/).filter(Boolean).slice(0, 6);
+    const supplierName = text(args, "supplier", 100);
+    const suppliers = await db.supplier.findMany({
+      where: { orgId, ...(supplierName ? { name: { contains: supplierName, mode: "insensitive" } } : {}) },
+      select: { id: true, name: true },
+    });
+    if (suppliers.length === 0) return [];
+    const names = new Map(suppliers.map((s) => [s.id, s.name]));
+    const prices = await db.supplierPrice.findMany({
+      where: {
+        orgId,
+        supplierId: { in: [...names.keys()] },
+        OR: [{ validTo: null }, { validTo: { gte: now } }],
+        AND: words.map((w) => ({
+          OR: [{ description: { contains: w, mode: "insensitive" as const } }, { sku: { contains: w, mode: "insensitive" as const } }],
+        })),
+      },
+      orderBy: [{ validFrom: "desc" }, { unitCost: "asc" }],
+      take: limitOf(args),
+    });
+    return prices.map((p) => {
+      const ageDays = Math.floor((now.getTime() - p.validFrom.getTime()) / DAY_MS);
+      return {
+        supplier: names.get(p.supplierId) ?? null,
+        sku: p.sku,
+        description: p.description,
+        unitCost: p.unitCost,
+        currency: p.currency,
+        unitCostUgx: p.currency === "UGX" ? p.unitCost : p.exchangeRateToBase ? Math.round(p.unitCost * p.exchangeRateToBase) : null,
+        minQuantity: p.minQuantity,
+        priceDate: day(p.validFrom),
+        ageDays,
+        confirmed: ageDays <= 30,
+      };
+    });
+  },
+};
+
+const listSuppliers: ToolDef = {
+  name: "list_suppliers",
+  description: "List active suppliers with their contact details and how many current prices each has.",
+  inputSchema: { type: "object", properties: {} },
+  readOnly: true,
+  async run(_args, { orgId, db }) {
+    const suppliers = await db.supplier.findMany({
+      where: { orgId, isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, contactName: true, email: true, phone: true },
+    });
+    const counts = await db.supplierPrice.groupBy({
+      by: ["supplierId"],
+      where: { orgId, validTo: null },
+      _count: { _all: true },
+    });
+    const byId = new Map(counts.map((c) => [c.supplierId, c._count._all]));
+    return suppliers.map(({ id, ...s }) => ({ ...s, currentPrices: byId.get(id) ?? 0 }));
+  },
+};
+
+export type PriceRow = { description: string; sku: string | null; unitCost: number };
+
+/** Checks and cleans the rows of a price list. Throws ToolInputError on bad input. */
+export function parsePriceRows(items: unknown): PriceRow[] {
+  if (!Array.isArray(items) || items.length === 0) throw new ToolInputError("items must be a non-empty list");
+  if (items.length > MAX_IMPORT_ROWS) throw new ToolInputError(`at most ${MAX_IMPORT_ROWS} items per import`);
+  return items.map((raw, i) => {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const description = typeof row.description === "string" ? row.description.trim().slice(0, 500) : "";
+    if (!description) throw new ToolInputError(`item ${i + 1} has no description`);
+    const sku = typeof row.sku === "string" && row.sku.trim() ? row.sku.trim().slice(0, 100) : null;
+    const unitCost = Number(row.unit_cost);
+    if (!Number.isFinite(unitCost) || unitCost <= 0) throw new ToolInputError(`item ${i + 1} has no valid unit_cost`);
+    return { description, sku, unitCost: Math.round(unitCost * 100) / 100 };
+  });
+}
+
+const importSupplierPrices: ToolDef = {
+  name: "import_supplier_prices",
+  description:
+    "Load a supplier's price list (for example a Redington Excel list or a neighbour shop's prices) into supplier prices. Creates the supplier if it does not exist. Earlier open prices from the same supplier for the same SKU, or the same description when there is no SKU, are closed the day before valid_from. Prices in a currency other than UGX need exchange_rate_to_ugx. Writes nothing but suppliers and supplier prices.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      supplier_name: { type: "string" },
+      source: { type: "string", description: "Where the list came from, for example the email subject or file name." },
+      valid_from: { type: "string", description: "Date of the price list, YYYY-MM-DD. Defaults to today." },
+      currency: { type: "string", description: "UGX (default) or USD." },
+      exchange_rate_to_ugx: { type: "number", description: "UGX per 1 unit of currency. Required when currency is not UGX." },
+      items: {
+        type: "array",
+        maxItems: MAX_IMPORT_ROWS,
+        items: {
+          type: "object",
+          properties: { description: { type: "string" }, sku: { type: "string" }, unit_cost: { type: "number" } },
+          required: ["description", "unit_cost"],
+        },
+      },
+    },
+    required: ["supplier_name", "items"],
+  },
+  readOnly: false,
+  async run(args, { orgId, db, now = new Date() }) {
+    const supplierName = text(args, "supplier_name", 120);
+    if (!supplierName) throw new ToolInputError("supplier_name is required");
+    const source = text(args, "source", 200) ?? null;
+    const currency = (text(args, "currency", 3) ?? "UGX").toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new ToolInputError("currency must be a three letter code");
+    let rate: number | null = null;
+    if (currency !== "UGX") {
+      rate = Number(args.exchange_rate_to_ugx);
+      if (!Number.isFinite(rate) || rate <= 0) throw new ToolInputError("exchange_rate_to_ugx is required for prices not in UGX");
+    }
+    const fromText = text(args, "valid_from", 10);
+    const validFrom = fromText ? new Date(`${fromText}T00:00:00Z`) : new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(validFrom.getTime())) throw new ToolInputError("valid_from must be YYYY-MM-DD");
+    const rows = parsePriceRows(args.items);
+
+    const result = await db.$transaction(async (tx) => {
+      let supplier = await tx.supplier.findFirst({
+        where: { orgId, name: { equals: supplierName, mode: "insensitive" } },
+        select: { id: true, name: true },
+      });
+      const created = !supplier;
+      if (!supplier) {
+        supplier = await tx.supplier.create({
+          data: { orgId, name: supplierName, notes: "Added by the Claude connector from a supplier price list." },
+          select: { id: true, name: true },
+        });
+      }
+      const skus = [...new Set(rows.map((r) => r.sku).filter((s): s is string => !!s))];
+      const descriptions = [...new Set(rows.filter((r) => !r.sku).map((r) => r.description))];
+      const closed = await tx.supplierPrice.updateMany({
+        where: {
+          orgId,
+          supplierId: supplier.id,
+          validTo: null,
+          validFrom: { lt: validFrom },
+          OR: [...(skus.length ? [{ sku: { in: skus } }] : []), ...(descriptions.length ? [{ sku: null, description: { in: descriptions } }] : [])],
+        },
+        data: { validTo: new Date(validFrom.getTime() - 1000) },
+      });
+      const added = await tx.supplierPrice.createMany({
+        data: rows.map((r) => ({
+          orgId,
+          supplierId: supplier.id,
+          sku: r.sku,
+          description: r.description,
+          unitCost: r.unitCost,
+          currency,
+          exchangeRateToBase: rate,
+          validFrom,
+        })),
+      });
+      return { supplier, created, closed: closed.count, added: added.count };
+    }, { timeout: 30_000 });
+
+    await recordAudit({
+      orgId,
+      entityType: "SupplierPrice",
+      entityId: result.supplier.id,
+      action: "CLAUDE_PRICE_IMPORT",
+      summary: `Claude connector loaded ${result.added} prices for ${result.supplier.name}${source ? ` from ${source}` : ""}; closed ${result.closed} older prices.`,
+      after: { supplier: result.supplier.name, added: result.added, closed: result.closed, validFrom: day(validFrom), currency, source },
+    });
+
+    return {
+      supplier: result.supplier.name,
+      supplierCreated: result.created,
+      pricesAdded: result.added,
+      olderPricesClosed: result.closed,
+      priceDate: day(validFrom),
+      currency,
+    };
+  },
+};
+
+export const TOOLS: ToolDef[] = [
+  listLeads,
+  getLead,
+  listJobs,
+  listQuotations,
+  listUnpaidInvoices,
+  searchStock,
+  searchSupplierPrices,
+  listSuppliers,
+  importSupplierPrices,
+];
+
+export function findTool(name: unknown): ToolDef | undefined {
+  return TOOLS.find((t) => t.name === name);
+}

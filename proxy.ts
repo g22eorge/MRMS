@@ -27,6 +27,7 @@ const PUBLIC_PATHS = [
   "/api/crash",           // A page that crashed in the browser, public pages included; limits itself
   "/api/billing/callback", // Pesapal payment redirect (arrives without session)
   "/api/cron",             // Scheduled jobs — authorised by CRON_SECRET, not a session
+  "/api/claude/mcp",       // Claude connector — authorised by CLAUDE_CONNECTOR_KEY, not a session; 404 without it
   "/api/health",           // Container healthcheck. Reports only {ok, db, uptime};
                            // it must be reachable without a session or Docker
                            // cannot tell a wedged container from a healthy one.
