@@ -1,0 +1,127 @@
+import { Prisma, type ExpenseCategory, type PaymentMethod } from "@prisma/client";
+
+import { postExpensePayment } from "@/lib/accounting/post";
+import { branchForNewRecord } from "@/lib/branches/scope";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { expenseLedgerAmount, expenseLedgerDescription, expensePaidOnRecordReference } from "@/lib/commercial/expense-payments";
+import { nextExpenseNumber } from "@/lib/commercial/org-number";
+import { findRecentDuplicate } from "@/lib/dedup";
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Records one expense, the one way care does: numbered, on a branch, and,
+ * when it was paid, posted to the ledger in the same transaction (expense
+ * account debited, the cash, mobile money or bank channel credited). Shared
+ * by Finance > Expenses and the Claude connector. Callers check permissions
+ * and validate the input first.
+ */
+export type RecordExpenseInput = {
+  orgId: string;
+  baseCurrency: string;
+  /** Who records it: the expense's createdBy, and the branch it goes on. */
+  actor: { id: string; role: string; branchId?: string | null };
+  description: string;
+  amount: number;
+  currency: string;
+  exchangeRateToBase: number | null;
+  category: ExpenseCategory;
+  method: PaymentMethod | null;
+  supplierId: string | null;
+  reference: string | null;
+  notes: string | null;
+  /** Null records it as owed. */
+  paidAt: Date | null;
+  dueAt: Date | null;
+  /** A number the user typed; checked for existence by the caller. */
+  manualNumber: string | null;
+};
+
+export type RecordExpenseResult =
+  | { ok: true; id: string; expenseNumber: string }
+  | { ok: false; error: string; duplicate?: boolean };
+
+export async function recordExpense(input: RecordExpenseInput): Promise<RecordExpenseResult> {
+  const { orgId, actor, description, category, currency, exchangeRateToBase, method, paidAt, dueAt, manualNumber } = input;
+  const amountRaw = input.amount;
+
+  // Double-submit guard: an identical expense landed seconds ago. Name it
+  // rather than record (and pay out) the same money twice.
+  const dupExpense = await findRecentDuplicate(prisma.expense, { orgId, description, amount: amountRaw, category });
+  if (dupExpense) {
+    return { ok: false, duplicate: true, error: "That expense was just recorded — not saving it twice." };
+  }
+
+  // Compact number Exp/TAG/YY/MM/NNN (e.g. Exp/EIS/26/09/042), auto-allocated
+  // unless the user typed their own.
+  let expense: { id: string } | null = null;
+  let expenseNumber = manualNumber ?? "";
+  for (let attempt = 0; attempt < 3 && !expense; attempt += 1) {
+    if (!manualNumber) expenseNumber = await nextExpenseNumber(orgId, new Date());
+    try {
+      // The expense and, when it is recorded as already paid, its ledger
+      // entry are written together: one cannot exist without the other.
+      expense = await prisma.$transaction(async (tx) => {
+        const branchId = await branchForNewRecord(tx, orgId, actor);
+        const created = await tx.expense.create({
+          data: {
+            branchId,
+            expenseNumber,
+            description,
+            amount: amountRaw,
+            currency,
+            exchangeRateToBase,
+            category,
+            method: method ?? undefined,
+            supplierId: input.supplierId,
+            reference: input.reference,
+            notes: input.notes,
+            paidAt,
+            dueAt,
+            // Paid on record: balance starts settled so part-pay math holds.
+            ...(paidAt ? { paidAmount: amountRaw } : {}),
+            createdById: actor.id,
+            orgId,
+          },
+          select: { id: true },
+        });
+        // Cash-basis post on payment only: an unpaid expense is owed, not spent.
+        // In home currency at the expense's rate; with no rate it posts
+        // nothing until one is set (lib/currency/post-after-rate).
+        if (paidAt) {
+          await postExpensePayment(tx, {
+            orgId,
+            userId: actor.id,
+            amount: expenseLedgerAmount(amountRaw, currency, exchangeRateToBase, input.baseCurrency),
+            method,
+            category,
+            date: paidAt,
+            reference: expensePaidOnRecordReference(created.id),
+            description: expenseLedgerDescription({ expenseNumber, description }),
+          });
+        }
+        return created;
+      });
+    } catch (error) {
+      const collision = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+      if (collision && manualNumber) {
+        return { ok: false, error: `Expense number ${manualNumber} already exists — update it and try again.` };
+      }
+      if (collision && attempt < 2) continue;
+      throw error;
+    }
+  }
+  if (!expense) {
+    return { ok: false, error: "Could not number the expense. Please try again." };
+  }
+
+  await writeSystemAuditEvent({
+    orgId,
+    entityType: "Expense",
+    entityId: expense.id,
+    action: "EXPENSE_CREATED",
+    summary: `${expenseNumber} — ${description} — ${currency} ${amountRaw.toLocaleString()}${paidAt ? "" : " (recorded as owed)"}`,
+    actorUserId: actor.id,
+  });
+
+  return { ok: true, id: expense.id, expenseNumber };
+}

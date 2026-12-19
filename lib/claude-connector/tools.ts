@@ -10,6 +10,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
 import { documentTools } from "./documents";
+import { expenseTools } from "./expenses";
 import { ToolInputError, type ToolDef } from "./tools-shared";
 
 export { ToolFileResult, ToolInputError, type ToolContext, type ToolDef } from "./tools-shared";
@@ -17,9 +18,10 @@ export { ToolFileResult, ToolInputError, type ToolContext, type ToolDef } from "
 /**
  * The tools the Claude connector offers. Every query is scoped to the one
  * organisation the connector serves (`ctx.orgId`). All tools only read,
- * except three writers: `import_supplier_prices` (suppliers and supplier
- * prices), and `set_lead_status` and `add_lead_note` (one lead's status and
- * its activity history). Nothing else is written. `list_documents` and
+ * except four writers: `import_supplier_prices` (suppliers and supplier
+ * prices), `set_lead_status` and `add_lead_note` (one lead's status and its
+ * activity history) and `record_expense` (one expense and, when paid, its
+ * ledger entry; ./expenses). Nothing else is written. `list_documents` and
  * `get_document` (./documents) hand back care's documents as PDFs.
  */
 
@@ -663,6 +665,7 @@ export const TOOLS: ToolDef[] = [
   setLeadStatus,
   addLeadNote,
   ...documentTools(connectorActor),
+  ...expenseTools(connectorActor),
 ];
 
 export function findTool(name: unknown): ToolDef | undefined {

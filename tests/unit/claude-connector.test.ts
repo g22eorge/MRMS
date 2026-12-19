@@ -11,6 +11,7 @@ const { connectorAccess, MIN_KEY_LENGTH } = await import("@/lib/claude-connector
 const { handleMessage } = await import("@/lib/claude-connector/rpc");
 const { parsePriceRows, ToolFileResult, ToolInputError, TOOLS } = await import("@/lib/claude-connector/tools");
 const { DOCUMENT_KINDS } = await import("@/lib/claude-connector/documents");
+const { parseExpenseArgs } = await import("@/lib/claude-connector/expenses");
 
 const KEY = "k".repeat(MIN_KEY_LENGTH);
 const env = { CLAUDE_CONNECTOR_KEY: KEY, CLAUDE_CONNECTOR_ORG_ID: "org_eis_01" };
@@ -56,12 +57,12 @@ describe("handleMessage", () => {
     expect(await handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }, ctx)).toBeNull();
   });
 
-  test("tools/list marks every tool but the three writers as read only", async () => {
+  test("tools/list marks every tool but the four writers as read only", async () => {
     const r = await handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx);
     const tools = (r?.result as { tools: { name: string; annotations: { readOnlyHint: boolean } }[] }).tools;
     expect(tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
     const writers = tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name);
-    expect(writers).toEqual(["import_supplier_prices", "set_lead_status", "add_lead_note"]);
+    expect(writers).toEqual(["import_supplier_prices", "set_lead_status", "add_lead_note", "record_expense"]);
   });
 
   test("an unknown tool or method is an error", async () => {
@@ -249,5 +250,33 @@ describe("a tool answer with a file", () => {
     } finally {
       TOOLS.pop();
     }
+  });
+});
+
+describe("record_expense input", () => {
+  const opts = { todayKey: "2026-12-19", baseCurrency: "UGX", supportedCurrencies: ["UGX", "USD"] };
+
+  test("a paid expense needs where the money came from, and is paid today unless dated", () => {
+    expect(parseExpenseArgs({ description: " Boda to Kololo ", amount: 10000, category: "travel", paid_from: "mobile money" }, opts)).toEqual({
+      description: "Boda to Kololo", amount: 10000, category: "TRAVEL", method: "MOBILE_MONEY", paidOn: "2026-12-19",
+      currency: "UGX", exchangeRateToBase: null, reference: null, notes: null,
+    });
+    expect(() => parseExpenseArgs({ description: "Boda", amount: 10000, category: "TRAVEL" }, opts)).toThrow(ToolInputError);
+    expect(parseExpenseArgs({ description: "Rent", amount: 500000, category: "RENT", paid_from: "bank", paid_on: "2026-12-01" }, opts))
+      .toMatchObject({ method: "BANK_TRANSFER", paidOn: "2026-12-01" });
+  });
+
+  test("an owed expense has no payment", () => {
+    expect(parseExpenseArgs({ description: "Umeme bill", amount: 80000, category: "UTILITIES", owed: true }, opts)).toMatchObject({ method: null, paidOn: null });
+  });
+
+  test("refuses bad amounts, categories, future dates and a foreign currency with no rate", () => {
+    expect(() => parseExpenseArgs({ description: "x", amount: 0, category: "OTHER", paid_from: "cash" }, opts)).toThrow(ToolInputError);
+    expect(() => parseExpenseArgs({ description: "x", amount: 5, category: "FOOD", paid_from: "cash" }, opts)).toThrow(ToolInputError);
+    expect(() => parseExpenseArgs({ description: "x", amount: 5, category: "OTHER", paid_from: "cash", paid_on: "2026-12-20" }, opts)).toThrow(ToolInputError);
+    expect(() => parseExpenseArgs({ description: "x", amount: 5, category: "OTHER", paid_from: "cash", currency: "USD" }, opts)).toThrow(ToolInputError);
+    expect(() => parseExpenseArgs({ description: "x", amount: 5, category: "OTHER", paid_from: "cash", currency: "EUR", exchange_rate_to_base: 4000 }, opts)).toThrow(ToolInputError);
+    expect(parseExpenseArgs({ description: "x", amount: 5, category: "OTHER", paid_from: "cash", currency: "usd", exchange_rate_to_base: 3700 }, opts))
+      .toMatchObject({ currency: "USD", exchangeRateToBase: 3700 });
   });
 });
