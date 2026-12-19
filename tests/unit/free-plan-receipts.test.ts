@@ -33,8 +33,11 @@ describe("receipts on the free plan", () => {
   });
 
   test("the documents the job page links to ask by the record's own job", () => {
-    expect(readFileSync("app/api/payments/[id]/receipt/route.ts", "utf8")).toContain("await moneyDocumentDenied(orgId, payment.invoice?.job?.id)");
-    expect(readFileSync("app/api/refunds/[id]/route.ts", "utf8")).toContain("await moneyDocumentDenied(orgId, refund.invoice?.job?.id)");
+    // The renderers report the job; the routes check its module before answering.
+    expect(readFileSync("lib/pdf/render-payment-receipt.ts", "utf8")).toContain("jobId: payment.invoice?.job?.id ?? null");
+    expect(readFileSync("app/api/payments/[id]/receipt/route.ts", "utf8")).toContain("await moneyDocumentDenied(orgId, result.jobId)");
+    expect(readFileSync("lib/pdf/render-refund.ts", "utf8")).toContain("jobId: refund.invoice?.job?.id ?? null");
+    expect(readFileSync("app/api/refunds/[id]/route.ts", "utf8")).toContain("await moneyDocumentDenied(orgId, result.jobId)");
     expect(readFileSync("app/api/delivery-notes/[id]/route.ts", "utf8")).toContain("await moneyDocumentDenied(orgId, note.invoice?.jobId)");
   });
 

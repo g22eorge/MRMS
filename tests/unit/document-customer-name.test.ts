@@ -58,7 +58,7 @@ describe("renaming a document changes only its name", () => {
     for (const f of ["lib/pdf/generate-invoice.ts", "lib/pdf/generate-quotation.ts"]) {
       expect(readFileSync(f, "utf8")).toContain("printedCustomerName(printedOverride, job.client.fullName)");
     }
-    expect(readFileSync("app/api/payments/[id]/receipt/route.ts", "utf8")).toContain("payment.invoice?.customerName?.trim()");
+    expect(readFileSync("lib/pdf/render-payment-receipt.ts", "utf8")).toContain("payment.invoice?.customerName?.trim()");
     expect(readFileSync("lib/commercial/credit-note-parent.ts", "utf8")).toContain("printedCustomerName(invoice.customerName");
   });
 

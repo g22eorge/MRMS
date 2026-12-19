@@ -41,11 +41,11 @@ describe("each document's own labels", () => {
   });
 
   it("labels a credit note's refund and remaining credit, and a refund's method", () => {
-    const credit = readFileSync("app/api/credit-notes/[id]/route.ts", "utf8");
+    const credit = readFileSync("lib/pdf/render-credit-note.ts", "utf8");
     expect(credit).toContain('balanceDueLabel: "Credit remaining"');
     expect(credit).toContain('termsLabel: "Type"');
     expect(credit).toContain("creditNoteTerms(branding.termsText)");
-    const refund = readFileSync("app/api/refunds/[id]/route.ts", "utf8");
+    const refund = readFileSync("lib/pdf/render-refund.ts", "utf8");
     expect(refund).toContain('termsLabel: "Method"');
     expect(refund).toContain("showBalance: false");
   });
@@ -239,9 +239,11 @@ describe("a sale receipt", () => {
     expect(saleHasReceipt({ paidAmount: 0, items: [{}], payments: [{}] })).toBe(true);
     expect(NO_RECEIPT_MESSAGE).toBe("This sale has no payment to print a receipt for.");
 
-    const route = readFileSync("app/api/sales/[id]/receipt/route.ts", "utf8");
+    // The route answers with what the shared renderer returns (lib/pdf/render-sale-receipt.ts).
+    const route = readFileSync("lib/pdf/render-sale-receipt.ts", "utf8");
     expect(route).toContain("if (!saleHasReceipt(sale)) {");
-    expect(route).toContain("NextResponse.json({ error: NO_RECEIPT_MESSAGE }, { status: 409 })");
+    expect(route).toContain("return { ok: false, status: 409, error: NO_RECEIPT_MESSAGE };");
+    expect(readFileSync("app/api/sales/[id]/receipt/route.ts", "utf8")).toContain("NextResponse.json({ error: result.error }, { status: result.status })");
     expect(route.indexOf("saleHasReceipt(sale)")).toBeLessThan(route.indexOf("renderToBuffer("));
   });
 

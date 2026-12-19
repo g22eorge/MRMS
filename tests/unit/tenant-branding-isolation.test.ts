@@ -166,10 +166,11 @@ describe("the document renderer prefers the organisation's own logo", () => {
     const routes = [
       // Invoices, quotations and delivery notes render in one shared module.
       "lib/pdf/document-renderers.ts",
-      "app/api/credit-notes/[id]/route.ts",
-      "app/api/sales/[id]/receipt/route.ts",
-      "app/api/refunds/[id]/route.ts",
-      "app/api/payments/[id]/receipt/route.ts",
+      // Credit notes, refunds and both receipts render in lib/pdf/render-*.ts.
+      "lib/pdf/render-credit-note.ts",
+      "lib/pdf/render-sale-receipt.ts",
+      "lib/pdf/render-refund.ts",
+      "lib/pdf/render-payment-receipt.ts",
       "app/api/portal/receipt/[paymentId]/route.ts",
       "lib/pdf/generate-invoice.ts",
       // Second review, finding 59: these four printed Eagle Info's logo for everyone.
