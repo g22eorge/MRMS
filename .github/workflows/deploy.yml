@@ -266,7 +266,55 @@ jobs:
           grep -qE '^POSTGRES_PASSWORD=[^[:space:]#]' .env \
             || { echo "::error::ENV_CI has no POSTGRES_PASSWORD value — see .env.ci.example"; exit 1; }
 
+      # The copy is retried: on 2026-12-18 one deploy failed only because the
+      # runner's connection to the server timed out ("dial tcp: i/o timeout"),
+      # and the next push went through. Copying is safe to repeat (overwrite),
+      # and nothing on the server has changed until "Pull and restart", so up
+      # to three attempts, a minute apart, cost nothing. "Pull and restart" is
+      # deliberately not retried: it migrates the database and restarts the
+      # app, and a second run after a real failure there could do harm.
       - name: Copy files to server
+        id: copy1
+        continue-on-error: true
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          source: "docker-compose.yml,.env,scripts/backup-db.sh,scripts/restore-db.sh,scripts/edge/certbot-loop.sh,scripts/edge/install-nginx-conf.sh,deploy/edge/care.conf,deploy/edge/app.conf"
+          target: ${{ steps.names.outputs.path }}
+          overwrite: true
+
+      - name: Wait before retrying the copy
+        if: steps.copy1.outcome == 'failure'
+        run: |
+          echo "::warning::Copy to the server failed; retrying in 60 seconds."
+          sleep 60
+
+      - name: Copy files to server (retry 1)
+        id: copy2
+        if: steps.copy1.outcome == 'failure'
+        continue-on-error: true
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          source: "docker-compose.yml,.env,scripts/backup-db.sh,scripts/restore-db.sh,scripts/edge/certbot-loop.sh,scripts/edge/install-nginx-conf.sh,deploy/edge/care.conf,deploy/edge/app.conf"
+          target: ${{ steps.names.outputs.path }}
+          overwrite: true
+
+      - name: Wait before the last copy attempt
+        if: steps.copy2.outcome == 'failure'
+        run: |
+          echo "::warning::Copy to the server failed again; last attempt in 60 seconds."
+          sleep 60
+
+      # No continue-on-error: if this one fails too, the job fails here.
+      - name: Copy files to server (retry 2)
+        if: steps.copy2.outcome == 'failure'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
