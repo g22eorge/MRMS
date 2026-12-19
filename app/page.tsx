@@ -60,7 +60,7 @@ const DUUKAR_LD = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   // Quoted key: plan names come from planLabel(), and the price consistency
-  // test refuses a bare `name: "Duukar"` in this file.
+  // test refuses an unquoted name key set to the product name here.
   "name": "Duukar",
   url: "https://duukar.com",
   applicationCategory: "BusinessApplication",
