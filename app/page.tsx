@@ -673,7 +673,7 @@ export default async function Page() {
       {/* ── Utility bar: the three things people phone to ask ── */}
       <div className="border-b border-[var(--sf-bone)]/14 text-[13.5px] text-[var(--sf-muted)]">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-7 gap-y-1 px-5 py-2.5 sm:px-10">
-          <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">8:00–17:00</b></span>
+          <span>Mon–Sat <b className="font-semibold text-[var(--sf-bone-2)]">8:00–18:00</b></span>
           <span className="hidden sm:inline">Shop L28, Nalubega Complex, Bombo Road</span>
           <span className="ml-auto flex gap-5">
             <Link href="/status" className="text-[var(--sf-bone-2)] transition-colors hover:text-[var(--sf-bone)]">Track your repair</Link>
