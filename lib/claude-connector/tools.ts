@@ -9,25 +9,19 @@ import type { Db } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
+import { documentTools } from "./documents";
+import { ToolInputError, type ToolDef } from "./tools-shared";
+
+export { ToolFileResult, ToolInputError, type ToolContext, type ToolDef } from "./tools-shared";
+
 /**
  * The tools the Claude connector offers. Every query is scoped to the one
  * organisation the connector serves (`ctx.orgId`). All tools only read,
  * except three writers: `import_supplier_prices` (suppliers and supplier
  * prices), and `set_lead_status` and `add_lead_note` (one lead's status and
- * its activity history). Nothing else is written.
+ * its activity history). Nothing else is written. `list_documents` and
+ * `get_document` (./documents) hand back care's documents as PDFs.
  */
-export type ToolContext = { orgId: string; db: Db; now?: Date };
-
-type JsonSchema = Record<string, unknown>;
-export type ToolDef = {
-  name: string;
-  description: string;
-  inputSchema: JsonSchema;
-  readOnly: boolean;
-  run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
-};
-
-export class ToolInputError extends Error {}
 
 const LEAD_STATUSES: LeadStatus[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "WON", "LOST", "STALE"];
 const JOB_STATUSES: JobStatus[] = [
@@ -668,6 +662,7 @@ export const TOOLS: ToolDef[] = [
   importSupplierPrices,
   setLeadStatus,
   addLeadNote,
+  ...documentTools(connectorActor),
 ];
 
 export function findTool(name: unknown): ToolDef | undefined {

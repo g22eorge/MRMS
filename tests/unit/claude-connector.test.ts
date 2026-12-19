@@ -9,7 +9,8 @@ mock.module("@/lib/audit/record", () => ({ recordAudit: async () => true }));
 
 const { connectorAccess, MIN_KEY_LENGTH } = await import("@/lib/claude-connector/access");
 const { handleMessage } = await import("@/lib/claude-connector/rpc");
-const { parsePriceRows, ToolInputError, TOOLS } = await import("@/lib/claude-connector/tools");
+const { parsePriceRows, ToolFileResult, ToolInputError, TOOLS } = await import("@/lib/claude-connector/tools");
+const { DOCUMENT_KINDS } = await import("@/lib/claude-connector/documents");
 
 const KEY = "k".repeat(MIN_KEY_LENGTH);
 const env = { CLAUDE_CONNECTOR_KEY: KEY, CLAUDE_CONNECTOR_ORG_ID: "org_eis_01" };
@@ -183,5 +184,65 @@ describe("add_lead_note", () => {
     expect(calls.some((c) => c.model === "lead" && c.op !== "findFirst")).toBe(false);
     const activity = calls.find((c) => c.model === "leadActivity")!.args as { data: Record<string, unknown> };
     expect(activity.data).toEqual({ leadId: "lead_1", userId: "u_george", type: "EMAIL", note: "Email sent 19 Dec (via Claude)" });
+  });
+});
+
+describe("get_document", () => {
+
+  test("lists every kind of document care makes", () => {
+    expect(tool("get_document").inputSchema).toMatchObject({ properties: { kind: { enum: DOCUMENT_KINDS } } });
+    expect(DOCUMENT_KINDS).toHaveLength(16);
+  });
+
+  test("refuses an unknown kind or a missing ref before reading anything", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    await expect(tool("get_document").run({ kind: "passport", ref: "x" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    await expect(tool("get_document").run({ kind: "invoice" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    expect(calls).toEqual([]);
+  });
+
+  test("looks a document up by number or id, in the connector's org only", async () => {
+    const seen: unknown[] = [];
+    const db = {
+      invoice: { findFirst: async (args: unknown) => (seen.push(args), null) },
+    } as unknown as Db;
+    await expect(tool("get_document").run({ kind: "invoice", ref: "EIS/INV/2026/12/0018" }, { orgId: "org_eis_01", db })).rejects.toThrow("No invoice");
+    expect(seen).toEqual([
+      { where: { orgId: "org_eis_01", OR: [{ id: "EIS/INV/2026/12/0018" }, { invoiceNumber: "EIS/INV/2026/12/0018" }] }, select: { id: true } },
+    ]);
+  });
+
+  test("never issues a repair quotation that care has not issued", async () => {
+    const db = {
+      job: { findFirst: async () => ({ id: "job_1", quotationNumber: null, quotedAt: null }) },
+      organization: { findUnique: async () => ({ name: "Eagle", baseCurrency: "UGX" }) },
+      user: { findFirst: async () => ({ id: "u_george", name: "George" }) },
+    } as unknown as Db;
+    await expect(tool("get_document").run({ kind: "repair_quotation", ref: "JOB-1" }, { orgId: "org_eis_01", db })).rejects.toThrow("not been issued");
+  });
+});
+
+describe("a tool answer with a file", () => {
+  test("goes out as text plus an embedded PDF resource", async () => {
+    const fake = {
+      name: "fake_file",
+      description: "test only",
+      inputSchema: { type: "object" },
+      readOnly: true,
+      run: async () => new ToolFileResult({ filename: "a.pdf" }, { filename: "a.pdf", mimeType: "application/pdf", data: Buffer.from("%PDF-1") }),
+    };
+    TOOLS.push(fake);
+    try {
+      const r = await handleMessage({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "fake_file" } }, { orgId: "org_eis_01", db: {} as Db });
+      expect(r?.result).toEqual({
+        content: [
+          { type: "text", text: JSON.stringify({ filename: "a.pdf" }) },
+          { type: "resource", resource: { uri: "care-document:///a.pdf", mimeType: "application/pdf", blob: Buffer.from("%PDF-1").toString("base64") } },
+        ],
+        isError: false,
+      });
+    } finally {
+      TOOLS.pop();
+    }
   });
 });

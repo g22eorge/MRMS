@@ -21,12 +21,35 @@ Tests: `tests/unit/claude-connector.test.ts`.
 | `import_supplier_prices` | writes `Supplier` (only to add a missing one) and `SupplierPrice` |
 | `set_lead_status` | writes one `Lead`'s status (and the win, loss and close dates that go with it) and a `STATUS_CHANGE` activity |
 | `add_lead_note` | writes one `LeadActivity` (NOTE, CALL, EMAIL or MEETING) |
+| `list_documents` | reads invoices, delivery notes, receipts, credit notes, refunds and purchasing documents, to find one |
+| `get_document` | reads one document and returns its PDF (see below) |
 
 Each supplier price can carry a condition (new, refurbished, UK used, used),
 specs, how it came in (`channel`: price list, WhatsApp, email, phone) and a note
 on who sent it. WhatsApp and phone prices count as confirmed for 7 days, others
 for 30 (`lib/inventory/supplier-price-facts.ts`). Staff see every current price
 in one search on Inventory > Prices (`/inventory/prices`).
+
+## Documents
+
+`get_document` returns the same PDF staff download, for 16 kinds: quotation,
+invoice, delivery note, repair quotation, repair invoice, repair report
+(Hardware Assessment and Repair Report), job card, payment receipt, point of
+sale receipt, credit note, refund, client statement, purchase request,
+purchase order, goods received note and supplier bill
+(`lib/claude-connector/documents.ts`). It is found by its number or id; repair
+documents and job cards by job number, statements by client id, account
+number or phone.
+
+The answer is a short text summary plus the PDF as an MCP embedded resource
+(`resource.blob`, base64, `application/pdf`), at most 8 MB. Nothing is issued:
+a repair quotation or repair invoice care has not numbered is refused (the
+staff download would number it), and a repair report must be published for the
+client. Payment receipts, sale receipts, credit notes and refunds now render in
+`lib/pdf/render-*.ts`, shared with their download routes.
+
+Spreadsheet exports (reports, lists, finance statements, audit log), the
+workspace export and backups are not offered.
 
 A lead activity needs a person, so the lead tools record theirs under the
 org's first active administrator (oldest account), and every note they write
