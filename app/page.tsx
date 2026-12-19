@@ -817,7 +817,7 @@ export default async function Page() {
           <p className="text-[15.5px] leading-[1.55] text-[var(--sf-bone-2)]">
             Shop L28, Nalubega Complex<br />1st floor, Bombo Road<br />Opposite Watoto Church
           </p>
-          <p className="mt-2 text-[15.5px] text-[var(--sf-bone-2)]">Monday to Saturday, 8 till 5.</p>
+          <p className="mt-2 text-[15.5px] text-[var(--sf-bone-2)]">Monday to Saturday, 8 till 6.</p>
           <Link href="/address" className="mt-2 inline-block text-[15px] text-[var(--sf-brass)] underline underline-offset-4">
             Directions to the shop
           </Link>
