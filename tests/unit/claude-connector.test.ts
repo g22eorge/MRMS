@@ -204,7 +204,12 @@ describe("get_document", () => {
   test("looks a document up by number or id, in the connector's org only", async () => {
     const seen: unknown[] = [];
     const db = {
-      invoice: { findFirst: async (args: unknown) => (seen.push(args), null) },
+      invoice: {
+        findFirst: async (args: unknown) => {
+          seen.push(args);
+          return null;
+        },
+      },
     } as unknown as Db;
     await expect(tool("get_document").run({ kind: "invoice", ref: "EIS/INV/2026/12/0018" }, { orgId: "org_eis_01", db })).rejects.toThrow("No invoice");
     expect(seen).toEqual([
