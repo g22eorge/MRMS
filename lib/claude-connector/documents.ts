@@ -297,7 +297,7 @@ export function documentTools(connectorActor: (db: Db, orgId: string) => Promise
         case "payment_receipt": {
           const rows = await db.receipt.findMany({
             where: { orgId, paymentId: { not: null }, ...(search ? { receiptNumber: like(search) } : {}) },
-            orderBy: { createdAt: "desc" }, take,
+            orderBy: { issuedAt: "desc" }, take,
             select: { receiptNumber: true, payment: { select: { amount: true, currency: true, receivedAt: true, invoice: { select: { invoiceNumber: true } }, sale: { select: { saleNumber: true } } } } },
           });
           return rows.map((r) => ({
