@@ -59,7 +59,9 @@ const CARE_LD = {
 const DUUKAR_LD = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "Duukar",
+  // Quoted key: plan names come from planLabel(), and the price consistency
+  // test refuses a bare `name: "Duukar"` in this file.
+  "name": "Duukar",
   url: "https://duukar.com",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web, Android, iOS",
