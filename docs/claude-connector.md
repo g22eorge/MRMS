@@ -1,7 +1,7 @@
 # Claude connector
 
-Lets Claude (claude.ai, scheduled tasks) read Eagle's care data and load
-supplier price lists, through a Model Context Protocol endpoint:
+Lets Claude (claude.ai, scheduled tasks) read Eagle's care data, load
+supplier price lists and keep leads up to date, through a Model Context Protocol endpoint:
 
     https://care.eagleinfosolutions.com/api/claude/mcp/<CLAUDE_CONNECTOR_KEY>
 
@@ -19,6 +19,8 @@ Tests: `tests/unit/claude-connector.test.ts`.
 | `search_stock` | reads Eagle's own stock (`Part`) |
 | `search_supplier_prices`, `list_suppliers` | reads suppliers and current prices |
 | `import_supplier_prices` | writes `Supplier` (only to add a missing one) and `SupplierPrice` |
+| `set_lead_status` | writes one `Lead`'s status (and the win, loss and close dates that go with it) and a `STATUS_CHANGE` activity |
+| `add_lead_note` | writes one `LeadActivity` (NOTE, CALL, EMAIL or MEETING) |
 
 Each supplier price can carry a condition (new, refurbished, UK used, used),
 specs, how it came in (`channel`: price list, WhatsApp, email, phone) and a note
@@ -26,9 +28,20 @@ on who sent it. WhatsApp and phone prices count as confirmed for 7 days, others
 for 30 (`lib/inventory/supplier-price-facts.ts`). Staff see every current price
 in one search on Inventory > Prices (`/inventory/prices`).
 
-Nothing else is written: no jobs, clients, documents, payments or stock.
+A lead activity needs a person, so the lead tools record theirs under the
+org's first active administrator (oldest account), and every note they write
+ends "(via Claude)". Status changes use `leadStatusData`
+(`lib/leads/status-change.ts`), the same rule as the sales page. They send no
+won or lost notification.
+
+Nothing else is written: no jobs, clients, documents, payments or stock, and no
+other lead fields (owner, follow up date, contact details).
 Every call is written to the audit log (`ClaudeConnector` / `CLAUDE_READ`,
-and `SupplierPrice` / `CLAUDE_PRICE_IMPORT` for imports).
+`SupplierPrice` / `CLAUDE_PRICE_IMPORT` for imports, and `Lead` /
+`CLAUDE_LEAD_STATUS` or `CLAUDE_LEAD_NOTE` for lead changes).
+
+After a deploy that adds or changes tools, disconnect and reconnect the
+connector in Claude so it picks up the new list.
 
 ## Switching it on
 

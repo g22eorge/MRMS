@@ -34,6 +34,7 @@ import { leadScopeWhere } from "@/lib/leads/access";
 import { planNameTidy, tidyLeadNames } from "@/lib/leads/tidy";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { leadAssigneeWhere } from "@/lib/leads/assignees";
+import { leadStatusData } from "@/lib/leads/status-change";
 const createLeadSchema = z.object({
   fullName: z.string().min(2),
   phone: z.string().min(3),
@@ -165,17 +166,7 @@ export async function updateLeadStatus(leadId: string, status: LeadStatus, note?
     where: leadAccessWhere,
     data: {
       status,
-      // Saving a lead at the status it already has keeps its dates, so a win
-      // stays in the month it was won (targets count wins by convertedAt).
-      ...(status === existing.status
-        ? status === "LOST" && lostReason ? { lostReason: sanitizeText(lostReason) } : {}
-        : status === "WON"
-        ? { convertedAt: new Date(), closedAt: null, lostReason: null }
-        : status === "LOST"
-          ? { convertedAt: null, closedAt: new Date(), lostReason: lostReason ? sanitizeText(lostReason) : null }
-          : status === "STALE"
-            ? { convertedAt: null, closedAt: new Date(), lostReason: null }
-            : { convertedAt: null, closedAt: null, lostReason: null }),
+      ...leadStatusData(existing.status, status, lostReason ? sanitizeText(lostReason) : null),
     },
   });
 

@@ -1,16 +1,20 @@
-import type { JobStatus, LeadStatus, QuotationStatus } from "@prisma/client";
+import type { JobStatus, LeadActivityType, LeadStatus, QuotationStatus } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
 import { CONDITION_LABELS, SOURCE_LABELS, daysPriceHolds, isPriceFresh, parseCondition, parseSource, priceAgeDays } from "@/lib/inventory/supplier-price-facts";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
+import { leadStatusData } from "@/lib/leads/status-change";
 import type { Db } from "@/lib/prisma";
+import { sanitizeText } from "@/lib/sanitize";
+import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
 /**
  * The tools the Claude connector offers. Every query is scoped to the one
  * organisation the connector serves (`ctx.orgId`). All tools only read,
- * except `import_supplier_prices`, which writes supplier prices and nothing
- * else.
+ * except three writers: `import_supplier_prices` (suppliers and supplier
+ * prices), and `set_lead_status` and `add_lead_note` (one lead's status and
+ * its activity history). Nothing else is written.
  */
 export type ToolContext = { orgId: string; db: Db; now?: Date };
 
@@ -33,6 +37,7 @@ const JOB_STATUSES: JobStatus[] = [
 ];
 const CLOSED_JOB_STATUSES: JobStatus[] = ["DELIVERED", "COMPLETED", "CLOSED"];
 const QUOTE_STATUSES: QuotationStatus[] = ["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "VOID"];
+const NOTE_TYPES: LeadActivityType[] = ["NOTE", "CALL", "EMAIL", "MEETING"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_IMPORT_ROWS = 2000;
 
@@ -403,6 +408,116 @@ const listSuppliers: ToolDef = {
   },
 };
 
+/**
+ * A lead activity needs a person. The connector acts for the business, so
+ * what it writes is recorded under the org's first active administrator and
+ * every note says it came through Claude.
+ */
+async function connectorActor(db: Db, orgId: string): Promise<{ id: string; name: string | null }> {
+  const admin = await db.user.findFirst({
+    where: { orgId, role: "ADMIN", ...CAN_BE_GIVEN_WORK },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true },
+  });
+  if (!admin) throw new ToolInputError("The care system has no active administrator to record this under.");
+  return admin;
+}
+
+const viaClaude = (note: string) => `${note} (via Claude)`;
+
+const setLeadStatus: ToolDef = {
+  name: "set_lead_status",
+  description:
+    "Set one lead's status, for example CONTACTED after a follow up was sent. Adds a status change to the lead's history with the note given. WON, LOST and STALE close the lead the same way the sales page does; lost_reason is kept only for LOST. Changes nothing else on the lead.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string", description: "The lead's id, from list_leads or get_lead." },
+      status: { type: "string", enum: LEAD_STATUSES },
+      note: { type: "string", description: "What happened, for the lead's history. Defaults to 'Status changed to <status>'." },
+      lost_reason: { type: "string", description: "Only for LOST, for example Price, Competitor, No Budget, Timing." },
+    },
+    required: ["id", "status"],
+  },
+  readOnly: false,
+  async run(args, { orgId, db }) {
+    const id = text(args, "id", 60);
+    if (!id) throw new ToolInputError("id is required");
+    const status = oneOf(args, "status", LEAD_STATUSES);
+    if (!status) throw new ToolInputError(`status is required: one of ${LEAD_STATUSES.join(", ")}`);
+    const noteText = text(args, "note", 1000);
+    const lostReason = text(args, "lost_reason", 200);
+
+    const lead = await db.lead.findFirst({ where: { id, orgId }, select: { id: true, fullName: true, status: true } });
+    if (!lead) throw new ToolInputError("No lead with that id.");
+    const actor = await connectorActor(db, orgId);
+    const note = viaClaude(sanitizeText(noteText ?? `Status changed to ${status}`));
+
+    await db.$transaction(async (tx) => {
+      await tx.lead.updateMany({
+        where: { id, orgId },
+        data: { status, ...leadStatusData(lead.status, status, lostReason ? sanitizeText(lostReason) : null) },
+      });
+      await tx.leadActivity.create({ data: { leadId: id, userId: actor.id, type: "STATUS_CHANGE", note } });
+    });
+
+    await recordAudit({
+      orgId,
+      actorUserId: actor.id,
+      entityType: "Lead",
+      entityId: id,
+      action: "CLAUDE_LEAD_STATUS",
+      summary: `Claude connector set ${lead.fullName} from ${lead.status} to ${status}.`,
+      before: { status: lead.status },
+      after: { status, note, lostReason: lostReason ?? null },
+    }).catch(() => false);
+
+    return { id, name: lead.fullName, previousStatus: lead.status, status, note, recordedUnder: actor.name };
+  },
+};
+
+const addLeadNote: ToolDef = {
+  name: "add_lead_note",
+  description:
+    "Add a note to one lead's history, for example 'Follow up email sent 19 Dec'. type says what it records: NOTE (default), CALL, EMAIL or MEETING. Does not change the lead's status or details.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string", description: "The lead's id, from list_leads or get_lead." },
+      note: { type: "string" },
+      type: { type: "string", enum: NOTE_TYPES },
+    },
+    required: ["id", "note"],
+  },
+  readOnly: false,
+  async run(args, { orgId, db }) {
+    const id = text(args, "id", 60);
+    if (!id) throw new ToolInputError("id is required");
+    const noteText = text(args, "note", 2000);
+    if (!noteText) throw new ToolInputError("note is required");
+    const type = oneOf(args, "type", NOTE_TYPES) ?? "NOTE";
+
+    const lead = await db.lead.findFirst({ where: { id, orgId }, select: { id: true, fullName: true } });
+    if (!lead) throw new ToolInputError("No lead with that id.");
+    const actor = await connectorActor(db, orgId);
+    const note = viaClaude(sanitizeText(noteText));
+
+    await db.leadActivity.create({ data: { leadId: id, userId: actor.id, type, note } });
+
+    await recordAudit({
+      orgId,
+      actorUserId: actor.id,
+      entityType: "Lead",
+      entityId: id,
+      action: "CLAUDE_LEAD_NOTE",
+      summary: `Claude connector added a ${type.toLowerCase()} to ${lead.fullName}.`,
+      after: { type, note },
+    }).catch(() => false);
+
+    return { id, name: lead.fullName, type, note, recordedUnder: actor.name };
+  },
+};
+
 export type PriceRow = {
   description: string;
   sku: string | null;
@@ -551,6 +666,8 @@ export const TOOLS: ToolDef[] = [
   searchSupplierPrices,
   listSuppliers,
   importSupplierPrices,
+  setLeadStatus,
+  addLeadNote,
 ];
 
 export function findTool(name: unknown): ToolDef | undefined {

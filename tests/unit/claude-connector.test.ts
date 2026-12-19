@@ -55,12 +55,12 @@ describe("handleMessage", () => {
     expect(await handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }, ctx)).toBeNull();
   });
 
-  test("tools/list marks every tool but the price import as read only", async () => {
+  test("tools/list marks every tool but the three writers as read only", async () => {
     const r = await handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx);
     const tools = (r?.result as { tools: { name: string; annotations: { readOnlyHint: boolean } }[] }).tools;
     expect(tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
     const writers = tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name);
-    expect(writers).toEqual(["import_supplier_prices"]);
+    expect(writers).toEqual(["import_supplier_prices", "set_lead_status", "add_lead_note"]);
   });
 
   test("an unknown tool or method is an error", async () => {
@@ -95,5 +95,93 @@ describe("parsePriceRows", () => {
     expect(() => parsePriceRows([{ unit_cost: 5 }])).toThrow(ToolInputError);
     expect(() => parsePriceRows([{ description: "x", unit_cost: 0 }])).toThrow(ToolInputError);
     expect(() => parsePriceRows([{ description: "x", unit_cost: "abc" }])).toThrow(ToolInputError);
+  });
+});
+
+type Call = { model: string; op: string; args: unknown };
+
+/** A pretend database that records every call. The lead is in org_eis_01 only. */
+function fakeDb(lead: { id: string; fullName: string; status: string } | null, admin: { id: string; name: string } | null = { id: "u_george", name: "George" }) {
+  const calls: Call[] = [];
+  const model = (name: string, answers: Record<string, unknown> = {}) =>
+    new Proxy({}, {
+      get: (_t, op: string) => async (args: unknown) => {
+        calls.push({ model: name, op, args });
+        return op in answers ? answers[op] : {};
+      },
+    });
+  const db: Record<string, unknown> = {
+    lead: {
+      findFirst: async (args: { where: { id: string; orgId: string } }) => {
+        calls.push({ model: "lead", op: "findFirst", args });
+        return lead && args.where.id === lead.id && args.where.orgId === "org_eis_01" ? lead : null;
+      },
+      updateMany: async (args: unknown) => {
+        calls.push({ model: "lead", op: "updateMany", args });
+        return { count: 1 };
+      },
+    },
+    user: model("user", { findFirst: admin }),
+    leadActivity: model("leadActivity"),
+  };
+  db.$transaction = async (fn: (tx: unknown) => Promise<unknown>) => fn(db);
+  return { db: db as unknown as Db, calls };
+}
+
+const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
+const LEAD = { id: "lead_1", fullName: "UHRC, Stephen", status: "NEW" };
+
+describe("set_lead_status", () => {
+  test("refuses a missing id or an unknown status before reading anything", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    await expect(tool("set_lead_status").run({ status: "CONTACTED" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    await expect(tool("set_lead_status").run({ id: "lead_1", status: "DONE" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    await expect(tool("set_lead_status").run({ id: "lead_1" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    expect(calls).toEqual([]);
+  });
+
+  test("never reaches a lead of another org", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    await expect(tool("set_lead_status").run({ id: "lead_1", status: "CONTACTED" }, { orgId: "org_other", db })).rejects.toThrow("No lead");
+    expect(calls.some((c) => c.op !== "findFirst")).toBe(false);
+  });
+
+  test("sets the status, scoped to the org, and records who and why", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    const out = await tool("set_lead_status").run(
+      { id: "lead_1", status: "contacted", note: "Follow up sent on WhatsApp 19 Dec" },
+      { orgId: "org_eis_01", db },
+    );
+    expect(out).toMatchObject({ previousStatus: "NEW", status: "CONTACTED", recordedUnder: "George" });
+    const update = calls.find((c) => c.model === "lead" && c.op === "updateMany")!.args as { where: unknown; data: Record<string, unknown> };
+    expect(update.where).toEqual({ id: "lead_1", orgId: "org_eis_01" });
+    expect(update.data).toEqual({ status: "CONTACTED", convertedAt: null, closedAt: null, lostReason: null });
+    const activity = calls.find((c) => c.model === "leadActivity")!.args as { data: Record<string, unknown> };
+    expect(activity.data).toEqual({
+      leadId: "lead_1", userId: "u_george", type: "STATUS_CHANGE", note: "Follow up sent on WhatsApp 19 Dec (via Claude)",
+    });
+  });
+
+  test("stops when the org has no active administrator", async () => {
+    const { db } = fakeDb(LEAD, null);
+    await expect(tool("set_lead_status").run({ id: "lead_1", status: "CONTACTED" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+  });
+});
+
+describe("add_lead_note", () => {
+  test("refuses an empty note or an unknown type", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    await expect(tool("add_lead_note").run({ id: "lead_1", note: "  " }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    await expect(tool("add_lead_note").run({ id: "lead_1", note: "x", type: "STATUS_CHANGE" }, { orgId: "org_eis_01", db })).rejects.toThrow(ToolInputError);
+    expect(calls).toEqual([]);
+  });
+
+  test("adds a note and leaves the lead itself alone", async () => {
+    const { db, calls } = fakeDb(LEAD);
+    const out = await tool("add_lead_note").run({ id: "lead_1", note: "Email sent 19 Dec", type: "email" }, { orgId: "org_eis_01", db });
+    expect(out).toMatchObject({ type: "EMAIL", note: "Email sent 19 Dec (via Claude)" });
+    expect(calls.some((c) => c.model === "lead" && c.op !== "findFirst")).toBe(false);
+    const activity = calls.find((c) => c.model === "leadActivity")!.args as { data: Record<string, unknown> };
+    expect(activity.data).toEqual({ leadId: "lead_1", userId: "u_george", type: "EMAIL", note: "Email sent 19 Dec (via Claude)" });
   });
 });

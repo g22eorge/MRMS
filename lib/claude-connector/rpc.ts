@@ -16,7 +16,7 @@ type RpcReply = { jsonrpc: "2.0"; id: string | number | null; result?: unknown; 
 const INSTRUCTIONS =
   "Eagle Info Solutions care system. Read leads, repair jobs, quotations, unpaid invoices, Eagle's own stock and supplier prices. " +
   "Offer Eagle's own stock first, then supplier prices; supplier prices older than 30 days are unconfirmed, so check availability before quoting. " +
-  "The only write is import_supplier_prices.";
+  "The only writes are import_supplier_prices, set_lead_status and add_lead_note.";
 
 const reply = (id: RpcMessage["id"], result: unknown): RpcReply => ({ jsonrpc: "2.0", id: id ?? null, result });
 const fail = (id: RpcMessage["id"], code: number, message: string): RpcReply => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
