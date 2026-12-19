@@ -16,6 +16,7 @@ const PUBLIC_PATHS = [
   "/invite",
   "/forgot-password",
   "/help/install",         // How to install the app; read before signing in on a new phone
+  "/for/",                // Duukar pages for each kind of business; search landing pages
   "/reset-password",
 
   // API

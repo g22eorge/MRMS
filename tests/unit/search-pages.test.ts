@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 let sent: Record<string, string> = {};
 mock.module("next/headers", () => ({ headers: async () => new Headers(sent) }));
 const { default: sitemap } = await import("../../app/sitemap");
+const { AUDIENCES, audienceBySlug } = await import("../../lib/duukar-audiences");
+const AUDIENCE_PAGE = "app/(public)/for/[slug]/page.tsx";
 
 const before = process.env.COMMERCIAL_APP_URL;
 process.env.COMMERCIAL_APP_URL = "https://duukar.com";
@@ -28,7 +30,9 @@ const FILES: Record<string, string> = {
 
 describe("what Google is told about", () => {
   it("Duukar's own pages, at the address in use, from any of its addresses", async () => {
-    const expected = ["/", "/help/install", "/terms", "/privacy"].map((path) => `https://duukar.com${path}`);
+    const expected = ["/", ...AUDIENCES.map((a) => `/for/${a.slug}`), "/help/install", "/terms", "/privacy"].map(
+      (path) => `https://duukar.com${path}`,
+    );
     expect(await urls("duukar.com")).toEqual(expected);
     expect(await urls("app.eagleinfosolutions.com")).toEqual(expected);
   });
@@ -43,6 +47,12 @@ describe("what Google is told about", () => {
   it("every listed page exists, does not only redirect, and names itself as the original", async () => {
     for (const url of [...(await urls("duukar.com")), ...(await urls("care.eagleinfosolutions.com"))]) {
       const path = new URL(url).pathname;
+      if (path.startsWith("/for/")) {
+        // One page file serves every kind of business; each slug must be one it knows.
+        expect(audienceBySlug(path.slice("/for/".length))).toBeDefined();
+        expect(readFileSync(AUDIENCE_PAGE, "utf8")).toContain("canonical: `/for/${audience.slug}`");
+        continue;
+      }
       expect(existsSync(FILES[path])).toBe(true);
       expect(readFileSync(FILES[path], "utf8")).toContain(`canonical: "${path}"`);
     }
