@@ -21,6 +21,8 @@ Tests: `tests/unit/claude-connector.test.ts`.
 | `import_supplier_prices` | writes `Supplier` (only to add a missing one) and `SupplierPrice` |
 | `set_lead_status` | writes one `Lead`'s status (and the win, loss and close dates that go with it) and a `STATUS_CHANGE` activity |
 | `add_lead_note` | writes one `LeadActivity` (NOTE, CALL, EMAIL or MEETING) |
+| `list_expenses` | reads expenses, to check one is not already recorded |
+| `record_expense` | writes one `Expense` and, when paid, its ledger entry, through `lib/finance/record-expense.ts` (the same code as Finance > Expenses) |
 | `list_documents` | reads invoices, delivery notes, receipts, credit notes, refunds and purchasing documents, to find one |
 | `get_document` | reads one document and returns its PDF (see below) |
 
