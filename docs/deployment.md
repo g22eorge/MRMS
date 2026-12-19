@@ -301,7 +301,9 @@ does the rest, and nothing is built on the server:
    written from the `ENV_CI` secret, and the backup and proxy scripts to `DEPLOY_PATH` (default `/var/www/mrms`). The
    server holds those files, not a checkout of the repository. Then over SSH:
    `docker compose pull`, `docker compose up -d --no-build`, wait for the
-   containers to report healthy, and `prisma migrate status`.
+   containers to report healthy, and `prisma migrate status`. Step 3 lives in
+   `.github/workflows/deploy-to-server.yml`; `deploy.yml` calls it up to three
+   times (see below).
 
 It takes about 6 minutes (5m36s on the first run of this shape, 2026-11-23:
 gate 2m32s, `app` image 3m40s, deploy 1m49s) and the site answers 502 briefly
@@ -312,6 +314,25 @@ tagged by commit and nothing pulls them.
 A push that changes only `*.md` files or `docs/` does not start the workflow,
 because no image would differ. `docs/pg-migration/` is the exception: its
 `import-map.json` is input to the importer in the `migrate` image.
+
+### When the server does not answer GitHub
+
+On 18 and 19 December 2026 four deploys stopped at the copy with
+`dial tcp: i/o timeout`: the server never answered that runner's connection.
+Every try from the same runner failed for minutes, while the next run, on a new
+runner, went straight through. Something on or in front of the server (a ban
+list such as fail2ban or CrowdSec, or the host's firewall) drops some GitHub
+runner addresses, which are shared Azure addresses.
+
+So each attempt first checks, in a few seconds, that the server answers, and
+logs the runner's public address. When it does not answer, the attempt ends
+without touching the server and the next one starts on a fresh runner, up to
+three. An attempt that has copied files is never followed by another, because
+"Pull and restart" migrates the database and must run at most once.
+
+To find the block itself, look up an address from a failed attempt's log on the
+server: `sudo fail2ban-client status sshd`, `sudo cscli decisions list` if
+CrowdSec is installed, `sudo ufw status`, and the hosting panel's firewall.
 
 `feat/postgres-docker-migration` is still in the trigger alongside
 `main`; deploys from every branch share one concurrency group, so two never

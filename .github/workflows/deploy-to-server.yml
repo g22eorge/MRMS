@@ -1,0 +1,295 @@
+# One attempt at putting a commit on the server. Called by deploy.yml up to
+# three times, each on a fresh GitHub runner, because the server sometimes
+# does not answer one runner's address at all (see "Check the server
+# answers"). Everything else here is what deploy.yml's deploy job always did.
+#
+# No `concurrency` here: deploy.yml holds the "deploy" group for the whole
+# run, and a called workflow asking for the same group would wait on itself.
+
+name: Deploy to server (one attempt)
+
+on:
+  workflow_call:
+    inputs:
+      attempt:
+        description: Which attempt this is, for the log.
+        type: number
+        required: true
+      last:
+        description: Fail the job (and the run) when the server cannot be reached.
+        type: boolean
+        default: false
+    outputs:
+      copied:
+        description: "'true' once files reached the server; no further attempt may start after that."
+        value: ${{ jobs.deploy.outputs.copied }}
+
+jobs:
+  deploy:
+    name: Deploy to server
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: mrms-staging
+    outputs:
+      copied: ${{ steps.copied.outputs.copied }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: names
+        env:
+          DEPLOY_PATH_SECRET: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mrms" >> "$GITHUB_OUTPUT"
+          path="${DEPLOY_PATH_SECRET:-/var/www/mrms}"
+          # eaglestays' deploy runs `compose down` on this path to free 80/443.
+          case "$path" in
+            /var/www/eagle-info|/var/www/eagle-info/*)
+              echo "::error::DEPLOY_PATH=$path is the directory eaglestays' deploy stops on every run. Use another."
+              exit 1 ;;
+          esac
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+
+      # The application .env from ENV_CI, plus the two values compose needs to
+      # pull this commit's images instead of building them.
+      # Through an environment variable, not `echo "${{ secrets.ENV_CI }}"`.
+      # The expression is substituted into the script text before the shell
+      # reads it, so a token or password containing `$`, a backtick or a quote
+      # would be expanded or truncated on the way into .env — silently.
+      - name: Write .env
+        env:
+          ENV_CI: ${{ secrets.ENV_CI }}
+          IMAGE_PREFIX: ${{ steps.names.outputs.prefix }}
+          IMAGE_TAG: ${{ github.sha }}
+          # Duukar's own domain (docs/deployment.md, "Moving the commercial
+          # product to its own domain"). Repository variables, not part of
+          # ENV_CI: they are not secret, and a secret cannot be read back to
+          # change one line of it. When set, they replace any value ENV_CI has.
+          COMMERCIAL_APP_URL_VAR: ${{ vars.COMMERCIAL_APP_URL }}
+          COMMERCIAL_APP_ALIASES_VAR: ${{ vars.COMMERCIAL_APP_ALIASES }}
+          # Sender for Duukar businesses' email (lib/notifications/sender.ts),
+          # set once duukar.com is verified with Resend.
+          DUUKAR_EMAIL_FROM_VAR: ${{ vars.DUUKAR_EMAIL_FROM }}
+          # Pesapal live or test ("production" is live, anything else the
+          # sandbox; lib/pesapal.ts). Switched to live on 2026-12-12.
+          PESAPAL_ENV_VAR: ${{ vars.PESAPAL_ENV }}
+          # Who is emailed when a repair request arrives on care.
+          REPAIR_REQUEST_ALERT_EMAIL_VAR: ${{ vars.REPAIR_REQUEST_ALERT_EMAIL }}
+          # care's public address. Every link Eagle Info's clients and staff are
+          # sent is built on it, and sign-in reads it. ENV_CI still held the
+          # server's bare IP from before the domain moved here, so those links
+          # opened nothing.
+          CARE_APP_URL_VAR: ${{ vars.CARE_APP_URL || 'https://care.eagleinfosolutions.com' }}
+          # Sign in with Google (docs/deployment.md). Their own entries, so
+          # ENV_CI need not be pasted again to add them.
+          GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET_VAR: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # The Claude connector (docs/claude-connector.md). Off until the
+          # CLAUDE_CONNECTOR_KEY secret is set; care's own org and address only.
+          CLAUDE_CONNECTOR_KEY_VAR: ${{ secrets.CLAUDE_CONNECTOR_KEY }}
+          CLAUDE_CONNECTOR_ORG_ID_VAR: ${{ vars.CLAUDE_CONNECTOR_ORG_ID || 'org_eis_01' }}
+          CLAUDE_CONNECTOR_HOST_VAR: ${{ vars.CLAUDE_CONNECTOR_HOST || 'care.eagleinfosolutions.com' }}
+        run: |
+          {
+            # Keys a repository variable sets are dropped from ENV_CI first, so
+            # the variable is the only value the server sees.
+            drop='^(NEXT_PUBLIC_APP_URL|BETTER_AUTH_URL)='
+            [ -n "$COMMERCIAL_APP_URL_VAR" ] && drop="$drop|^(COMMERCIAL_APP_URL|COMMERCIAL_APP_ALIASES)="
+            [ -n "$GOOGLE_CLIENT_ID_VAR" ] && drop="$drop|^GOOGLE_CLIENT_ID="
+            [ -n "$GOOGLE_CLIENT_SECRET_VAR" ] && drop="$drop|^GOOGLE_CLIENT_SECRET="
+            [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
+            [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ] && drop="$drop|^REPAIR_REQUEST_ALERT_EMAIL="
+            [ -n "$CLAUDE_CONNECTOR_KEY_VAR" ] && drop="$drop|^CLAUDE_CONNECTOR_(KEY|ORG_ID|HOST)="
+            printf '%s\n' "$ENV_CI" | grep -vE "$drop" || true
+            printf 'NEXT_PUBLIC_APP_URL=%s\nBETTER_AUTH_URL=%s\n' "$CARE_APP_URL_VAR" "$CARE_APP_URL_VAR"
+            if [ -n "$COMMERCIAL_APP_URL_VAR" ]; then
+              printf 'COMMERCIAL_APP_URL=%s\nCOMMERCIAL_APP_ALIASES=%s\n' "$COMMERCIAL_APP_URL_VAR" "$COMMERCIAL_APP_ALIASES_VAR"
+            fi
+            if [ -n "$PESAPAL_ENV_VAR" ]; then
+              printf 'PESAPAL_ENV=%s\n' "$PESAPAL_ENV_VAR"
+            fi
+            if [ -n "$GOOGLE_CLIENT_ID_VAR" ]; then
+              printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID_VAR"
+            fi
+            if [ -n "$GOOGLE_CLIENT_SECRET_VAR" ]; then
+              printf 'GOOGLE_CLIENT_SECRET=%s\n' "$GOOGLE_CLIENT_SECRET_VAR"
+            fi
+            if [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ]; then
+              printf 'REPAIR_REQUEST_ALERT_EMAIL=%s\n' "$REPAIR_REQUEST_ALERT_EMAIL_VAR"
+            fi
+            if [ -n "$CLAUDE_CONNECTOR_KEY_VAR" ]; then
+              printf 'CLAUDE_CONNECTOR_KEY=%s\nCLAUDE_CONNECTOR_ORG_ID=%s\nCLAUDE_CONNECTOR_HOST=%s\n' \
+                "$CLAUDE_CONNECTOR_KEY_VAR" "$CLAUDE_CONNECTOR_ORG_ID_VAR" "$CLAUDE_CONNECTOR_HOST_VAR"
+            fi
+            if [ -n "$DUUKAR_EMAIL_FROM_VAR" ]; then
+              printf 'DUUKAR_EMAIL_FROM="%s"\n' "$DUUKAR_EMAIL_FROM_VAR"
+            fi
+            printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\n' "$IMAGE_PREFIX" "$IMAGE_TAG"
+            # Server-only services: `certbot` (edge) and `app-commercial`, the
+            # app.eagleinfosolutions.com process (commercial).
+            printf 'COMPOSE_PROFILES=edge,commercial\n'
+          } > .env
+          grep -qE '^POSTGRES_PASSWORD=[^[:space:]#]' .env \
+            || { echo "::error::ENV_CI has no POSTGRES_PASSWORD value — see .env.ci.example"; exit 1; }
+
+      # ── Can this runner reach the server? ─────────────────────────────────
+      # Deploys on 18 and 19 Dec 2026 failed here with "dial tcp: i/o timeout":
+      # the server never answered the connection at all. Each time, every try
+      # from that runner failed for minutes, while the next run, on a new
+      # runner with another address, went straight through. So the server (or
+      # something in front of it) is dropping some GitHub runner addresses, and
+      # retrying from the same runner does not help. Instead this job checks
+      # quickly and, when the server does not answer, hands over to a fresh
+      # runner (deploy.yml runs up to three). Nothing on the server has changed
+      # before "Pull and restart", so handing over is safe.
+      - name: Check the server answers
+        id: reach
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          PORT: ${{ secrets.SERVER_PORT }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          # This runner's public address, so a block can be matched against
+          # the server's firewall or ban list afterwards.
+          ip="$(curl -fsS --max-time 10 https://api.ipify.org || echo unknown)"
+          echo "Attempt $ATTEMPT runs from $ip"
+          echo "runner_ip=$ip" >> "$GITHUB_OUTPUT"
+          for try in 1 2 3; do
+            if timeout 15 bash -c "exec 3<>/dev/tcp/$HOST/${PORT:-22}" 2>/dev/null; then
+              echo "The server answered (try $try)."
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "No answer from the server (try $try)."
+            [ "$try" = 3 ] || sleep 10
+          done
+          echo "::warning::The server did not answer runner $ip on attempt $ATTEMPT."
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+
+      - name: Copy files to server
+        id: copy
+        if: steps.reach.outputs.ok == 'true'
+        continue-on-error: true
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          source: "docker-compose.yml,.env,scripts/backup-db.sh,scripts/restore-db.sh,scripts/edge/certbot-loop.sh,scripts/edge/install-nginx-conf.sh,deploy/edge/care.conf,deploy/edge/app.conf"
+          target: ${{ steps.names.outputs.path }}
+          overwrite: true
+
+      # From here the server is being changed, so the caller must not start
+      # another attempt whatever happens next: "Pull and restart" migrates the
+      # database and is never run twice for one deploy.
+      - name: Mark the files copied
+        id: copied
+        if: steps.copy.outcome == 'success'
+        run: echo "copied=true" >> "$GITHUB_OUTPUT"
+
+      # Not reached from this runner. On the last attempt that is a failed
+      # deploy; before it, the job ends cleanly and the next attempt starts
+      # on a new runner.
+      - name: Hand over or fail
+        if: steps.copy.outcome != 'success'
+        env:
+          LAST: ${{ inputs.last }}
+        run: |
+          if [ "$LAST" = "true" ]; then
+            echo "::error::The server could not be reached from three different runners. Nothing on it changed."
+            exit 1
+          fi
+          echo "::notice::Could not reach the server from this runner; the next attempt runs on a new one."
+
+      - name: Pull and restart
+        if: steps.copied.outputs.copied == 'true'
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USER: ${{ github.actor }}
+          DEPLOY_PATH: ${{ steps.names.outputs.path }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          envs: GH_TOKEN,GH_USER,DEPLOY_PATH
+          script: |
+            set -e
+            cd "$DEPLOY_PATH"
+            chmod 600 .env
+            chmod +x scripts/*.sh scripts/edge/*.sh
+            # Same sudoers arrangement as eaglestays: the deploy user is not in
+            # the docker group, so docker goes through `sudo -n` on a fixed path.
+            DOCKER="sudo -n /usr/bin/docker"
+
+            echo "$GH_TOKEN" | $DOCKER login ghcr.io -u "$GH_USER" --password-stdin
+
+            # Publish the app on the docker0 bridge only (see APP_BIND in
+            # docker-compose.yml). ENV_CI can override it; if docker0 is missing
+            # it stays on every interface rather than failing the deploy.
+            if ! grep -qE '^APP_BIND=' .env; then
+              bind="$(ip -4 -o addr show docker0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)"
+              if [ -n "$bind" ]; then printf 'APP_BIND=%s\n' "$bind" >> .env; fi
+            fi
+
+            # Only ever this project. No `down`, no other directory, nothing on
+            # 80/443 — eaglestays is live on the same machine.
+            $DOCKER compose pull
+
+            # Migrate BEFORE touching the app. `up` recreates the app containers
+            # first and only then waits on `migrate`, so a migration that fails
+            # inside `up` leaves nothing serving (it did, on 2026-12-03). Run
+            # here, a failure stops the deploy with the old containers still up
+            # and the migration output in this log.
+            $DOCKER compose run --rm migrate
+
+            $DOCKER compose up -d --no-build --remove-orphans
+
+            # Wait for the container healthcheck (/api/health, which checks the
+            # database) rather than trusting that "started" means "working".
+            for svc in app app-commercial; do
+              for i in $(seq 1 60); do
+                state="$($DOCKER inspect --format '{{.State.Health.Status}}' "$($DOCKER compose ps -q $svc)" 2>/dev/null || true)"
+                [ "$state" = "healthy" ] && { echo "$svc healthy"; break; }
+                [ "$i" = 60 ] && { echo "$svc not healthy after 5 minutes: $state"; $DOCKER compose logs --tail 80 migrate $svc; exit 1; }
+                sleep 5
+              done
+            done
+
+            # Put care.eagleinfosolutions.com's server block into the nginx that
+            # owns 80/443 (eaglestays'), test it, reload -- or restore and fail.
+            # Skips with a warning if that nginx is not set up to include it yet.
+            DOCKER="$DOCKER" ./scripts/edge/install-nginx-conf.sh
+
+            $DOCKER image prune -f
+
+      - name: Verify
+        if: steps.copied.outputs.copied == 'true'
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          DEPLOY_PATH: ${{ steps.names.outputs.path }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          envs: DEPLOY_PATH
+          script: |
+            cd "$DEPLOY_PATH"
+            DOCKER="sudo -n /usr/bin/docker"
+            # /api/health only proves the database is reachable, not that its
+            # schema matches the running code. The migrator image has the CLI
+            # to assert it: this fails on pending migrations and on a database
+            # the app would otherwise serve against while drifted.
+            $DOCKER compose run --rm migrate bunx prisma migrate status
+            $DOCKER compose ps
+            port="$(grep -E '^APP_PORT=' .env | cut -d= -f2 | sed 's/[[:space:]].*//')"
+            bind="$(grep -E '^APP_BIND=' .env | tail -n 1 | cut -d= -f2 | sed 's/[[:space:]].*//')"
+            if [ -z "$bind" ] || [ "$bind" = "0.0.0.0" ]; then bind=127.0.0.1; fi
+            curl -fsS "http://${bind}:${port:-3000}/api/health" && echo
+            cport="$(grep -E '^COMMERCIAL_APP_PORT=' .env | cut -d= -f2 | sed 's/[[:space:]].*//')"
+            curl -fsS "http://${bind}:${cport:-3011}/api/health" && echo

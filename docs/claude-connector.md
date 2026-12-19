@@ -80,7 +80,7 @@ connector in Claude so it picks up the new list.
 ## Switching it on
 
 Off until the key is set. The deploy writes the server's `.env` afresh each
-time (`.github/workflows/deploy.yml`, "Write .env"), so set it in GitHub, not
+time (`.github/workflows/deploy-to-server.yml`, "Write .env"), so set it in GitHub, not
 on the server:
 
 1. Repository secret `CLAUDE_CONNECTOR_KEY`: 48 random characters, for example
