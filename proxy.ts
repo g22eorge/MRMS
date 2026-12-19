@@ -46,6 +46,7 @@ const PUBLIC_PATHS = [
   "/terms",
   "/privacy",
   "/status",
+  "/doc/",                 // A document link sent to a client (app/doc/[token]); signed, expires, opens one PDF
   "/onboarding",           // New-user org setup flow
   "/feedback",             // Public feedback widget
   "/portal",               // Client portal — has its own auth (requirePortalSession)

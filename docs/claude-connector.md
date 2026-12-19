@@ -48,6 +48,15 @@ staff download would number it), and a repair report must be published for the
 client. Payment receipts, sale receipts, credit notes and refunds now render in
 `lib/pdf/render-*.ts`, shared with their download routes.
 
+With `share_link: true`, `get_document` returns a link instead of the file:
+`https://care.../doc/<token>`, which a client opens with no sign-in, for
+example from WhatsApp (`lib/documents/share-link.ts`, `app/doc/[token]`). The
+token names the org, the document and its expiry (30 days) and is signed with
+`BETTER_AUTH_SECRET`; nothing is stored. It renders the document as it stands
+when opened, under the same rules as above, sends `no-store` and `noindex`,
+and writes `DocumentLink` / `DOCUMENT_LINK_OPENED` to the audit log on every
+open. Changing `BETTER_AUTH_SECRET` stops every link at once.
+
 Spreadsheet exports (reports, lists, finance statements, audit log), the
 workspace export and backups are not offered.
 

@@ -1,3 +1,4 @@
+import { DOCUMENT_LINK_DAYS, documentLinkToken, documentLinkUrl } from "@/lib/documents/share-link";
 import type { Db } from "@/lib/prisma";
 
 import { ToolFileResult, ToolInputError, type ToolDef } from "./tools-shared";
@@ -59,6 +60,10 @@ export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const num = (v: unknown) => (v == null ? null : Number(v));
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
+export function isDocumentKind(value: string): value is DocumentKind {
+  return (DOCUMENT_KINDS as readonly string[]).includes(value);
+}
+
 function kindOf(args: Record<string, unknown>): DocumentKind {
   const raw = typeof args.kind === "string" ? args.kind.trim().toLowerCase() : "";
   if (!(DOCUMENT_KINDS as readonly string[]).includes(raw)) {
@@ -112,7 +117,16 @@ export async function resolveDocumentId(db: Db, orgId: string, kind: DocumentKin
   }
 }
 
-type Rendered = { ok: true; buffer: Buffer; filename: string } | { ok: false; error: string };
+export type Rendered = { ok: true; buffer: Buffer; filename: string } | { ok: false; error: string };
+
+/**
+ * One document's PDF, by kind and record id, inside one org. Shared by
+ * get_document and the client link (app/doc/[token]). `preparedBy` is the name
+ * printed as preparer on repair quotations, repair invoices and job cards.
+ */
+export function renderCareDocument(db: Db, orgId: string, kind: DocumentKind, id: string, preparedBy: string): Promise<Rendered> {
+  return renderDocument(db, orgId, kind, id, { name: preparedBy, role: "ADMIN" });
+}
 
 /** Renders one document with the renderer the staff download uses. */
 async function renderDocument(
@@ -218,13 +232,15 @@ export function documentTools(connectorActor: (db: Db, orgId: string) => Promise
       DOCUMENT_KINDS.map((k) => `${k} (${DOCUMENT_LABELS[k]})`).join("; ") +
       ". ref is the document's number (for example an invoice or receipt number), or its id; for repair_quotation, repair_invoice, repair_report and job_card it is the job number or id; for client_statement the client's id, account number or phone. " +
       "Read only: a repair quotation or invoice that care has not issued yet is refused, and a repair report must be published for the client first. " +
-      "prepared_by is the name printed as preparer on a repair quotation, repair invoice or job card.",
+      "prepared_by is the name printed as preparer on a repair quotation, repair invoice or job card. " +
+      `share_link true returns, instead of the file, a link the client can tap to open the PDF with no sign-in, for example in a WhatsApp message; it works for ${DOCUMENT_LINK_DAYS} days.`,
     inputSchema: {
       type: "object",
       properties: {
         kind: { type: "string", enum: DOCUMENT_KINDS },
         ref: { type: "string" },
         prepared_by: { type: "string", description: "Name printed as preparer on repair quotations, repair invoices and job cards. Defaults to care's administrator." },
+        share_link: { type: "boolean", description: `Return a link the client can open with no sign-in, valid for ${DOCUMENT_LINK_DAYS} days, instead of the file.` },
       },
       required: ["kind", "ref"],
     },
@@ -236,11 +252,16 @@ export function documentTools(connectorActor: (db: Db, orgId: string) => Promise
       if (!id) throw new ToolInputError(`No ${DOCUMENT_LABELS[kind].toLowerCase()} matches ${ref}.`);
       const preparedName = typeof args.prepared_by === "string" && args.prepared_by.trim() ? args.prepared_by.trim().slice(0, 80) : null;
       const actor = preparedName ? null : await connectorActor(db, orgId);
-      const rendered = await renderDocument(db, orgId, kind, id, {
-        name: preparedName ?? actor?.name ?? "",
-        role: "ADMIN",
-      });
+      const preparer = preparedName ?? actor?.name ?? "";
+      // Rendered even for a link, so a document that cannot be sent is refused now, not when the client taps.
+      const rendered = await renderCareDocument(db, orgId, kind, id, preparer);
       if (!rendered.ok) throw new ToolInputError(rendered.error);
+      if (args.share_link === true) {
+        const { token, expiresAt } = documentLinkToken({ orgId, kind, id, preparedBy: preparer });
+        const link = documentLinkUrl(orgId, token);
+        if (!link) throw new ToolInputError("Care has no web address configured, so it cannot make a link.");
+        return { kind, ref, filename: rendered.filename, link, linkWorksUntil: expiresAt.toISOString().slice(0, 10) };
+      }
       if (rendered.buffer.length > MAX_DOCUMENT_BYTES) throw new ToolInputError("This document is too large to hand over here.");
       return new ToolFileResult(
         { kind, ref, filename: rendered.filename, sizeBytes: rendered.buffer.length, mimeType: "application/pdf" },
