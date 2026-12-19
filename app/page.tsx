@@ -24,6 +24,52 @@ export const dynamic = "force-dynamic";
 const COMMERCIAL_DESCRIPTION =
   "Know what you sold, what you are owed and what is stuck. Sales, stock, repairs, invoices and expenses in one place, on your phone. Made in Kampala.";
 
+// Structured data that tells search engines what each home page is.
+// The shop's @id matches the business on www.eagleinfosolutions.com, so
+// Google treats care as the same shop.
+const CARE_LD = {
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  "@id": "https://www.eagleinfosolutions.com/#business",
+  name: "Eagle Info Solutions SMC Limited",
+  url: "https://www.eagleinfosolutions.com",
+  telephone: ["+256772006344", "+256754006344"],
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "Shop L28, 1st Floor, Nalubega Complex, Bombo Road",
+    addressLocality: "Kampala",
+    addressCountry: "UG",
+  },
+  geo: { "@type": "GeoCoordinates", latitude: 0.3192537, longitude: 32.5738404 },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      opens: "08:00",
+      closes: "18:00",
+    },
+  ],
+  potentialAction: {
+    "@type": "ReserveAction",
+    name: "Book a repair",
+    target: "https://care.eagleinfosolutions.com/",
+  },
+};
+
+const DUUKAR_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Duukar",
+  url: "https://duukar.com",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web, Android, iOS",
+  description: COMMERCIAL_DESCRIPTION,
+  offers: { "@type": "AggregateOffer", lowPrice: "0", priceCurrency: "UGX" },
+  publisher: { "@type": "Organization", name: "Eagle Info Solutions SMC Limited", url: "https://www.eagleinfosolutions.com" },
+};
+
+const ldJson = (data: object) => ({ __html: JSON.stringify(data).replace(/</g, "\\u003c") });
+
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
     return {
@@ -57,6 +103,22 @@ export async function generateMetadata(): Promise<Metadata> {
     description:
       "Submit a device repair request online. Eagle Info Solutions repairs phones, laptops and tablets in Kampala — written quote, no-fix-no-fee, 3-month warranty. Powered by Duukar.",
     alternates: { canonical: "/" },
+    // Without these a shared care link shows the app-wide wording about
+    // business software instead of the repair shop.
+    openGraph: {
+      title: "Eagle Info Solutions: device repairs in Kampala",
+      description:
+        "Book a phone, laptop or tablet repair online. Written quote first, no fix no fee, 3 month warranty. Shop L28, Nalubega Complex, Bombo Road.",
+      url: "/",
+      siteName: "Eagle Info Solutions",
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Eagle Info Solutions: device repairs in Kampala",
+      description:
+        "Book a phone, laptop or tablet repair online. Written quote first, no fix no fee, 3 month warranty. Shop L28, Nalubega Complex, Bombo Road.",
+    },
   };
 }
 
@@ -373,6 +435,7 @@ async function PricingPlans() {
 function DuukarSaasLanding() {
   return (
     <main className="duuka-landing">
+      <script type="application/ld+json" dangerouslySetInnerHTML={ldJson(DUUKAR_LD)} />
       <nav className="dl-nav">
         <div className="dl-container dl-nav__row">
           <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={237} height={29} priority style={{ width: 237, height: 29 }} />
@@ -669,6 +732,7 @@ export default async function Page() {
 
   return (
     <main className="landing-shopfront min-h-screen overflow-x-clip bg-[var(--sf-ground)] font-body text-[var(--sf-bone)]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={ldJson(CARE_LD)} />
 
       {/* ── Utility bar: the three things people phone to ask ── */}
       <div className="border-b border-[var(--sf-bone)]/14 text-[13.5px] text-[var(--sf-muted)]">
