@@ -34,7 +34,8 @@ import {
  * quality ever matters more than the bill.
  */
 
-const DEFAULT_MODEL = "claude-haiku-4-5";
+// Haiku 5.5: about a tenth of Haiku 4.5's price, same grounded job.
+const DEFAULT_MODEL = "claude-haiku-5-5";
 
 export async function guideModel(): Promise<string> {
   const stored = await getGuideModel();

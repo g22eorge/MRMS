@@ -89,7 +89,7 @@ describe("the answer given from the figures when the assistant cannot answer", (
 
 describe("the line above the figures when the assistant is down", () => {
   test("says what happened and what to do, in plain words", () => {
-    for (const trouble of ["busy", "settings", "down"] as const) {
+    for (const trouble of ["busy", "settings", "down", "limit"] as const) {
       const note = assistantDownNote(trouble);
       expect(note).toContain("Here is what your figures say.");
       expect(note).not.toMatch(TECHNICAL);

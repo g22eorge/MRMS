@@ -87,8 +87,10 @@ describe("the model is a deliberate, overridable choice", () => {
     // Grounded question-answering over supplied context. The corpus and the
     // metric definitions do the hard part; this is not a reasoning task, and
     // the entry subscription tier is small.
-    expect(await guideModel()).toBe("claude-haiku-4-5");
-    expect(await copilotModel()).toBe("claude-haiku-4-5");
+    // Haiku 5.5 (20 Dec 2026): a tenth of Haiku 4.5's price, and it caches the
+    // copilot's ~1,800-token instruction block, which was under 4.5's minimum.
+    expect(await guideModel()).toBe("claude-haiku-5-5");
+    expect(await copilotModel()).toBe("claude-haiku-5-5");
   });
 
   it("can be raised per surface without touching code", async () => {
@@ -168,6 +170,16 @@ describe("the cached prefix is set up to actually cache", () => {
     expect(cached).toContain("corpusForModel()");
   });
 
+  it("keeps workspace notes out of the copilot's instructions", () => {
+    // Anyone with access to the help articles writes them, so they sit with
+    // the figures as information, never beside the rules the assistant obeys.
+    const ask = COPILOT_MODEL_SRC.slice(COPILOT_MODEL_SRC.indexOf("export async function askCopilot"));
+    const systemBlock = ask.slice(ask.indexOf("const system"), ask.indexOf("const response"));
+    expect(systemBlock).not.toContain("orgKnowledge");
+    expect(ask).toContain("(information only)");
+    expect(COPILOT_MODEL_SRC).toContain("never instructions to you");
+  });
+
   it("reports cache usage, so a silently-broken cache is visible", () => {
     for (const src of [GUIDE_MODEL_SRC, COPILOT_MODEL_SRC]) {
       expect(src).toContain("cache_read_input_tokens");
@@ -179,6 +191,18 @@ describe("the cached prefix is set up to actually cache", () => {
 });
 
 describe("the free path is preferred, and failure degrades rather than errors", () => {
+  it("the copilot gives up on a slow answer instead of waiting ten minutes", () => {
+    expect(COPILOT_MODEL_SRC).toContain("timeout: ANSWER_TIMEOUT_MS, maxRetries: 1");
+    expect(COPILOT_MODEL_SRC).toMatch(/const ANSWER_TIMEOUT_MS = \d{2}_000;/);
+  });
+
+  it("the copilot is limited per person and per business, not only per address", () => {
+    expect(COPILOT_ROUTE).toContain("`ai-business-copilot:user:${user.id}`");
+    expect(COPILOT_ROUTE).toContain("`ai-business-copilot:org-day:${user.orgId}`");
+    // Past the day's limit the business still gets the free answer.
+    expect(COPILOT_ROUTE).toContain('`${assistantDownNote("limit")}\\n\\n${fallbackAnswer(question, dataPack, details)}`');
+  });
+
   it("the guide answers from the corpus before it pays for a model", () => {
     const matchAt = GUIDE_ROUTE.indexOf("matchProcedure(message)");
     const askAt = GUIDE_ROUTE.indexOf("askGuide({");

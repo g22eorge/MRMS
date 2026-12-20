@@ -244,7 +244,7 @@ export function fallbackAnswer(question: string, data: FallbackData, details?: B
   return lines.reduce((text, line) => `${text}${/^(- |\d+\. )/.test(line) ? "\n" : "\n\n"}${line}`);
 }
 
-export type AssistantTrouble = "busy" | "settings" | "down";
+export type AssistantTrouble = "busy" | "settings" | "down" | "limit";
 
 /**
  * The line that goes above the figures when the assistant itself could not
@@ -256,6 +256,9 @@ export function assistantDownNote(trouble: AssistantTrouble): string {
   }
   if (trouble === "settings") {
     return "The assistant is switched off for now. Here is what your figures say. If it stays this way, contact support.";
+  }
+  if (trouble === "limit") {
+    return "This business has used today's AI answers. Here is what your figures say. Ask again tomorrow for a fuller answer.";
   }
   return "The assistant is not answering right now. Here is what your figures say. Ask again later for a fuller answer.";
 }

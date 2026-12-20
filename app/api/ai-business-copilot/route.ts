@@ -23,6 +23,13 @@ async function recordNoAnswer(reason: string) {
 
 export const runtime = "nodejs";
 
+/**
+ * Questions answered by the AI per business per day. Past it the business
+ * still gets the free answer from its figures, so a Duukar sign-up cannot run
+ * an unbounded bill. A busy shop asks far fewer.
+ */
+const AI_ANSWERS_PER_BUSINESS_PER_DAY = 150;
+
 
 /** The last three questions and answers, as the page sends them back: cut to size and cleaned like the question. */
 function earlierTurns(value: unknown): CopilotTurn[] {
@@ -35,12 +42,16 @@ function earlierTurns(value: unknown): CopilotTurn[] {
 }
 
 export async function POST(request: NextRequest) {
+  // One address can be a whole office, or many phones on one mobile network,
+  // so this limit is loose and the real one is per person, below.
   const ip = clientIpFrom(request.headers);
-  const rl = await checkRateLimit(`ai-business-copilot:${ip}`, { limit: 20, windowMs: 60_000 });
+  const rl = await checkRateLimit(`ai-business-copilot:${ip}`, { limit: 60, windowMs: 60_000 });
   if (!rl.allowed) return new Response("You are asking too fast. Wait a moment and ask again.", { status: 429 });
 
   const { user } = await getCurrentUserRoleOptional();
   if (!user) return new Response("Unauthorized", { status: 401 });
+  const perPerson = await checkRateLimit(`ai-business-copilot:user:${user.id}`, { limit: 10, windowMs: 60_000 });
+  if (!perPerson.allowed) return new Response("You are asking too fast. Wait a moment and ask again.", { status: 429 });
   if (!can.viewAccountsSummary(user)) return new Response("Forbidden", { status: 403 });
   if (!user.orgId) return new Response("Forbidden", { status: 403 });
   // Its page sits under Reports, so the switch covers the assistant too (finding 88).
@@ -77,6 +88,17 @@ export async function POST(request: NextRequest) {
   if (!configured) {
     await logAiPrompt({ orgId: user.orgId, userId: user.id, feature: "AI_BUSINESS_COPILOT", question, contextSummary: knowledgeContext, mode: "fallback" });
     return new Response(fallbackAnswer(question, dataPack, details), {
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
+    });
+  }
+
+  // Counted only once the AI would be asked: the free answer costs nothing.
+  const today = await checkRateLimit(`ai-business-copilot:org-day:${user.orgId}`, {
+    limit: AI_ANSWERS_PER_BUSINESS_PER_DAY, windowMs: 86_400_000,
+  });
+  if (!today.allowed) {
+    await logAiPrompt({ orgId: user.orgId, userId: user.id, feature: "AI_BUSINESS_COPILOT", question, contextSummary: knowledgeContext, mode: "fallback" });
+    return new Response(`${assistantDownNote("limit")}\n\n${fallbackAnswer(question, dataPack, details)}`, {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-mode": "fallback" },
     });
   }
