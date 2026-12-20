@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
+import { duukarAudienceShareImage } from "@/lib/brand/share-images";
 import { AUDIENCES, audienceBySlug } from "@/lib/duukar-audiences";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: `/for/${audience.slug}`,
       siteName: "Duukar",
       type: "website",
-      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Duukar" }],
+      images: [duukarAudienceShareImage(audience.slug, audience.h1)],
+    },
+    // Without this a shared link shows the app-wide wording and "Duukar".
+    twitter: {
+      card: "summary_large_image",
+      title: audience.title,
+      description: audience.description,
+      images: [duukarAudienceShareImage(audience.slug, audience.h1)],
     },
   };
 }

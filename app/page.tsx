@@ -16,6 +16,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
+import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import "./landing.css";
 
 // Reads the live session and request headers; never prerender.
@@ -89,13 +90,13 @@ export async function generateMetadata(): Promise<Metadata> {
         url: "/",
         siteName: "Duukar",
         type: "website",
-        images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Duukar" }],
+        images: [DUUKAR_SHARE_IMAGE],
       },
       twitter: {
         card: "summary_large_image",
         title: "Duukar",
         description: COMMERCIAL_DESCRIPTION,
-        images: ["/twitter-image"],
+        images: [DUUKAR_SHARE_IMAGE],
       },
     };
   }
@@ -114,12 +115,14 @@ export async function generateMetadata(): Promise<Metadata> {
       url: "/",
       siteName: "Eagle Info Solutions",
       type: "website",
+      images: [CARE_SHARE_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
       title: "Eagle Info Solutions: device repairs in Kampala",
       description:
         "Book a phone, laptop or tablet repair online. Written quote first, no fix no fee, 3 month warranty. Shop L28, Nalubega Complex, Bombo Road.",
+      images: [CARE_SHARE_IMAGE],
     },
   };
 }

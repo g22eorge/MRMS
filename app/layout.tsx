@@ -9,6 +9,7 @@ import { Barlow, Barlow_Condensed, DM_Serif_Display, Manrope } from "next/font/g
 import { ThemeProvider, type Theme } from "@/components/layout/ThemeProvider";
 import { SiteBrandProvider } from "@/components/layout/SiteBrand";
 import { VisitorCount } from "@/components/public/VisitorCount";
+import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import { commercialOrigin } from "@/lib/commercial-domain";
 import { isCareDomain } from "@/lib/org";
 import { visitorHost } from "@/lib/site-url";
@@ -59,7 +60,6 @@ const barlowCondensed = Barlow_Condensed({
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || "https://localhost:3000";
-const ogImage = `${siteUrl}/eagle-info-logo.png`;
 
 const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -76,13 +76,13 @@ const metadata: Metadata = {
     url: "/",
     siteName: "Duukar",
     type: "website",
-    images: [{ url: ogImage, width: 512, height: 512, alt: "Duukar" }],
+    images: [DUUKAR_SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "Duukar",
     description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
-    images: [ogImage],
+    images: [DUUKAR_SHARE_IMAGE],
   },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Duukar", statusBarStyle: "black" },
@@ -101,23 +101,22 @@ const metadata: Metadata = {
 // product name (components/layout/SiteBrand.tsx).
 export async function generateMetadata(): Promise<Metadata> {
   if (!isCareDomain(await visitorHost())) {
-    // The Duukar site: share links and their picture (app/opengraph-image.tsx,
-    // which draws the Duukar card on this host) resolve against the commercial
-    // address. On the default base, care's, a shared app page showed the
-    // repair shop's card and linked to care.
+    // The Duukar site: share links and their picture (lib/brand/share-images.ts)
+    // resolve against the commercial address. On the default base, care's, a
+    // shared app page showed the repair shop's card and linked to care.
     return {
       ...metadata,
       metadataBase: new URL(commercialOrigin()),
-      openGraph: { ...metadata.openGraph, images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Duukar" }] },
-      twitter: { ...metadata.twitter, images: ["/twitter-image"] },
+      openGraph: { ...metadata.openGraph, images: [DUUKAR_SHARE_IMAGE] },
+      twitter: { ...metadata.twitter, images: [DUUKAR_SHARE_IMAGE] },
     };
   }
   const name = "Eagle Info Solutions";
   return {
     ...metadata,
     title: { default: name, template: `%s | ${name}` },
-    openGraph: { ...metadata.openGraph, title: name, siteName: name, images: [{ url: ogImage, width: 512, height: 512, alt: name }] },
-    twitter: { ...metadata.twitter, title: name },
+    openGraph: { ...metadata.openGraph, title: name, siteName: name, images: [CARE_SHARE_IMAGE] },
+    twitter: { ...metadata.twitter, title: name, images: [CARE_SHARE_IMAGE] },
     appleWebApp: { capable: true, title: name, statusBarStyle: "black" },
   };
 }
