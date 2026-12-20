@@ -11,11 +11,12 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { readFailed } from "@/lib/read-failed";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { repeatOrderAnswers } from "@/lib/trades/intake";
 
 export default async function NewJobPage({
   searchParams,
 }: {
-  searchParams: Promise<{ clientId?: string }>;
+  searchParams: Promise<{ clientId?: string; repeat?: string }>;
 }) {
   const { user } = await getCurrentUserRole();
   if (!pageAdmits("/jobs/new", user)) {
@@ -27,7 +28,7 @@ export default async function NewJobPage({
   // caller's own org, so a pasted or stale id from another tenant simply finds
   // nothing. A miss falls back to the normal search flow rather than erroring —
   // a bad link should cost a search, not a dead page.
-  const { clientId } = await searchParams;
+  const { clientId, repeat } = await searchParams;
   const presetClient =
     clientId && user.orgId
       ? await prisma.client
@@ -50,9 +51,19 @@ export default async function NewJobPage({
         }
       : null;
 
+  // A repeat order (from a job's Repeat this order): the earlier job's answers,
+  // read inside the caller's own business and for the same client only.
+  const repeatJob =
+    repeat && trade && presetClient && user.orgId
+      ? await prisma.job
+          .findFirst({ where: { id: repeat, orgId: user.orgId, clientId: presetClient.id }, select: { intakeDetails: true } })
+          .catch(readFailed("(app)/jobs/new/page.tsx", null))
+      : null;
+  const repeatAnswers = repeatJob && trade ? repeatOrderAnswers(trade.fields, repeatJob.intakeDetails) : null;
+
   return (
     <div className="space-y-4">
-      <NewJobStepper receivedByName={user.name} presetClient={presetClient} trade={trade} />
+      <NewJobStepper receivedByName={user.name} presetClient={presetClient} trade={trade} repeatAnswers={repeatAnswers} />
     </div>
   );
 }

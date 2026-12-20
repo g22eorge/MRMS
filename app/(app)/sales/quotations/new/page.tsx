@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadPriceList } from "@/lib/trades/price-list-server";
 import { canFollow } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 import { loadSalesPeople } from "@/lib/sales/sales-person";
@@ -101,6 +102,7 @@ export default async function NewQuotationPage({
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}
         parts={toClientSafe(parts)}
+        priceList={await loadPriceList(orgId)}
         taxRates={toClientSafe(taxRates)}
         defaultTaxApplicable={branding.vatDefaultApplicable}
         defaultTaxRate={defaultTaxRate?.rate ?? branding.vatRatePercent}

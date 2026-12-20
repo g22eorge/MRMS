@@ -62,6 +62,20 @@ export function prefillKeptAnswers(fields: Fields, details: Record<string, strin
   return out;
 }
 
+/**
+ * The answers a repeat order starts with: everything the earlier job was told,
+ * except dates (a new order has its own needed by day).
+ */
+export function repeatOrderAnswers(fields: Fields, saved: unknown): Record<string, string> {
+  const answers = asAnswers(saved);
+  const out: Record<string, string> = {};
+  for (const field of fields ?? []) {
+    if (field.type === "date") continue;
+    if (answers[field.key]) out[field.key] = answers[field.key];
+  }
+  return out;
+}
+
 /** A job's intake answers in question order, as label and value, for the job page. */
 export function intakeAnswerRows(fields: Fields, saved: unknown): { key: string; label: string; value: string }[] {
   const answers = asAnswers(saved);

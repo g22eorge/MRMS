@@ -1,3 +1,7 @@
+import { TradeTodayCards } from "@/components/trades/TradeTodayCards";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { loadTodayCards } from "@/lib/trades/today";
+import { tradeWorkspace } from "@/lib/trades/workspace";
 import Link from "next/link";
 import { revenueBreakdown } from "@/lib/dashboard/revenue-breakdown";
 import { cookies } from "next/headers";
@@ -163,6 +167,13 @@ export async function AdminDashboard({
 
   const hotStages = new Set(["AWAITING_APPROVAL", "READY_FOR_PICKUP"]);
 
+  // A business with a trade sees its own Today cards and quick actions first
+  // (lib/trades/workspace); repair keeps this page as it was.
+  const orgTrade = orgId && staged ? await loadOrgTrade(orgId).catch(() => null) : null;
+  const workspace = orgTrade ? tradeWorkspace(orgTrade.template.key) : null;
+  const tradeCards = orgId && workspace && hasJobs ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch) : [];
+  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={workspace.quickActions} /> : null;
+
   return (
     <div className="space-y-5">
 
@@ -187,7 +198,7 @@ export async function AdminDashboard({
         recentJobs={recentJobs}
         showRepairs={hasJobs}
         repairsLabel={staged ? "Jobs" : undefined}
-        belowGreeting={<MyProgressSlot />}
+        belowGreeting={<>{tradeToday}<MyProgressSlot /></>}
       />
 
       {/* ════════ Desktop dashboard — calm layout (hidden on mobile) ════════ */}
@@ -205,6 +216,7 @@ export async function AdminDashboard({
             </Link>
           ) : null}
         </div>
+        {tradeToday}
         <MyProgressSlot />
 
         {/* ── Today: ONE hero number + three live counts ──────────────

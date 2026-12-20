@@ -12,6 +12,9 @@ import { portalStatusLabel } from "@/lib/portal/status-label";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { clientStageSteps, clientStatusLabel, clientWordsFor } from "@/lib/trades/client-words";
 import { pastEstimate } from "@/lib/jobs/estimate";
+import { approvalStepFor } from "@/lib/trades/approval-step";
+import { approveStageFromStatusLink } from "@/lib/trades/client-approval";
+import { tradeWorkspace } from "@/lib/trades/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +85,21 @@ async function unlockStatusAction(formData: FormData) {
   redirect(result === "ok" ? path : `${path}?locked=${result}`);
 }
 
+/**
+ * The client approves a proof, design or quote from here (trade workspaces).
+ * The pass is checked again: only a visitor who unlocked this job may approve.
+ */
+async function approveStageAction(formData: FormData) {
+  "use server";
+  const jobNumber = String(formData.get("jobNumber") ?? "").trim();
+  const path = statusPathFor(jobNumber);
+  const job = await prisma.job.findUnique({ where: { jobNumber }, select: { id: true } });
+  const pass = job ? (await cookies()).get(statusPassCookieName(job.id))?.value : null;
+  if (!job || !statusPassIsValid(job.id, pass)) redirect(path);
+  const result = await approveStageFromStatusLink(job.id);
+  redirect(result.ok ? `${path}?approved=1` : `${path}?approval=${encodeURIComponent(result.error)}`);
+}
+
 function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) {
   return (
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
@@ -132,7 +150,7 @@ export default async function PublicStatusPage({
   searchParams,
 }: {
   params: Promise<{ jobNumber: string[] }>;
-  searchParams: Promise<{ locked?: string }>;
+  searchParams: Promise<{ locked?: string; approved?: string; approval?: string }>;
 }) {
   // Catch-all segment: slash-form numbers (EIS/2026/0041) arrive as clean path
   // segments and rejoin here, so no %2F encoding is needed in status links.
@@ -178,6 +196,10 @@ export default async function PublicStatusPage({
   const trade = await loadOrgTrade(job.orgId).catch(() => null);
   const tradeStages = trade?.stages ?? null;
   const staged = tradeStages ? clientStageSteps(tradeStages, job) : null;
+  // A stage the client approves from here (a proof, a design, a quote).
+  const workspace = trade ? tradeWorkspace(trade.template.key) : null;
+  const approval = tradeStages && workspace ? approvalStepFor(tradeStages, workspace.clientApproves, job) : null;
+  const { approved, approval: approvalError } = await searchParams;
   const itemWord = trade ? clientWordsFor(trade.template).item : "device";
   const steps: readonly { key: string; label: string; desc?: string }[] = staged ? staged.steps : STATUS_STEPS;
   const stepIndex = staged ? staged.index : STATUS_STEP_INDEX[job.status] ?? 0;
@@ -290,6 +312,23 @@ export default async function PublicStatusPage({
               <p className="mt-1 text-sm text-gray-700 leading-relaxed">{job.statusNote}</p>
             </div>
           )}
+
+          {/* The client's approval (trade workspaces) */}
+          {approval ? (
+            <form action={approveStageAction} className="px-5 py-4 border-b border-gray-100 bg-emerald-50/60 space-y-2">
+              <input type="hidden" name="jobNumber" value={job.jobNumber} />
+              <p className="text-[0.75rem] font-bold text-emerald-700">{approval.current.clientLabel}</p>
+              <p className="text-sm text-gray-700">Happy with it? Approve here and we will go ahead. If you want changes, call or message us instead.</p>
+              {approvalError ? <p className="text-sm text-red-600">{approvalError}</p> : null}
+              <button type="submit" className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700">
+                Approve and go ahead
+              </button>
+            </form>
+          ) : approved ? (
+            <div className="px-5 py-4 border-b border-gray-100 bg-emerald-50/60">
+              <p className="text-sm font-semibold text-emerald-700">Thank you. We have your approval and the work goes ahead.</p>
+            </div>
+          ) : null}
 
           {/* Progress stepper */}
           {!isClosed && (

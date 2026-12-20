@@ -7,6 +7,7 @@
  * must read the same for every business.
  */
 import type { TradeStage, TradeTemplate } from "./templates";
+import { tradeWorkspace } from "./workspace";
 
 export function copilotTradeBrief(template: TradeTemplate, stages: readonly TradeStage[] | null): string {
   if (template.key === "repair") return "";
@@ -18,6 +19,17 @@ export function copilotTradeBrief(template: TradeTemplate, stages: readonly Trad
   if (stages && stages.length > 0) {
     lines.push(`Its stages, in order: ${stages.map((s) => s.label).join(", ")}.`);
     lines.push("A job's status in the figures is the group its stage sits in, so name the stage where a record gives it.");
+  }
+  const ws = tradeWorkspace(template.key);
+  if (ws) {
+    const tools = [
+      "a price list of its services and kits, which fills quotations (kits draw their parts from stock)",
+      ws.deposit ? "a deposit taken when a job is booked, recorded as a payment on the job's invoice" : null,
+      ws.clientApproves.length > 0 ? "client approval from the status link, which moves the job on" : null,
+      ws.serviceMonths ? `a service due ${ws.serviceMonths} months after handover` : null,
+      Object.keys(ws.checklists).length > 0 ? "checklists ticked at some stages" : null,
+    ].filter(Boolean);
+    lines.push(`Its own tools: ${tools.join("; ")}. Point the owner to these when they help.`);
   }
   return lines.join("\n");
 }

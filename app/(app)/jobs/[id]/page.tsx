@@ -39,6 +39,13 @@ import { branchWhere } from "@/lib/branches/scope";
 import { readFailed } from "@/lib/read-failed";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { intakeAnswerRows } from "@/lib/trades/intake";
+import { tradeWorkspace } from "@/lib/trades/workspace";
+import { currentStage } from "@/lib/trades/stage-moves";
+import { readChecks } from "@/lib/trades/checklists";
+import { approvalStepFor } from "@/lib/trades/approval-step";
+import { linkOriginForOrg } from "@/lib/org-links";
+import { statusPathFor } from "@/lib/public-status-access";
+import { TradeJobPanel } from "@/components/trades/TradeJobPanel";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -276,8 +283,11 @@ export default async function JobDetailPage({
         select: { id: true, jobNumber: true, status: true, receivedAt: true, completedAt: true, updatedAt: true },
       });
     } else if (serialOrImei) {
+      // A trade that names its item by plate or serial (a garage's vehicle)
+      // follows the item, whoever owns it now; repair keeps to the client.
+      const followItem = Boolean(orgTrade.template.identifierField);
       deviceHistory = await prisma.job.findMany({
-        where: { orgId, ...branchWhere(user), clientId: job.clientId, serialOrImei, id: { not: job.id } },
+        where: { orgId, ...branchWhere(user), ...(followItem ? {} : { clientId: job.clientId }), serialOrImei, id: { not: job.id } },
         orderBy: { receivedAt: "desc" },
         take: 10,
         select: { id: true, jobNumber: true, status: true, receivedAt: true, completedAt: true, updatedAt: true },
@@ -657,6 +667,33 @@ export default async function JobDetailPage({
       ]).then(([rating, complaints]) => (rating || complaints.length ? { rating, complaints } : null))
     : null;
 
+  // The trade's own tools on this job (lib/trades/workspace); none for repair.
+  const workspace = orgTrade.stages ? tradeWorkspace(orgTrade.template.key) : null;
+  const hereStage = workspace && orgTrade.stages ? currentStage(orgTrade.stages, job) : undefined;
+  const jobOpen = !["COMPLETED", "DELIVERED", "CLOSED"].includes(job.status);
+  const checklistItems = workspace && hereStage && jobOpen ? workspace.checklists[hereStage.key] ?? [] : [];
+  const ticked = hereStage ? readChecks(job.stageChecks)[hereStage.key] ?? [] : [];
+  const approvalStep = workspace && orgTrade.stages ? approvalStepFor(orgTrade.stages, workspace.clientApproves, job) : null;
+  const statusOrigin = linkOriginForOrg(orgId);
+  // A deposit is due while the job is open and nothing has been paid on it.
+  const depositDue = Boolean(workspace?.deposit) && jobOpen && can.viewFinancials(user) && !clientPayments.some((p) => p.kind !== "REFUND");
+  const idField = orgTrade.template.identifierField ? orgTrade.template.intakeFields?.find((f) => f.key === orgTrade.template.identifierField) : undefined;
+  const tradePanel = workspace ? (
+    <TradeJobPanel
+      jobId={job.id}
+      stageLabel={hereStage?.label ?? null}
+      checklist={hereStage && checklistItems.length > 0 ? { stageKey: hereStage.key, items: checklistItems.map((label) => ({ label, done: ticked.includes(label) })) } : null}
+      canTick={can.createJob(user) || can.editDiagnosis(user)}
+      deposit={workspace.deposit ? { due: depositDue, href: `/jobs/${job.id}?tab=financials` } : null}
+      approval={approvalStep && jobOpen ? { stageLabel: approvalStep.current.label, link: statusOrigin ? `${statusOrigin}${statusPathFor(job.jobNumber)}` : statusPathFor(job.jobNumber) } : null}
+      history={idField && deviceHistory.length > 0 ? {
+        label: `Earlier jobs for this ${idField.label.toLowerCase()}`,
+        jobs: deviceHistory.slice(0, 5).map((h) => ({ href: `/jobs/${h.id}`, jobNumber: h.jobNumber, when: formatEATDate(h.receivedAt) })),
+      } : null}
+      repeatHref={workspace.repeatOrder && can.createJob(user) ? `/jobs/new?clientId=${encodeURIComponent(job.clientId)}&repeat=${encodeURIComponent(job.id)}` : null}
+    />
+  ) : null;
+
   return (
     <>
       <RecordAddress kind="job" id={id} orgId={orgId} />
@@ -666,6 +703,7 @@ export default async function JobDetailPage({
       role={user.role}
       permissions={user.permissions}
       tradeStages={orgTrade.stages}
+      defaultPaymentKind={depositDue ? "DEPOSIT" : "PAYMENT"}
       tradeWords={orgTrade.template.key === "repair" ? null : orgTrade.template.words}
       intakeRows={intakeAnswerRows(orgTrade.template.intakeFields, job.intakeDetails)}
       orgBaseCurrency={org.baseCurrency}
@@ -681,6 +719,7 @@ export default async function JobDetailPage({
       assessmentReportReady={assessmentReportReady}
       partsSlot={partsPanel}
       moveSlot={movePanel}
+      tradeSlot={tradePanel}
       portalSlot={portalPanel}
       visitsSlot={visitsPanel}
       canAddPhotos={photosAllowed(user, job, job.auditLogs.find((log) => log.action === "JOB_CREATED")?.createdAt ?? null)}

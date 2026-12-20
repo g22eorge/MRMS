@@ -1,3 +1,4 @@
+import { loadPriceList } from "@/lib/trades/price-list-server";
 import { flashError } from "@/lib/flash";
 import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -473,6 +474,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         clients={toClientSafe(clients)}
         leads={toClientSafe(leads)}
         parts={toClientSafe(parts)}
+        priceList={await loadPriceList(user.orgId)}
         taxRates={toClientSafe(taxRates)}
         defaultTaxApplicable={branding.vatDefaultApplicable ?? false}
         defaultTaxRate={defaultTaxRateObj?.rate ?? branding.vatRatePercent ?? 0}

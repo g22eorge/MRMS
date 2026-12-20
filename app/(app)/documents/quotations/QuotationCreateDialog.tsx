@@ -1,5 +1,6 @@
 "use client";
 
+import type { PriceListEntry } from "@/lib/trades/price-list";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
@@ -68,6 +69,7 @@ type Props = {
   clients: ClientOption[];
   leads: LeadOption[];
   parts: PartOption[];
+  priceList?: PriceListEntry[];
   taxRates: TaxRateOption[];
   defaultTaxApplicable: boolean;
   defaultTaxRate: number;
@@ -83,6 +85,7 @@ export function QuotationCreateDialog({
   clients,
   leads,
   parts,
+  priceList,
   taxRates,
   defaultTaxApplicable,
   defaultTaxRate,
@@ -140,6 +143,7 @@ export function QuotationCreateDialog({
               clients={clients}
               leads={leads}
               parts={parts}
+              priceList={priceList}
               taxRates={taxRates}
               defaultTaxApplicable={defaultTaxApplicable}
               defaultTaxRate={defaultTaxRate}

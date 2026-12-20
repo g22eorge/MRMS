@@ -1,5 +1,6 @@
 "use client";
 
+import { quoteLinesFor, type PriceListEntry } from "@/lib/trades/price-list";
 import Link from "next/link";
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 
@@ -56,6 +57,8 @@ type Props = {
   clients: ClientOption[];
   leads: LeadOption[];
   parts: PartOption[];
+  /** The business's price list (lib/trades/price-list): services and kits. */
+  priceList?: PriceListEntry[];
   taxRates: TaxRateOption[];
   defaultTaxApplicable: boolean;
   defaultTaxRate: number;
@@ -92,6 +95,7 @@ export function NewQuotationForm({
   clients,
   leads,
   parts,
+  priceList = [],
   taxRates,
   defaultTaxApplicable,
   defaultTaxRate,
@@ -193,6 +197,17 @@ export function NewQuotationForm({
     }];
   }, [taxRates, defaultTaxLabel, defaultTaxRate]);
   const selectedTax = taxOptions.find((option) => option.key === selectedTaxKey) ?? taxOptions[0];
+
+  // A price list service adds one line; a kit adds each of its stock items,
+  // keeping the stock link, so the invoice and stock follow as for any item.
+  function addFromPriceList(entryId: string) {
+    const entry = priceList.find((e) => e.id === entryId);
+    if (!entry) return;
+    const partMap = new Map(parts.map((p) => [p.id, { name: p.name, sellingPrice: p.sellingPrice ?? p.unitCost ?? null }]));
+    const drafts = quoteLinesFor(entry, partMap).map((d) => ({ ...emptyCommercialLineItem(), ...d, partId: d.partId ?? "" }));
+    const kept = lines.filter((l) => l.description.trim()).map(({ key: _key, ...rest }) => rest);
+    replaceLines([...kept, ...drafts]);
+  }
 
   function selectPart(key: number, partId: string) {
     const part = parts.find((item) => item.id === partId);
@@ -467,6 +482,23 @@ export function NewQuotationForm({
           ) : null}
         </div>
       </section>
+
+      {priceList.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="quote-price-list" className="text-[0.8125rem] font-semibold text-[var(--ink)]">Add from your price list</label>
+          <select
+            id="quote-price-list"
+            value=""
+            onChange={(e) => addFromPriceList(e.target.value)}
+            className="rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]"
+          >
+            <option value="">Choose a service or kit</option>
+            {priceList.map((e) => (
+              <option key={e.id} value={e.id}>{e.kind === "KIT" ? `${e.name} (kit)` : e.name}</option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       <CommercialLineItemsEditor
         items={lines}

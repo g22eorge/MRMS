@@ -28,6 +28,9 @@ import { ClientProfileCard } from "@/components/clients/ClientProfileCard";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
+import { tradeTemplate } from "@/lib/trades/templates";
+import { tradeWorkspace } from "@/lib/trades/workspace";
+import { prefillKeptAnswers } from "@/lib/trades/intake";
 import { branchLimit, branchWhere } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -184,6 +187,29 @@ export default async function ClientDetailPage({
   // linked record, then removes this one). Candidates = the org's other clients.
   const isAdmin = user.role === "ADMIN";
   const recordHref = `/clients/${shortId(id)}`;
+
+  // The trade's details kept on the client (lib/trades): measurements, a vehicle.
+  const keptTemplate = tradeTemplate(org.tradeKey);
+  const keptFields = (keptTemplate.intakeFields ?? []).filter((f) => f.keepOnClient);
+  const keptTitle = tradeWorkspace(org.tradeKey)?.keptTitle ?? "Details kept for the next job";
+  const keptAnswers = prefillKeptAnswers(keptFields, {}, (clientData as { tradeDetails?: unknown }).tradeDetails);
+  const canEditKept = can.createJob(user);
+
+  async function saveKeptDetails(formData: FormData) {
+    "use server";
+    const { user: currentUser, orgId: keptOrgId, org: keptOrg } = await requireOrgSession();
+    assertOrgCanMutate({ access: keptOrg.access, userRole: currentUser.role, userAccessMode: currentUser.accessMode, kind: "GENERAL" });
+    if (!can.createJob(currentUser)) return;
+    const template = tradeTemplate(keptOrg.tradeKey);
+    const fields = (template.intakeFields ?? []).filter((f) => f.keepOnClient);
+    const answers: Record<string, string> = {};
+    for (const f of fields) {
+      const v = String(formData.get(`kept_${f.key}`) ?? "").trim().slice(0, 500);
+      if (v) answers[f.key] = v;
+    }
+    await prisma.client.updateMany({ where: { id, orgId: keptOrgId }, data: { tradeDetails: answers } });
+    revalidatePath(`/clients/${shortId(id)}`);
+  }
   const editing = canEdit && filters.edit === "1";
   const mergeCandidates = isAdmin
     ? await prisma.client.findMany({
@@ -405,11 +431,38 @@ export default async function ClientDetailPage({
         <MergeClientPanel sourceId={client.id} sourceName={clientDisplayName(client)} sourceEmail={client.email} candidates={mergeCandidates} cancelHref={recordHref} />
       ) : null}
 
+      {/* Details kept for the next job (a tailor's measurements, a garage's
+          vehicle): filled into the next intake and printed on the job card. */}
+      {keptFields.length > 0 ? (
+        <form action={saveKeptDetails} className={cardClass}>
+          <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">{keptTitle}</p>
+          <div className="grid gap-2 px-4 py-3 sm:grid-cols-2 lg:grid-cols-4">
+            {keptFields.map((f) => (
+              <label key={f.key} className="block">
+                <span className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">{f.label}</span>
+                <input
+                  name={`kept_${f.key}`}
+                  defaultValue={keptAnswers[f.key] ?? ""}
+                  inputMode={f.type === "number" ? "decimal" : undefined}
+                  readOnly={!canEditKept}
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)]"
+                />
+              </label>
+            ))}
+          </div>
+          {canEditKept ? (
+            <div className="flex justify-end px-4 pb-3">
+              <SubmitButton variant="secondary">Save {keptTitle.toLowerCase()}</SubmitButton>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+
       {/* Repair history. Left out for a business without the repair module. */}
       {hasJobs ? (
       <div className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2.5">
-          <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Repairs</p>
+          <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">{org.tradeKey !== "repair" ? "Jobs" : "Repairs"}</p>
           <SearchToggle
             basePath={`/clients/${shortId(id)}`}
             defaultValue={filters.q}

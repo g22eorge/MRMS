@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } from "./templates";
 import { staffStatusWords } from "./status-words";
 import { clientStatusLabel, clientWordsFor } from "./client-words";
+import { tradeWorkspace } from "./workspace";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -77,6 +78,8 @@ export async function loadJobClientView(orgId: string, jobId: string, status: st
     (async () => prisma.job.findFirst({ where: { id: jobId, orgId }, select: { stageKey: true } }))().catch(() => null),
   ]);
   return {
+    /** The trade's own message lines (lib/trades/workspace); null for repair. */
+    lines: tradeWorkspace(trade.template.key)?.messages ?? null,
     words: clientWordsFor(trade.template),
     statusLabel: clientStatusLabel(trade.stages, { status, stageKey: job?.stageKey ?? null }),
   };

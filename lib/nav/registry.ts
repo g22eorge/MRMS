@@ -103,6 +103,7 @@ const defs = [
   { href: "/settings/branding", label: "Branding" },
   { href: "/settings/currencies", label: "Currencies" },
   { href: "/settings/stages", label: "Job stages" },
+  { href: "/settings/price-list", label: "Price list" },
   { href: "/settings/audit", label: "Audit Log" },
   { href: "/settings/ai", label: "AI Knowledge" },
   { href: "/settings/notifications", label: "Notifications" },

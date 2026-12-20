@@ -163,6 +163,7 @@ model Organization {
   invoiceLines            InvoiceLine[]
   partLocationStocks      PartLocationStock[]
   jobStages               OrgJobStage[]
+  priceItems              OrgPriceItem[]
 
   @@index([slug])
   @@index([isActive])
@@ -184,6 +185,29 @@ enum OrgModule {
 /// A business's own stage list, when it has edited its trade's stages or built
 /// its own (lib/trades). No rows: the trade template's stages apply. Each stage
 /// sits on a phase, one of the job statuses the system acts on.
+/// A business's price list (lib/trades/workspace): services with a price,
+/// and kits made of stock items. Both add lines to quotations.
+model OrgPriceItem {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String
+  /// What one is: a visit, a square metre. Null for a plain item.
+  unit      String?
+  /// Null until the business sets it.
+  price     Decimal?     @db.Decimal(18, 2)
+  /// SERVICE or KIT.
+  kind      String       @default("SERVICE")
+  /// A kit's stock items: [{ "partId": "...", "qty": 2 }].
+  kitParts  Json?
+  position  Int          @default(0)
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([orgId, position])
+}
+
 model OrgJobStage {
   id          String       @id @default(cuid())
   orgId       String
@@ -741,6 +765,8 @@ model Job {
   /// Answers to the trade's intake questions (plate number, measurements,
   /// print quantity). Null for repair jobs, which use the device fields.
   intakeDetails          Json?
+  /// Ticks done at the trade's stage checklists, by stage code (lib/trades/workspace).
+  stageChecks            Json?
   workflowReason         WorkflowReason        @default(NONE)
   statusNote             String?
   diagnosisNotes         String?

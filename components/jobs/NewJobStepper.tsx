@@ -187,11 +187,14 @@ export function NewJobStepper({
   receivedByName,
   presetClient = null,
   trade = null,
+  repeatAnswers = null,
 }: {
   receivedByName: string;
   presetClient?: PresetClient | null;
   /** The business's trade intake (lib/trades); null for repair. */
   trade?: IntakeTrade | null;
+  /** A repeat order: the earlier job's answers, dates left out. */
+  repeatAnswers?: Record<string, string> | null;
 }) {
   const itemWord = trade ? capitalise(trade.item) : "Device";
   const stepNames = trade ? steps.map((s) => (s === "Device" ? itemWord : s === "Issue" ? "Instructions" : s)) : steps;
@@ -466,6 +469,12 @@ export function NewJobStepper({
   // A returning client brings their kept answers (a tailor's measurements, a
   // garage's vehicle) into the questions still empty.
   const keptFrom = trade ? existingClient?.tradeDetails : undefined;
+  // A repeat order starts from the earlier job's answers (dates left out).
+  useEffect(() => {
+    if (!trade || !repeatAnswers) return;
+    setDevices((prev) => prev.map((d, i) => (i === 0 ? withDetails(d, { ...repeatAnswers, ...d.details }) : d)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
   useEffect(() => {
     if (!trade || !keptFrom) return;
     setDevices((prev) => prev.map((d) => withDetails(d, prefillKeptAnswers(trade.fields, d.details, keptFrom))));

@@ -1,6 +1,7 @@
 "use server";
 
 import { tradeOffersModule } from "@/lib/trades/modules";
+import { starterPriceItems } from "@/lib/trades/workspace";
 import { ensureMainBranch } from "@/lib/branches/scope";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -139,6 +140,11 @@ export async function createOrganization(
     await tx.orgModuleGrant.createMany({
       data: modules.map((module) => ({ orgId: org.id, module })),
     });
+    // The trade's starter price list, prices left for the business to fill.
+    const starter = starterPriceItems(tradeKey);
+    if (starter.length > 0) {
+      await tx.orgPriceItem.createMany({ data: starter.map((row) => ({ ...row, orgId: org.id })) });
+    }
     return true;
   });
 

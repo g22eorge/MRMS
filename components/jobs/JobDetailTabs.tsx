@@ -493,6 +493,8 @@ type Props = {
   tradeWords?: TradeWords | null;
   /** The answers given at intake, as label and value (lib/trades/intake). */
   intakeRows?: { key: string; label: string; value: string }[];
+  /** The payment type picked first: Deposit for a trade that takes one at booking. */
+  defaultPaymentKind?: "PAYMENT" | "DEPOSIT";
   orgBaseCurrency: string;
   supportedCurrencies: string[];
   returnTo?: string;
@@ -668,6 +670,8 @@ type Props = {
   assessmentReportReady?: boolean;
   partsSlot?: ReactNode;
   moveSlot?: ReactNode;
+  /** The trade's own tools on the job (lib/trades/workspace), above the work. */
+  tradeSlot?: ReactNode;
   /** Collection & delivery visits for the job, with schedule buttons. */
   visitsSlot?: ReactNode;
   portalSlot?: ReactNode;
@@ -675,7 +679,7 @@ type Props = {
   canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, intakeRows = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
+export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, intakeRows = [], defaultPaymentKind = "PAYMENT", orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, tradeSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -1617,6 +1621,8 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
       {/* On a phone the tab row has no room for it; it sits on its own line. */}
       {moveSlot ? <div className="flex justify-end lg:hidden">{moveSlot}</div> : null}
 
+      {segment === "work" && tradeSlot ? tradeSlot : null}
+
       {/* Assessment report — folded in as its own tab instead of stacked below the page. */}
       {segment === "assessment" ? (
         <div className="space-y-3">{assessmentSlot}</div>
@@ -2211,7 +2217,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                         </div>
                         <div>
                           <label htmlFor="f-kind" className="mb-1 block text-[0.75rem] font-medium text-[var(--ink-muted)]">Payment type</label>
-                          <select id="f-kind" name="kind" defaultValue="PAYMENT" className={fieldClass}>
+                          <select id="f-kind" name="kind" defaultValue={defaultPaymentKind} className={fieldClass}>
                             <option value="PAYMENT">Payment</option>
                             <option value="DEPOSIT">Deposit</option>
                             <option value="PARTIAL">Partial payment</option>

@@ -13,6 +13,7 @@
  * needs.
  */
 import { loadJobClientView } from "@/lib/trades/org-trade";
+import { workspaceLine } from "@/lib/trades/workspace";
 import { jobRatingUrl } from "@/lib/feedback/job-rating";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { prisma } from "@/lib/prisma";
@@ -301,11 +302,15 @@ export async function notifyClientJobCreated(input: {
     : "";
 
   const companyName = await businessNameFor(input.orgId);
-  const { item, items, work } = (await loadJobClientView(input.orgId, input.jobId, "RECEIVED")).words;
+  const view = await loadJobClientView(input.orgId, input.jobId, "RECEIVED");
+  const { item, items, work } = view.words;
+  // A trade speaks in its own words (a tailor took measurements).
   const fallbackBlocks = [
     numbers.length > 1
       ? `Hi ${input.customerName}, we have your ${items}. Their job numbers are ${jobNumber}.`
-      : `Hi ${input.customerName}, we have your ${item}. Its job number is ${input.jobNumber}.`,
+      : view.lines
+        ? `Hi ${input.customerName}, ${workspaceLine(view.lines.booked, item).replace(/^./, (c) => c.toLowerCase())} Your job number is ${input.jobNumber}.`
+        : `Hi ${input.customerName}, we have your ${item}. Its job number is ${input.jobNumber}.`,
   ];
   if (trackingUrl) fallbackBlocks.push(`Track your ${work} live: ${trackingUrl}`);
   fallbackBlocks.push(`We will message you as the ${work} moves on.`);
@@ -440,10 +445,15 @@ export async function scheduleReadyForPickupNudges(input: {
 
   const companyName = await businessNameFor(input.orgId);
   const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber, companyName };
-  const { item } = (await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP")).words;
+  const readyView = await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP");
+  const { item } = readyView.words;
+  // A trade reminds in its own words (ready for delivery, handed over).
+  const readyLine = readyView.lines
+    ? `Hi ${client.fullName}, a reminder: ${workspaceLine(readyView.lines.ready, item)} Your job number is ${input.jobNumber}.`
+    : `Hi ${client.fullName}, a reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`;
 
   const makeRendered = async (key: string) => {
-    const fallback = signedBy(`Hi ${client.fullName}, a reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`, companyName);
+    const fallback = signedBy(readyLine, companyName);
     return renderCommunicationTemplate({
       orgId: input.orgId,
       key,
@@ -598,10 +608,16 @@ export async function scheduleReadyForPickupEmailNudges(input: {
   const key2 = input.templateKey ? nudge2KeyFrom(baseKey) : OutboundMessageType.READY_FOR_PICKUP_NUDGE_2;
 
   const companyName = await businessNameFor(input.orgId);
-  const { item } = (await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP")).words;
+  const readyView = await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP");
+  const { item } = readyView.words;
   const makeEmail = async (key: string) => {
-    const fallbackSubject = `Ready for collection: job ${input.jobNumber}`;
-    const fallbackBody = signedBy(`Hi ${client.fullName},\n\nA reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`, companyName);
+    const fallbackSubject = readyView.lines ? `Ready: job ${input.jobNumber}` : `Ready for collection: job ${input.jobNumber}`;
+    const fallbackBody = signedBy(
+      readyView.lines
+        ? `Hi ${client.fullName},\n\nA reminder: ${workspaceLine(readyView.lines.ready, item)} Your job number is ${input.jobNumber}.`
+        : `Hi ${client.fullName},\n\nA reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`,
+      companyName,
+    );
     const rendered = await renderCommunicationTemplate({
       orgId: input.orgId,
       key,
