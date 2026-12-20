@@ -26,14 +26,6 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 
 // Customer-facing repair steps (internal workshop sub-states are collapsed).
 const STEPS = ["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"] as const;
-const STEP_LABEL: Record<string, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosis",
-  AWAITING_APPROVAL: "Awaiting your approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for collection",
-  COMPLETED: "Completed",
-};
 const STEP_INDEX: Record<string, number> = {
   RECEIVED: 0, INTAKE: 0,
   DIAGNOSING: 1, REFERRED: 1,
@@ -169,7 +161,7 @@ export default async function PortalRepairDetail({
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">{device}{job.serialOrImei ? ` · ${job.serialOrImei}` : ""}</p>
           </div>
           <span className="rounded-full bg-[var(--accent)]/15 px-3 py-1 text-[0.75rem] font-bold text-[var(--accent)]">
-            {STEP_LABEL[job.status] ?? portalStatusLabel(job.status)}
+            {portalStatusLabel(job.status)}
           </span>
         </div>
         {job.statusNote ? <p className="mt-2 rounded-lg bg-[var(--panel-strong)]/50 px-3 py-2 text-[0.8125rem] text-[var(--ink)]">{job.statusNote}</p> : null}
@@ -187,7 +179,7 @@ export default async function PortalRepairDetail({
                 <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold ${done ? "bg-emerald-500 text-white" : current ? "bg-[var(--accent)] text-black" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
                   {done ? "✓" : i + 1}
                 </span>
-                <span className={current ? "font-semibold text-[var(--ink)]" : done ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}>{STEP_LABEL[step]}</span>
+                <span className={current ? "font-semibold text-[var(--ink)]" : done ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}>{portalStatusLabel(step)}</span>
               </li>
             );
           })}
@@ -198,7 +190,7 @@ export default async function PortalRepairDetail({
             <ul className="space-y-1">
               {history.map((h, i) => (
                 <li key={i} className="flex justify-between text-[0.75rem] text-[var(--ink-muted)]">
-                  <span>{STEP_LABEL[h.toStatus] ?? portalStatusLabel(h.toStatus)}</span>
+                  <span>{portalStatusLabel(h.toStatus)}</span>
                   <span>{fmtDate(h.changedAt)}</span>
                 </li>
               ))}

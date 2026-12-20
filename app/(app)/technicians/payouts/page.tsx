@@ -23,6 +23,7 @@ import { icontains } from "@/lib/db/search";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
+import { staffStatusWords } from "@/lib/trades/status-words";
 
 type SearchParams = {
   q?: string;
@@ -31,16 +32,7 @@ type SearchParams = {
   sort?: string;
 };
 
-const statusOptionLabel = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-} as const;
+const statusOptionLabel = staffStatusWords();
 
 function parseMonth(monthParam?: string) {
   if (!monthParam) return null;

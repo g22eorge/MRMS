@@ -11,7 +11,7 @@ import Link from "next/link";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { JobStatusBadge, statusStripClass } from "@/components/jobs/JobStatusBadge";
-import { JOB_STATUSES, UI_JOB_STATUSES, JobStatus, normalizeJobStatus, ACTIVE_JOB_STATUSES } from "@/lib/job-status";
+import { JOB_STATUSES, UI_JOB_STATUSES, JobStatus, ACTIVE_JOB_STATUSES } from "@/lib/job-status";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -25,6 +25,7 @@ import { OVERDUE_FACTS_SELECT, OVERDUE_FALLBACK_DAYS, isJobOverdue } from "@/lib
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
 import { readFailed } from "@/lib/read-failed";
+import { staffStatusWords } from "@/lib/trades/status-words";
 
 function deviceName(brand?: string | null, model?: string | null) {
   return shownDeviceName(brand, model) || null;
@@ -58,16 +59,7 @@ const ACTIVE_BOARD_STATUSES = [
   "READY_FOR_PICKUP",
 ];
 
-const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+const statusOptionLabel = staffStatusWords();
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";

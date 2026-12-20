@@ -14,7 +14,7 @@ import { z } from "zod";
 import { SearchToggle } from "@/components/shared/SearchToggle";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { DataTable } from "@/components/ui/DataTable";
-import { UI_JOB_STATUSES, JobStatus, normalizeJobStatus, FINISHED_JOB_STATUSES } from "@/lib/job-status";
+import { UI_JOB_STATUSES, JobStatus, FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
@@ -49,6 +49,7 @@ import { docNo } from "@/lib/document-number-display";
 import { buttonClasses } from "@/components/ui/Button";
 import { MenuActionLink, RowActionsMenu } from "@/components/shared/RowActionsMenu";
 import { readFailed } from "@/lib/read-failed";
+import { staffStatusWords } from "@/lib/trades/status-words";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -67,16 +68,7 @@ const addNoteSchema = z.object({
   body: z.string().min(2),
 });
 
-const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+const statusOptionLabel = staffStatusWords();
 
 export default async function ClientDetailPage({
   params,

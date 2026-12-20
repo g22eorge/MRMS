@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { JobTable, JobRow } from "@/components/jobs/JobTable";
 import { isJobOverdue } from "@/lib/jobs/overdue";
 import { JobsAttentionStrip } from "@/components/jobs/JobsAttentionStrip";
-import { UI_JOB_STATUSES, normalizeJobStatus } from "@/lib/job-status";
+import { UI_JOB_STATUSES } from "@/lib/job-status";
 import { getClientBill, getExternalTechBill } from "@/lib/billing";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { can } from "@/lib/permissions";
@@ -33,6 +33,7 @@ import { activeJobDateChoice, jobDateChoices } from "@/lib/jobs/date-choices";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { readFailed } from "@/lib/read-failed";
+import { staffStatusWords } from "@/lib/trades/status-words";
 type SearchParams = {
   branch?: string;
   status?: string;
@@ -122,16 +123,7 @@ function splitSort(value: string): [string, "asc" | "desc"] {
   return [value.slice(0, i), value.slice(i + 1) === "asc" ? "asc" : "desc"];
 }
 
-const statusOptionLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+const statusOptionLabel = staffStatusWords();
 
 export default async function JobsPage({
   searchParams,

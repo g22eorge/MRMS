@@ -4,11 +4,11 @@ import React from "react";
 import { MonthSelectForm } from "@/components/shared/MonthSelectForm";
 import { RevenueLineChart } from "@/components/reports/ReportsCharts";
 import { formatMoneyCompact } from "@/lib/currency";
-import { normalizeJobStatus } from "@/lib/job-status";
 import type { Role } from "@prisma/client";
 
 import { asDateInputValue, type TrendMonth } from "./data";
 import { MyProgressSlot } from "./my-progress-slot";
+import { staffStatusWords } from "@/lib/trades/status-words";
 
 /** Shared dashboard building blocks — extracted from page.tsx unchanged. */
 
@@ -48,26 +48,17 @@ export function SectionHead({ title, note }: HeadProps) {
   );
 }
 
-export const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+export const statusLabel = staffStatusWords();
 
 const repairFlowReference = [
-  { key: "RECEIVED", label: "Received", href: "/jobs?status=RECEIVED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
-  { key: "DIAGNOSING", label: "Diagnosing", href: "/jobs?status=DIAGNOSING", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
-  { key: "REFERRED", label: "Sent to another technician", href: "/jobs?status=REFERRED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
-  { key: "AWAITING_APPROVAL", label: "Awaiting approval", href: "/jobs?status=AWAITING_APPROVAL", tone: "border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--accent)]" },
-  { key: "IN_REPAIR", label: "In repair", href: "/jobs?status=IN_REPAIR", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
-  { key: "READY_FOR_PICKUP", label: "Ready for pickup", href: "/jobs?status=READY_FOR_PICKUP", tone: "border-[var(--accent)] bg-[var(--accent)] text-black" },
-  { key: "COMPLETED", label: "Completed", href: "/jobs?status=COMPLETED", tone: "border-[var(--accent)] bg-[var(--accent)] text-black" },
-  { key: "CLOSED", label: "Closed", href: "/jobs?status=CLOSED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]" },
+  { key: "RECEIVED", label: statusLabel.RECEIVED, href: "/jobs?status=RECEIVED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
+  { key: "DIAGNOSING", label: statusLabel.DIAGNOSING, href: "/jobs?status=DIAGNOSING", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
+  { key: "REFERRED", label: statusLabel.REFERRED, href: "/jobs?status=REFERRED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
+  { key: "AWAITING_APPROVAL", label: statusLabel.AWAITING_APPROVAL, href: "/jobs?status=AWAITING_APPROVAL", tone: "border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--accent)]" },
+  { key: "IN_REPAIR", label: statusLabel.IN_REPAIR, href: "/jobs?status=IN_REPAIR", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink)]" },
+  { key: "READY_FOR_PICKUP", label: statusLabel.READY_FOR_PICKUP, href: "/jobs?status=READY_FOR_PICKUP", tone: "border-[var(--accent)] bg-[var(--accent)] text-black" },
+  { key: "COMPLETED", label: statusLabel.COMPLETED, href: "/jobs?status=COMPLETED", tone: "border-[var(--accent)] bg-[var(--accent)] text-black" },
+  { key: "CLOSED", label: statusLabel.CLOSED, href: "/jobs?status=CLOSED", tone: "border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]" },
 ] as const;
 
 export function RepairStatusReference({

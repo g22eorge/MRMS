@@ -35,6 +35,7 @@ import { quoteAcceptance } from "@/lib/reports/quote-acceptance";
 import { barWidthPct, percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
+import { staffStatusWords } from "@/lib/trades/status-words";
 
 type SearchParams = { month?: string; year?: string; period?: string; tab?: string; branch?: string };
 
@@ -75,16 +76,7 @@ function yearOptions(startYear: number, endYear: number) {
  */
 const OPEN_JOB_STATUSES = ACTIVE_JOB_STATUSES;
 
-const statusLabel: Record<ReturnType<typeof normalizeJobStatus>, string> = {
-  RECEIVED: "Received",
-  DIAGNOSING: "Diagnosing",
-  REFERRED: "Sent to another technician",
-  AWAITING_APPROVAL: "Awaiting approval",
-  IN_REPAIR: "In repair",
-  READY_FOR_PICKUP: "Ready for pickup",
-  COMPLETED: "Completed",
-  CLOSED: "Closed",
-};
+const statusLabel = staffStatusWords();
 
 const deviceLabel: Record<string, string> = {
   PHONE_ANDROID: "Android phone",
