@@ -12,6 +12,7 @@ import {
   MODULE_MIN_PLAN,
   signUpPlanForModules,
 } from "@/lib/module-catalog";
+import { signUpModulesFor, tradeOffersModule } from "@/lib/trades/modules";
 import { ModuleIcon } from "@/components/shared/ModuleIcon";
 import { createOrganization, type CreateOrgState } from "./actions";
 import { TRIAL_DAYS } from "@/lib/billing-access";
@@ -86,6 +87,17 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
     if (p === "STARTER") return null;
     return planLabel(p);
   }
+
+  // Picking a trade ticks the modules that trade starts with (lib/trades/modules);
+  // the business can still change them on the next step.
+  function chooseTrade(key: string) {
+    setTradeKey(key);
+    setSelected(new Set(signUpModulesFor(key)));
+  }
+  const offeredModules = ALL_MODULES.filter((m) => tradeOffersModule(tradeKey, m));
+  const moduleLabel = (m: OrgModule) => (m === "JOBS" && tradeKey !== "repair" ? "Jobs" : MODULE_LABELS[m]);
+  const moduleDescription = (m: OrgModule) =>
+    m === "JOBS" && tradeKey !== "repair" ? "Jobs from booking in to handover, in your trade's stages" : MODULE_DESCRIPTIONS[m];
 
   function toggle(m: OrgModule) {
     setSelected((prev) => {
@@ -191,7 +203,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                         name="tradeChoice"
                         value={t.key}
                         checked={active}
-                        onChange={() => setTradeKey(t.key)}
+                        onChange={() => chooseTrade(t.key)}
                         className="mt-1 accent-[var(--accent)]"
                       />
                       <span className="min-w-0">
@@ -225,7 +237,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {ALL_MODULES.map((m) => {
+            {offeredModules.map((m) => {
               const active = selected.has(m);
               const badge = planBadge(m);
               return (
@@ -242,7 +254,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                   <ModuleIcon module={m} className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                      <span className="text-sm font-semibold text-[var(--ink)]">{MODULE_LABELS[m]}</span>
+                      <span className="text-sm font-semibold text-[var(--ink)]">{moduleLabel(m)}</span>
                       {badge && (
                         <span className="whitespace-nowrap rounded-full bg-[var(--panel-strong)] px-1.5 py-0.5 text-[0.75rem] font-bold text-[var(--ink-muted)] border border-[var(--line)]">
                           {badge}+
@@ -250,7 +262,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                       )}
                     </div>
                     <p className="mt-0.5 text-[0.8125rem] leading-snug text-[var(--ink-muted)]">
-                      {MODULE_DESCRIPTIONS[m]}
+                      {moduleDescription(m)}
                     </p>
                   </div>
                   <div className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 transition-colors ${
@@ -325,7 +337,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
               {[...selected].map((m) => (
                 <span key={m} className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-xs font-medium text-[var(--ink)]">
                   <ModuleIcon module={m} className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>{MODULE_LABELS[m]}</span>
+                  <span>{moduleLabel(m)}</span>
                 </span>
               ))}
             </div>

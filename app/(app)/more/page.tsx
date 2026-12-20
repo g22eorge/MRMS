@@ -16,6 +16,7 @@ import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
 import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { requireOrgSession } from "@/lib/org-context";
+import { tradeHidesRoute } from "@/lib/trades/modules";
 import { getOrgModules } from "@/lib/module-access";
 import { routeLabel } from "@/lib/nav/registry";
 
@@ -63,7 +64,7 @@ export default async function MorePage() {
     { href: "/intake", section: "Work", description: "Book in devices and new repairs", show: canOpenPage("/intake", perm) && ok("JOBS") },
     { href: "/clients", section: "Work", description: "Client directory and history", show: can.viewClientInfo(perm) },
     { href: "/technicians", section: "Work", description: "Job board and performance", show: user.role !== "TECHNICIAN_EXTERNAL" && ok("JOBS") },
-    { href: "/warranty", section: "Work", description: "Claims and approvals", show: can.approveWork(perm) && ok("JOBS") },
+    { href: "/warranty", section: "Work", description: "Claims and approvals", show: can.approveWork(perm) && ok("JOBS") && !tradeHidesRoute("/warranty", org.tradeKey) },
     { href: "/complaints", section: "Work", description: "Track and resolve client issues", show: ok("COMPLAINTS") && role("ADMIN", "MANAGER", "TECH_MANAGER", "OPS") },
     { href: "/field", section: "Work", description: "Field visits and sign-offs", show: can.manageFieldVisits(perm) && ok("FIELD") },
     // Stock and sales

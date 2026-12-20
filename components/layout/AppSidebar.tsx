@@ -1,6 +1,7 @@
 "use client";
 
 import { tradeNavLabel } from "@/lib/trades/words";
+import { tradeHidesRoute } from "@/lib/trades/modules";
 import Link from "next/link";
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
@@ -164,10 +165,17 @@ export function AppSidebar({
 
   const model = useMemo(
     () => {
-      const own = platformOnly ? { pinned: [], sections: [] } : buildSidebarModel(role, permissions, enabledModules);
+      const built = platformOnly ? { pinned: [], sections: [] } : buildSidebarModel(role, permissions, enabledModules);
+      // Pages the business's trade has no use for, like Warranty for a tailor.
+      const fits = (item: NavItem) => !tradeHidesRoute(item.href, tradeKey);
+      const own = {
+        ...built,
+        pinned: built.pinned.filter(fits),
+        sections: built.sections.map((s) => ({ ...s, items: s.items.filter(fits) })).filter((s) => s.items.length > 0),
+      };
       return isPlatformAdmin ? { ...own, sections: [...own.sections, PLATFORM_SECTION] } : own;
     },
-    [role, permissions, enabledModules, isPlatformAdmin, platformOnly],
+    [role, permissions, enabledModules, isPlatformAdmin, platformOnly, tradeKey],
   );
   const visibleHrefs = useMemo(
     () => [

@@ -28,10 +28,17 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 export function OrgModuleControls({
   enabled,
   canEdit,
+  offered = ALL_MODULES,
+  jobsLabel,
 }: {
   enabled: OrgModule[];
   canEdit: boolean;
+  /** The modules this business's trade may have (lib/trades/modules). */
+  offered?: OrgModule[];
+  /** What the jobs module is called for a business with a trade. */
+  jobsLabel?: string;
 }) {
+  const label = (m: OrgModule) => (m === "JOBS" && jobsLabel ? jobsLabel : MODULE_LABELS[m]);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<OrgModule | null>(null);
@@ -73,7 +80,7 @@ export function OrgModuleControls({
     <div>
       <DataTable
         frameless
-        rows={ALL_MODULES}
+        rows={offered}
         getRowKey={(m) => m}
         columns={[
           {
@@ -83,7 +90,7 @@ export function OrgModuleControls({
               <div className="flex min-w-0 items-start gap-3">
                 <ModuleIcon module={m} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
                 <div className="min-w-0">
-                  <p className="font-semibold text-[var(--ink)]">{MODULE_LABELS[m]}</p>
+                  <p className="font-semibold text-[var(--ink)]">{label(m)}</p>
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">{MODULE_DESCRIPTIONS[m]}</p>
                 </div>
               </div>
@@ -95,7 +102,7 @@ export function OrgModuleControls({
         renderMobileCard={(m) => (
           <div className="space-y-2 px-4 py-3">
             <div className="flex items-center justify-between gap-3">
-              <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{MODULE_LABELS[m]}</p>
+              <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{label(m)}</p>
               {state(m)}
             </div>
             <p className="text-[0.75rem] text-[var(--ink-muted)]">{MODULE_DESCRIPTIONS[m]}</p>

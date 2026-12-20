@@ -19,6 +19,8 @@ import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib
 import { getEffectivePlanCharge, getEffectivePlanPrices, priceForCycle, YEARLY_MONTHS_CHARGED, type BillingCycle } from "@/lib/plan-prices";
 import { getOrgModules, MODULE_LABELS, orgModulesTag } from "@/lib/module-access";
 import { OrgModuleControls } from "@/components/settings/OrgModuleControls";
+import { ALL_MODULES } from "@/lib/module-catalog";
+import { tradeOffersModule } from "@/lib/trades/modules";
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { getReferenceRate } from "@/lib/currency/reference-rate";
 import { getPesapalConsumerKey, getPesapalConsumerSecret } from "@/lib/platform-settings";
@@ -254,7 +256,7 @@ export default async function BillingPage({
   searchParams: Promise<{ payment?: string }>;
 }) {
   const params = await searchParams;
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org: session } = await requireOrgSession();
   if (!pageAdmits("/settings/billing", user)) redirect("/dashboard");
   const isAdmin = can.manageUsers(user);
 
@@ -518,13 +520,15 @@ export default async function BillingPage({
         <div className={cardClass}>
           <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-2.5">
             <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Modules</p>
-            <p className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{enabledModuleList.length} of 10 switched on</p>
+            <p className="text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{enabledModuleList.length} of {ALL_MODULES.filter((m) => tradeOffersModule(session.tradeKey, m)).length} switched on</p>
           </div>
           {/* Was a read-only list telling the customer to ask a platform
               administrator — a support request between them and a feature they
               are entitled to. */}
           <OrgModuleControls
             enabled={enabledModuleList}
+            offered={ALL_MODULES.filter((m) => tradeOffersModule(session.tradeKey, m))}
+            jobsLabel={session.tradeKey !== "repair" ? "Jobs" : undefined}
             canEdit={isAdmin}
           />
         </div>

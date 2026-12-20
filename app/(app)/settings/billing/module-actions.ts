@@ -5,6 +5,7 @@ import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { tradeOffersModule } from "@/lib/trades/modules";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { ALL_MODULES, MODULE_LABELS, MODULE_MIN_PLAN, orgModulesTag } from "@/lib/module-access";
 import { getEffectivePlanPrice } from "@/lib/plan-prices";
@@ -80,6 +81,8 @@ export async function setOrgModuleAction(formData: FormData): Promise<ModuleChan
   // Named moduleKey, not module: Next forbids assigning to `module`.
   const moduleKey = ALL_MODULES.find((m) => m === raw);
   if (!moduleKey) return { ok: false, error: "Unknown module." };
+  // A module that does not fit the business's trade is never switched on.
+  if (enable && !tradeOffersModule(org.tradeKey, moduleKey)) return { ok: false, error: `${MODULE_LABELS[moduleKey]} is not available for your trade.` };
 
   const required = MODULE_MIN_PLAN[moduleKey];
   if (enable) {

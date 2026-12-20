@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { icontains } from "@/lib/db/search";
 import { can } from "@/lib/permissions";
 import { requireOrgSession } from "@/lib/org-context";
+import { tradeHidesRoute } from "@/lib/trades/modules";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { clientDisplayName } from "@/lib/client-name";
@@ -70,6 +71,8 @@ export default async function WarrantyClaimsPage({
 
   // Settling is a manager's call, and this page exists to settle from.
   if (!can.approveWork(user)) redirect("/dashboard");
+  // A trade that gives no warranty has no warranty page (lib/trades/modules).
+  if (tradeHidesRoute("/warranty", org.tradeKey)) redirect("/dashboard");
 
   const filters = await searchParams;
   const tab = STATUS_TABS.find((t) => t.key === filters.tab) ?? STATUS_TABS[0];

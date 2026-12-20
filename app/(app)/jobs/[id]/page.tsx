@@ -581,6 +581,8 @@ export default async function JobDetailPage({
           })
         )}
 
+        {/* A trade that gives no warranty (lib/trades) has no warranty here. */}
+        {orgTrade.template.warranty ? (
         <div className="border-t border-[var(--line)] pt-3">
           <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
           <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
@@ -617,6 +619,7 @@ export default async function JobDetailPage({
             />
           </div>
         </div>
+        ) : null}
       </div>
   );
 

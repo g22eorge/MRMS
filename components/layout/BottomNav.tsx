@@ -1,6 +1,7 @@
 "use client";
 
 import { tradeNavLabel } from "@/lib/trades/words";
+import { tradeHidesRoute } from "@/lib/trades/modules";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { can } from "@/lib/permissions";
@@ -211,8 +212,12 @@ export function BottomNav({
 }) {
   const pathname = usePathname();
 
-  const primaryItems = getPrimaryItems(role, permissions, enabledModules);
-  const moreGroups   = getMoreGroups(role, permissions, enabledModules);
+  // Pages the business's trade has no use for (Warranty for a tailor) leave the bar.
+  const fits = (item: { href: string }) => !tradeHidesRoute(item.href, tradeKey);
+  const primaryItems = getPrimaryItems(role, permissions, enabledModules).filter(fits);
+  const moreGroups   = getMoreGroups(role, permissions, enabledModules)
+    .map((g) => ({ ...g, items: g.items.filter(fits) }))
+    .filter((g) => g.items.length > 0);
 
   // Every documents page (quotations, receipts, delivery notes...) belongs to
   // the Invoices tab; otherwise the bar lit "More" on the sibling pages.

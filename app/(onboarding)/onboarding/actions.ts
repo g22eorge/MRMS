@@ -1,5 +1,6 @@
 "use server";
 
+import { tradeOffersModule } from "@/lib/trades/modules";
 import { ensureMainBranch } from "@/lib/branches/scope";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -65,7 +66,7 @@ export async function createOrganization(
     return { fieldErrors: parsed.error.flatten().fieldErrors };
   }
 
-  const { businessName, slug, modules } = parsed.data;
+  const { businessName, slug, modules: pickedModules } = parsed.data;
 
   // Check slug uniqueness.
   const slugTaken = await prisma.organization.findUnique({ where: { slug } });
@@ -77,6 +78,9 @@ export async function createOrganization(
   // The business keeps it (owner, 2026-12-20).
   const pickedTrade = String(formData.get("tradeKey") ?? "");
   const tradeKey = (await tradesOfferedAtSignUp()).some((t) => t.key === pickedTrade) ? pickedTrade : DEFAULT_TRADE_KEY;
+  // A module that does not fit the trade is never granted (lib/trades/modules).
+  const modules = pickedModules.filter((m) => tradeOffersModule(tradeKey, m));
+  if (modules.length === 0) return { fieldErrors: { modules: ["Select at least one module"] } };
 
   // The plan the trial is of, or the free plan.
   // This is stored on the org so billing knows what to charge after the trial.
