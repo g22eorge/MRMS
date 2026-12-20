@@ -27,9 +27,9 @@ async function creditedInvoice(total: number, paid: number, refunded = 0) {
   const branchId = await mainBranch(db, orgId);
   const job = (await createTestJob(db, orgId, userId))!;
   const invoice = await db.invoice.create({ data: { orgId, branchId, jobId: job.id, invoiceNumber: `CNR-${Date.now()}-${n++}`, totalAmount: total, invoiceType: "SERVICE" } as never });
-  if (paid > 0) await db.payment.create({ data: { orgId, branchId, invoiceId: invoice.id, amount: paid, currency: "UGX", method: "CASH" } as never });
+  if (paid > 0) await db.payment.create({ data: { orgId, branchId, invoiceId: invoice.id, amount: paid, currency: "UGX", method: "CASH", createdById: userId } as never });
   const creditNote = await db.creditNote.create({ data: { orgId, branchId, invoiceId: invoice.id, creditNoteNumber: `CNR-CN-${Date.now()}-${n++}`, totalAmount: total, currency: "UGX", reason: "test", createdById: userId } as never });
-  if (refunded > 0) await db.refund.create({ data: { orgId, branchId, invoiceId: invoice.id, creditNoteId: creditNote.id, amount: refunded, currency: "UGX", method: "CASH" } as never });
+  if (refunded > 0) await db.refund.create({ data: { orgId, branchId, invoiceId: invoice.id, creditNoteId: creditNote.id, amount: refunded, currency: "UGX", method: "CASH", createdById: userId } as never });
   await db.$transaction((tx) => syncInvoicePaymentState(tx, { orgId, invoiceId: invoice.id, baseCurrency: "UGX", actorUserId: userId }));
   return db.creditNote.findUniqueOrThrow({ where: { id: creditNote.id }, include: { refunds: { select: { amount: true } } } });
 }
