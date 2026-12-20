@@ -20,7 +20,7 @@ export const KNOWN_TOP_SEGMENTS: ReadonlySet<string> = new Set([
   "change-password", "forgot-password", "invite", "login", "register", "reset-password", "onboarding", "platform",
   "portal", "feedback", "for", "privacy", "terms",
   // app/
-  "address", "api", "company", "doc", "pwa-icon", "repair", "status", ".well-known",
+  "address", "api", "company", "doc", "pwa-icon", "repair", "status", "unsubscribe", ".well-known",
   // next.config redirects
   "app", "outbox", "profile", "repair-request",
 ]);
