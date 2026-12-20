@@ -13,7 +13,8 @@ import { prisma } from "@/lib/prisma";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 
 import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type BranchScope, type PeriodFilters } from "./data";
-import { DashboardHero, DashboardPeriodBar, statusLabel } from "./shared";
+import { DashboardHero, DashboardPeriodBar } from "./shared";
+import { loadStatusWords } from "@/lib/trades/org-trade";
 import { docNo } from "@/lib/document-number-display";
 import { readFailed } from "@/lib/read-failed";
 
@@ -33,6 +34,7 @@ export async function ExternalTechDashboard({
   pickedBranch?: string | null;
 }) {
   const tz = await loadOrgZone(orgId);
+  const statusLabel = await loadStatusWords(orgId);
   const today = calendarDateIn(new Date(), tz);
   const selectedMonth = parseMonth(filters.month, tz);
   const selectedYear = Number(filters.year) || today.year;

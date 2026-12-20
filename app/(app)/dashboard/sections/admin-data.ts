@@ -1,3 +1,4 @@
+import { loadStatusWords } from "@/lib/trades/org-trade";
 import { getClientBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency, sumGroupsToBase } from "@/lib/currency";
 import { loadPayables, technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
@@ -10,7 +11,7 @@ import { loadExpensesPaid } from "@/lib/finance/period-figures";
 import { getOrgModules } from "@/lib/module-access";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } from "./data";
-import { statusLabel } from "./shared";
+
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { readFailed } from "@/lib/read-failed";
@@ -54,6 +55,7 @@ export async function loadAdminDashboardData(
 ) {
   // The org's own base currency: every conversion below is into it.
   const currency = normalizeCurrency(baseCurrency, getAppCurrency());
+  const statusLabel = await loadStatusWords(orgId);
   const today = new Date();
   // The business's own midnight, not the server's. For a business on the
   // default zone these are the same instant as before.

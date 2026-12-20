@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { isJobOverdue } from "@/lib/jobs/overdue";
 
 import type { BranchScope } from "./data";
-import { DashboardHero, statusLabel, type PermissionUser } from "./shared";
+import { DashboardHero, type PermissionUser } from "./shared";
+import { loadStatusWords } from "@/lib/trades/org-trade";
 import { HomeTiles, WorkList, daysSince, deviceName, type WorkRow } from "./WorkList";
 import { readFailed } from "@/lib/read-failed";
 
@@ -47,6 +48,7 @@ export async function TechBenchDashboard({
   permissionUser: PermissionUser;
   branch?: BranchScope;
 }) {
+  const statusLabel = await loadStatusWords(orgId);
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
   const canPrice = can.approveInvoices(permissionUser);

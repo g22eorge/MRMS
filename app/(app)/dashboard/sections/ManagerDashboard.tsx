@@ -10,12 +10,14 @@ import { overdueJobWhere } from "@/lib/jobs/overdue";
 import { prisma } from "@/lib/prisma";
 
 import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, loadOrgBaseCurrency, type BranchScope } from "./data";
-import { DashboardHero, RevenueMarginTrendSection, statusLabel } from "./shared";
+import { DashboardHero, RevenueMarginTrendSection } from "./shared";
+import { loadStatusWords } from "@/lib/trades/org-trade";
 import { keepBranchLink } from "@/lib/reports/branch-view";
 import { docNo } from "@/lib/document-number-display";
 
 export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
+  const statusLabel = await loadStatusWords(orgId);
   const today = new Date();
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);

@@ -9,6 +9,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } from "./templates";
+import { staffStatusWords } from "./status-words";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -52,4 +53,17 @@ export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
 /** The stage a new job starts in, or null for repair, whose jobs need none. */
 export async function firstStageKeyFor(orgId: string): Promise<string | null> {
   return (await loadOrgTrade(orgId)).stages?.[0]?.key ?? null;
+}
+
+/**
+ * Staff status words in the business's trade (lib/trades/status-words),
+ * for screens that only show a status. Repair words when the business is
+ * unknown or its row cannot be read.
+ */
+export async function loadStatusWords(orgId: string | null | undefined): Promise<ReturnType<typeof staffStatusWords>> {
+  if (!orgId) return staffStatusWords();
+  const org = await prisma.organization
+    .findUnique({ where: { id: orgId }, select: { tradeKey: true } })
+    .catch(() => null);
+  return staffStatusWords(org?.tradeKey);
 }
