@@ -61,6 +61,7 @@ export async function AdminDashboard({
       .then((modules) => loadNeedsActionData({ orgId, baseCurrency: needsCurrency, modules, alertDismissedAt, branch })),
   ]);
   const {
+    staged,
     currency, orgName, enabledModules, today, recentJobs,
     receivedToday, completedToday,
     cashTodayValue, cashYesterdayValue, salesTodayValue,
@@ -122,7 +123,7 @@ export async function AdminDashboard({
 
   // Cash channels
   const channels = [
-    { label: "Repairs", value: repairsMtd, href: keep("/jobs?status=COMPLETED"), show: hasJobs },
+    { label: staged ? "Jobs" : "Repairs", value: repairsMtd, href: keep("/jobs?status=COMPLETED"), show: hasJobs },
     { label: "Products", value: productsMtd, href: "/pos", show: true },
     { label: "Corporate", value: corporateMtd, href: keep("/documents/invoices"), show: true },
   ].filter((c) => c.show);
@@ -220,7 +221,7 @@ export async function AdminDashboard({
                 {formatMoneyCompact(revenueTodayValue, currency)}
               </p>
               <p className="mt-2.5 text-[0.75rem] text-[var(--dc-ink-3)]">
-                {revenueBreakdown({ total: revenueTodayValue, repairs: cashTodayValue, products: salesTodayValue, showRepairs: hasJobs })
+                {revenueBreakdown({ total: revenueTodayValue, repairs: cashTodayValue, products: salesTodayValue, showRepairs: hasJobs, repairsLabel: staged ? "Jobs" : undefined })
                   .map((part) => `${part.label} ${formatMoneyCompact(part.amount, currency)}`)
                   .join(" · ")}
                 {expensesTodayValue > 0 ? <> · <span className="text-[var(--dc-crit)]">{formatMoneyCompact(expensesTodayValue, currency)} out</span></> : null}
@@ -270,12 +271,14 @@ export async function AdminDashboard({
         {hasJobs ? (
         <section>
           <SectionHead
-            title="Repair pipeline"
+            title={staged ? "Job pipeline" : "Repair pipeline"}
             href={keep("/jobs")}
             hrefLabel={`${routeLabel("/jobs")} →`}
             note={pipelineNote ? <span className="text-[0.75rem] text-[var(--dc-ink-3)]">{pipelineNote}</span> : undefined}
           />
-          <Card className="grid grid-cols-8 gap-1 p-2">
+          <Card className="p-2">
+            {/* Eight columns for repair; a trade has one per group its stages use. */}
+            <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${statusData.length}, minmax(0, 1fr))` }}>
             {statusData.map((s) => {
               const hot = hotStages.has(s.key);
               return (
@@ -285,6 +288,7 @@ export async function AdminDashboard({
                 </Link>
               );
             })}
+            </div>
           </Card>
         </section>
         ) : null}

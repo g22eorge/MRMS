@@ -5,6 +5,7 @@
  * no extra DB table needed. Each step checks the actual state of the org.
  */
 
+import { tradeWordsFor } from "@/lib/trades/words";
 import { getOrgModules } from "@/lib/module-access";
 import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
 import { getAiSettings } from "@/lib/ai-governance";
@@ -36,7 +37,7 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
   const [org, userCount, jobCount, saleCount, invoiceCount, branding, modules, openingEntry, asked, ai] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: orgId },
-      select: { createdAt: true },
+      select: { createdAt: true, tradeKey: true },
     }),
     prisma.user.count({ where: { orgId, isActive: true } }),
     prisma.job.count({ where: { orgId } }),
@@ -58,6 +59,8 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
   ]);
 
   if (!org) return { show: false, steps: [], doneCount: 0, totalCount: 0 };
+  // A business with a trade reads its own words (lib/trades).
+  const words = { ...tradeWordsFor(org.tradeKey), repair: !org.tradeKey || org.tradeKey === "repair" };
 
   // Hide checklist for orgs older than 30 days.
   const ageMs = Date.now() - org.createdAt.getTime();
@@ -89,7 +92,7 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
     {
       id: "team",
       title: "Invite a team member",
-      description: "Add a technician, front desk, or ops staff to your workspace.",
+      description: `Add ${words.repair ? "a technician" : `${/^[aeiou]/.test(words.worker) ? "an" : "a"} ${words.worker}`}, front desk, or ops staff to your workspace.`,
       href: "/settings/users",
       cta: "Invite team",
       done: teamMemberAdded,
@@ -102,7 +105,7 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
       cta: "Set up books",
       done: openingEntry !== null,
     },
-    ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }),
+    ...firstWorkStep(modules, { jobCount, saleCount, invoiceCount }, words.repair),
     // Last, because it answers from what the steps above recorded.
     // Left out where it could never be ticked off: switched off, or no record
     // kept of the questions asked.
@@ -135,12 +138,13 @@ export async function getOnboardingStatus(orgId: string, viewer?: LinkUser): Pro
 function firstWorkStep(
   modules: Set<string>,
   counts: { jobCount: number; saleCount: number; invoiceCount: number },
+  repair = true,
 ): ChecklistStep[] {
   if (modules.has("JOBS")) {
     return [{
       id: "first-job",
       title: "Create your first job",
-      description: "Log your first repair job to see the full workflow in action.",
+      description: repair ? "Log your first repair job to see the full workflow in action." : "Log your first job to see its stages in action.",
       href: "/jobs/new",
       cta: "Create job",
       done: counts.jobCount > 0,

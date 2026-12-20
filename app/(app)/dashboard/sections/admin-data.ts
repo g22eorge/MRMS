@@ -1,4 +1,4 @@
-import { loadStatusWords } from "@/lib/trades/org-trade";
+import { loadOrgTrade, loadStatusWords } from "@/lib/trades/org-trade";
 import { getClientBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency, sumGroupsToBase } from "@/lib/currency";
 import { loadPayables, technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
@@ -287,9 +287,16 @@ export async function loadAdminDashboardData(
     0,
   );
   const readyForPickupCount = statusCount.get("READY_FOR_PICKUP") ?? 0;
-  const statusData = UI_JOB_STATUSES.map((status) => ({
-    key: status, name: statusLabel[status], value: statusCount.get(status) ?? 0,
-  }));
+  // A business with a trade shows only the groups its stages use, each named
+  // by its one stage where it has one (lib/trades); repair shows every status.
+  const tradeStages = orgId ? (await loadOrgTrade(orgId).catch(() => null))?.stages ?? null : null;
+  const statusData = UI_JOB_STATUSES
+    .filter((status) => !tradeStages || status === "CLOSED" || tradeStages.some((s) => s.phase === status))
+    .map((status) => {
+      const onPhase = tradeStages?.filter((s) => s.phase === status) ?? [];
+      return { key: status, name: onPhase.length === 1 ? onPhase[0].label : statusLabel[status], value: statusCount.get(status) ?? 0 };
+    });
+  const staged = Boolean(tradeStages);
 
   // Sales funnel counts
   const leadCountMap = new Map<string, number>();
@@ -317,6 +324,7 @@ export async function loadAdminDashboardData(
   });
 
   return {
+    staged,
     currency,
     today,
     orgName,
