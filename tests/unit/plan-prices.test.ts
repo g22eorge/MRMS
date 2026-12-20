@@ -200,7 +200,8 @@ describe("nothing quotes a price from its own copy", () => {
   it("the onboarding form is handed the price checkout charges", () => {
     const src = read("app/(onboarding)/onboarding/OnboardingForm.tsx");
     expect(src).toContain("price: prices[recommended] ?? null");
-    expect(read("app/(onboarding)/onboarding/page.tsx")).toContain("<OnboardingForm prices={await getEffectivePlanPrices()} />");
+    // The form also takes the trades offered (lib/trades); the prices are still checkout's.
+    expect(read("app/(onboarding)/onboarding/page.tsx")).toContain("prices={await getEffectivePlanPrices()}");
   });
 
   it("no purchasable price appears as a literal in the onboarding form", () => {

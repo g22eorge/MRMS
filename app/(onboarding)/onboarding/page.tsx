@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { OnboardingForm } from "./OnboardingForm";
 import { getCurrentUserRole } from "@/lib/session";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
+import { tradesOfferedAtSignUp } from "@/lib/trades/release";
 
 export const metadata: Metadata = { title: "Set up your business" };
 
@@ -31,7 +32,10 @@ export default async function OnboardingPage() {
           <h1 className="text-2xl font-bold tracking-tight">Set up your business</h1>
         </div>
 
-        <OnboardingForm prices={await getEffectivePlanPrices()} />
+        <OnboardingForm
+          prices={await getEffectivePlanPrices()}
+          trades={(await tradesOfferedAtSignUp()).map((t) => ({ key: t.key, name: t.name, description: t.description }))}
+        />
 
         <p className="text-center text-xs text-[var(--ink-muted)]">
           Signed in as <span className="font-medium">{user?.email}</span>

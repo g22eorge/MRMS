@@ -14,6 +14,8 @@ import { documentCodesInUse, shortDocumentCode } from "@/lib/commercial/org-numb
 import { heardFromOrNull } from "@/lib/heard-from";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { updateBranding } from "@/lib/document-branding";
+import { tradesOfferedAtSignUp } from "@/lib/trades/release";
+import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 
 const schema = z.object({
   businessName: z.string().min(2, "Business name must be at least 2 characters").max(100),
@@ -71,6 +73,11 @@ export async function createOrganization(
     return { error: "That business name is already taken. Try a different one." };
   }
 
+  // The trade picked at sign up, if it is one offered now; repair otherwise.
+  // The business keeps it (owner, 2026-12-20).
+  const pickedTrade = String(formData.get("tradeKey") ?? "");
+  const tradeKey = (await tradesOfferedAtSignUp()).some((t) => t.key === pickedTrade) ? pickedTrade : DEFAULT_TRADE_KEY;
+
   // The plan the trial is of, or the free plan.
   // This is stored on the org so billing knows what to charge after the trial.
   const recommendedPlan = signUpPlanForModules(modules);
@@ -92,6 +99,7 @@ export async function createOrganization(
         // falls back to the default in zoneOrDefault.
         timezone: zoneOrDefault(String(formData.get("timezone") ?? "")),
         heardFrom: heardFromOrNull(formData.get("heardFrom")),
+        tradeKey,
       },
     });
 

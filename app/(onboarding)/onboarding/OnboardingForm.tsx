@@ -57,8 +57,14 @@ function SubmitButton() {
 
 const initial: CreateOrgState = {};
 
-export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
+type TradeChoice = { key: string; name: string; description: string };
+
+export function OnboardingForm({ prices, trades = [] }: { prices: Record<string, number>; trades?: TradeChoice[] }) {
   const [state, action] = useActionState(createOrganization, initial);
+  // The business's trade (lib/trades). Asked only when more than one is
+  // offered; until then every business is a repair business, as before.
+  const askTrade = trades.length > 1;
+  const [tradeKey, setTradeKey] = useState("repair");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [businessName, setBusinessName] = useState("");
@@ -162,6 +168,42 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
           </div>
+          {askTrade ? (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-[var(--ink)]">What does your business do?</legend>
+              <p className="text-xs text-[var(--ink-muted)]">
+                This sets the steps each job goes through. It stays with your business.
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {trades.map((t) => {
+                  const active = tradeKey === t.key;
+                  return (
+                    <label
+                      key={t.key}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)]/5 shadow-sm"
+                          : "border-[var(--line)] bg-[var(--panel-strong)] hover:border-[var(--accent)]/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="tradeChoice"
+                        value={t.key}
+                        checked={active}
+                        onChange={() => setTradeKey(t.key)}
+                        className="mt-1 accent-[var(--accent)]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-[var(--ink)]">{t.name}</span>
+                        <span className="mt-0.5 block text-[0.8125rem] leading-snug text-[var(--ink-muted)]">{t.description}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
           <button
             type="submit"
             disabled={businessName.trim().length < 2}
@@ -247,6 +289,7 @@ export function OnboardingForm({ prices }: { prices: Record<string, number> }) {
         <form action={action} className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
           {/* Hidden fields passed to server action */}
           <input type="hidden" name="businessName" value={businessName} />
+          {askTrade ? <input type="hidden" name="tradeKey" value={tradeKey} /> : null}
           {/* The browser's own time zone, so the business starts on its own clock. */}
           <input type="hidden" name="timezone" value={browserZone} suppressHydrationWarning />
           {[...selected].map((m) => (
