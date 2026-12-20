@@ -75,7 +75,7 @@ export default async function BackupsPage({
   async function deleteBackupAction(formData: FormData) {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (!checkCanManageBackups(actor)) return;
+    if (!(await checkCanManageBackups(actor))) return;
     const name = String(formData.get("name") ?? "");
     if (!isValidBackupName(name)) {
       redirect("/settings/backups?error=Invalid+backup+name");

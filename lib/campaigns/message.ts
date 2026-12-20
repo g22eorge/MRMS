@@ -6,6 +6,7 @@ import type { CampaignType } from "@prisma/client";
 
 import type { SendMessageInput } from "@/lib/notifications/whatsapp-outbox";
 import { personalised, templateValues, withOptOutLine } from "@/lib/campaigns/rules";
+import { unsubscribeUrl, withUnsubscribeFooter } from "@/lib/campaigns/unsubscribe";
 
 export type CampaignText = { name: string; type: CampaignType; subject: string | null; body: string };
 
@@ -23,7 +24,7 @@ export const NO_WHATSAPP_ROUTE =
 export function campaignMessage(
   orgId: string,
   campaign: CampaignText,
-  person: { fullName: string | null | undefined; to: string; clientId?: string | null },
+  person: { fullName: string | null | undefined; to: string; clientId?: string | null; leadId?: string | null },
   whatsapp: WhatsAppRoute,
 ): SendMessageInput | { skip: string } {
   // Linked to the client when there is one, so it shows in their messages (AN).
@@ -32,7 +33,13 @@ export function campaignMessage(
   const to = person.to;
 
   if (campaign.type === "CALL") return { skip: "a call campaign is a list to phone, not a message" };
-  if (campaign.type === "EMAIL") return { ...common, channel: "EMAIL", to, subject: campaign.subject || campaign.name, body };
+  // Every offer email ends with a link that stops them: campaign emails go
+  // from a shared address, so a reply never reached the business (owner,
+  // 2026-12-20). A test send to staff has no client or lead, so no link.
+  if (campaign.type === "EMAIL") {
+    const footer = unsubscribeUrl(orgId, { clientId: person.clientId, leadId: person.leadId });
+    return { ...common, channel: "EMAIL", to, subject: campaign.subject || campaign.name, body: withUnsubscribeFooter(body, footer) };
+  }
   // No "Reply STOP" on an SMS: the sender cannot receive a reply, so the line
   // would be a promise nobody could keep. Staff mark an SMS opt-out by hand,
   // which blocks the person the same way.

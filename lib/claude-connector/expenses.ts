@@ -131,7 +131,7 @@ export function expenseTools(connectorActor: (db: Db, orgId: string) => Promise<
         select: { baseCurrency: true, supportedCurrencies: true, timezone: true },
       });
       if (!org) throw new ToolInputError("The care system could not find its business.");
-      const { eatDateKey } = await import("@/lib/date-eat");
+      const { eatDateKey, paidAtFromDayKey } = await import("@/lib/date-eat");
       const parsed = parseExpenseArgs(args, {
         todayKey: eatDateKey(now, org.timezone),
         baseCurrency: org.baseCurrency,
@@ -154,9 +154,13 @@ export function expenseTools(connectorActor: (db: Db, orgId: string) => Promise<
         supplierId: null,
         reference: parsed.reference,
         notes,
-        paidAt: parsed.paidOn ? new Date(parsed.paidOn) : null,
+        // Today is now and an earlier day is midday, in the business's zone:
+        // midnight UTC fell before the till opened, so the till missed it.
+        paidAt: parsed.paidOn ? paidAtFromDayKey(parsed.paidOn, { now, zone: org.timezone }) : null,
         dueAt: null,
         manualNumber: null,
+        // A retried tool call can come minutes after the first.
+        duplicateWindowMs: 10 * 60_000,
       });
       if (!result.ok) throw new ToolInputError(result.error);
       return {

@@ -277,3 +277,40 @@ test("a test needs the right kind of address", () => {
   expect("error" in testRecipient("SMS", "me@shop.ug")).toBe(true);
   expect("error" in testRecipient("WHATSAPP", "12345")).toBe(true);
 });
+
+test("an offer email ends with a link that stops offers, and the link opts the person out", async () => {
+  const { campaign, clients } = await campaignFor("EMAIL", [{ phone: phone(), name: "Grace", email: "grace@example.test" }]);
+  await sendCampaignBatch(orgId, campaign.id);
+  expect(calls).toHaveLength(1);
+  const link = calls[0].body.match(/\/unsubscribe\/(\S+)/);
+  expect(link).not.toBeNull();
+
+  const { readUnsubscribeToken } = await import("@/lib/campaigns/unsubscribe");
+  expect(readUnsubscribeToken(link![1])).toEqual({ orgId, kind: "client", id: clients[0].id });
+  // Changing one character breaks it.
+  expect(readUnsubscribeToken(`${link![1].slice(0, -1)}x`)).toBeNull();
+});
+
+test("a trial business sends at most its day's allowance of campaign emails (owner, 2026-12-20)", async () => {
+  const { CAMPAIGN_EMAILS_PER_DAY } = await import("@/lib/campaigns/allowance");
+  const trialOrg = (await createOrg(db, `campaign-cap-${Date.now()}`)).id;
+  await db.organization.update({ where: { id: trialOrg }, data: { plan: "STANDARD", billingStatus: "TRIALING" } });
+  const trialUser = (await createUser(db, trialOrg, { role: "ADMIN" })).id;
+  // The allowance is all but two used already today.
+  await db.outboundMessage.createMany({
+    data: Array.from({ length: CAMPAIGN_EMAILS_PER_DAY.trial - 2 }, (_, i) => ({
+      orgId: trialOrg, channel: "EMAIL" as const, type: "CAMPAIGN_MESSAGE" as const, to: `p${i}@example.test`, body: "x", status: "SENT" as const,
+    })) as never,
+  });
+  const campaign = await db.campaign.create({ data: { orgId: trialOrg, branchId: await mainBranch(db, trialOrg), name: "Capped", type: "EMAIL", body: "Hi {name}", createdById: trialUser } });
+  for (let i = 0; i < 5; i += 1) {
+    const client = await db.client.create({ data: { orgId: trialOrg, fullName: `Person ${i}`, phone: phone(), email: `cap${i}@example.test` } });
+    await db.campaignContact.create({ data: { orgId: trialOrg, campaignId: campaign.id, clientId: client.id } });
+  }
+
+  const first = await sendCampaignBatch(trialOrg, campaign.id);
+  expect(first).toMatchObject({ sent: 2, remaining: true });
+  const again = await sendCampaignBatch(trialOrg, campaign.id);
+  expect(again).toMatchObject({ sent: 0, remaining: true });
+  expect(calls.filter((c) => c.via === "email")).toHaveLength(2);
+});

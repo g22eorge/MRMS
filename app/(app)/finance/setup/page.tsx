@@ -16,7 +16,8 @@ import {
   type OpeningAmounts,
 } from "@/lib/finance/opening-balances";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { eatDateKey, eatDayStart, formatEATDate } from "@/lib/date-eat";
+import { BooksClosedError } from "@/lib/accounting/period-lock";
+import { eatDateKey, eatDayEnd, eatDayStart, formatEATDate } from "@/lib/date-eat";
 import { loadOrgZone } from "@/lib/org-zone";
 import { formatMoney } from "@/lib/currency";
 import { flash, flashError } from "@/lib/flash";
@@ -60,9 +61,12 @@ async function saveStartingPosition(formData: FormData) {
     amounts[f.key] = value;
   }
 
-  const result = await prisma.$transaction((tx) =>
-    saveOpeningBalances(tx, { orgId, userId: user.id, date, amounts }),
-  );
+  const result = await prisma
+    .$transaction((tx) => saveOpeningBalances(tx, { orgId, userId: user.id, date, amounts }))
+    .catch((error) => {
+      if (error instanceof BooksClosedError) redirect(flashError("/finance/setup", error.message));
+      throw error;
+    });
 
   if (result.changed > 0) {
     await writeSystemAuditEvent({
@@ -79,6 +83,43 @@ async function saveStartingPosition(formData: FormData) {
   redirect(flash("/finance/setup", result.changed > 0 ? "Starting position saved" : "Nothing changed"));
 }
 
+/**
+ * Close the books up to a day, or reopen them (owner, 2026-12-20). Once closed,
+ * nothing posts, reverses or voids on or before that day: corrections land in
+ * an open month instead, so figures already reported stay as they were.
+ */
+async function saveBooksLock(formData: FormData) {
+  "use server";
+  const { user, org } = await requireOrgSession();
+  await assertModule(user.orgId, "INVOICING");
+  if (!user.orgId) redirect("/dashboard");
+  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  const orgId = user.orgId;
+  const zone = await loadOrgZone(orgId);
+
+  const reopen = formData.get("reopen") === "1";
+  const key = String(formData.get("lockedThrough") ?? "").trim();
+  let lockedThrough: Date | null = null;
+  if (!reopen) {
+    lockedThrough = eatDayEnd(key, zone);
+    if (!lockedThrough) redirect(flashError("/finance/setup", "Choose the last day to close."));
+    if (key >= eatDateKey(new Date(), zone)) redirect(flashError("/finance/setup", "You can close the books up to yesterday at the latest."));
+  }
+
+  await prisma.organization.update({ where: { id: orgId }, data: { booksLockedThrough: lockedThrough } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: lockedThrough ? "BOOKS_CLOSED" : "BOOKS_REOPENED",
+    summary: lockedThrough ? `Books closed up to ${key}` : "Books reopened",
+  });
+  revalidatePath("/finance/setup");
+  redirect(flash("/finance/setup", lockedThrough ? `Books closed up to ${formatEATDate(lockedThrough)}` : "Books reopened"));
+}
+
 export default async function FinanceSetupPage() {
   const { user } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
@@ -89,10 +130,12 @@ export default async function FinanceSetupPage() {
   const [position, stockSuggestion, org, zone] = await Promise.all([
     loadOpeningBalances(prisma, orgId),
     suggestStockValue(prisma, orgId),
-    prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true, booksLockedThrough: true } }),
     loadOrgZone(orgId),
   ]);
   const currency = org?.baseCurrency ?? "UGX";
+  const lockedThrough = org?.booksLockedThrough ?? null;
+  const yesterdayKey = eatDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000), zone);
   const defaults: OpeningAmounts = position.entered
     ? position.amounts
     : { ...position.amounts, stock: stockSuggestion };
@@ -150,6 +193,40 @@ export default async function FinanceSetupPage() {
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] px-4 py-3">
           <SubmitButton pendingLabel="Saving">Save starting position</SubmitButton>
+        </div>
+      </form>
+
+      <form action={saveBooksLock} className={cardClass}>
+        <p className={cardHead}>Close the books</p>
+        <div className="space-y-3 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+          <p>
+            Once a month is reported or handed to your accountant, close it. Nothing can then be added, changed or deleted in it:
+            payments, expenses and corrections dated in it are refused, and a deletion is booked on the day it is made.
+          </p>
+          {lockedThrough ? (
+            <p className="font-semibold text-[var(--ink)]">Closed up to {formatEATDate(lockedThrough)}.</p>
+          ) : (
+            <p className="font-semibold text-[var(--ink)]">Nothing is closed yet.</p>
+          )}
+          <div className="sm:max-w-xs">
+            <label htmlFor="lockedThrough" className="mb-1 block text-[0.75rem] font-bold text-[var(--ink-muted)]">Close up to and including</label>
+            <input
+              id="lockedThrough"
+              name="lockedThrough"
+              type="date"
+              defaultValue={lockedThrough ? eatDateKey(lockedThrough, zone) : ""}
+              max={yesterdayKey}
+              className={inputClass}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] px-4 py-3">
+          {lockedThrough ? (
+            <SubmitButton variant="secondary" name="reopen" value="1" formNoValidate pendingLabel="Saving">
+              Reopen the books
+            </SubmitButton>
+          ) : null}
+          <SubmitButton pendingLabel="Saving">Close the books</SubmitButton>
         </div>
       </form>
     </section>

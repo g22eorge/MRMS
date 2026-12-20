@@ -1,5 +1,6 @@
 import type { Db, TxClient } from "@/lib/prisma";
 
+import { BooksClosedError } from "@/lib/accounting/period-lock";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { postExpensePayment } from "@/lib/accounting/post";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -169,18 +170,25 @@ export async function postMissingExpensePaymentEntries(
     const amount = ledgerAmount(payment.amount, payment.expense.currency, payment.expense.exchangeRateToBase, org?.baseCurrency ?? "UGX");
     // In another currency with no rate: nothing to post until it has one.
     if (!(amount > 0)) continue;
-    await db.$transaction((tx) =>
-      postExpensePayment(tx, {
-        orgId,
-        userId,
-        amount,
-        method: payment.method,
-        category: payment.expense.category,
-        date: payment.paidAt,
-        reference: ledgerReference(payment.id),
-        description: expenseLedgerDescription(payment.expense),
-      }),
-    );
+    try {
+      await db.$transaction((tx) =>
+        postExpensePayment(tx, {
+          orgId,
+          userId,
+          amount,
+          method: payment.method,
+          category: payment.expense.category,
+          date: payment.paidAt,
+          reference: ledgerReference(payment.id),
+          description: expenseLedgerDescription(payment.expense),
+        }),
+      );
+    } catch (error) {
+      // Paid in a month the business has closed: leave it, and carry on with
+      // the rest rather than stopping the whole repair at one row.
+      if (error instanceof BooksClosedError) continue;
+      throw error;
+    }
     posted += 1;
   }
   return { missing: rows.length, posted };

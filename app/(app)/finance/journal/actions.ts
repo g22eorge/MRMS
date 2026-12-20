@@ -7,10 +7,18 @@ import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { mirrorManualEntryCash, voidManualEntry } from "@/lib/accounting/post";
+import { assertBooksOpen, BooksClosedError } from "@/lib/accounting/period-lock";
+import { flashError } from "@/lib/flash";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
+
+/** A closed month refuses the change: say so on the page instead of a crash. */
+function booksClosedToFlash(error: unknown): never {
+  if (error instanceof BooksClosedError) redirect(flashError("/finance/journal", error.message));
+  throw error;
+}
 
 /**
  * Void a posted journal entry. Shared by the journal list and the page of one
@@ -31,7 +39,7 @@ export async function voidJournalEntryAction(fd: FormData) {
     // Till, mobile money and bank move back with it (finding 26).
     if (voided.status === "VOIDED") await mirrorManualEntryCash(tx, { orgId: _u.orgId as string, entryId: id, reverse: true });
     return voided;
-  });
+  }).catch(booksClosedToFlash);
   const voidedNumber = result.status === "VOIDED" ? result.entryNumber : null;
   if (voidedNumber) {
     await writeSystemAuditEvent({
@@ -59,10 +67,12 @@ export async function postJournalEntryAction(fd: FormData) {
   const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
   if (!entry) return;
   await prisma.$transaction(async (tx) => {
+    // A draft dated in a closed month stays a draft (owner, 2026-12-20).
+    await assertBooksOpen(tx, _u.orgId as string, entry.date);
     const posted = await tx.journalEntry.updateMany({ where: { id, orgId: _u.orgId as string, status: "DRAFT" }, data: { status: "POSTED", postedAt: new Date() } });
     // Money it moves on till, mobile money or bank shows on the bank page (finding 26).
     if (posted.count) await mirrorManualEntryCash(tx, { orgId: _u.orgId as string, entryId: id });
-  });
+  }).catch(booksClosedToFlash);
   await writeSystemAuditEvent({
     orgId: _u.orgId,
     actorUserId: _u.id,

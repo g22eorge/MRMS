@@ -8,6 +8,7 @@ import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import type { PhotosAllowed } from "@/lib/jobs/photo-access";
+import { shrinkPhoto } from "@/lib/photos/shrink";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 type Photo = {
@@ -83,6 +84,13 @@ export function PhotoUploader({
           startTransition(async () => {
             formData.append("jobId", jobId);
             formData.set("visibility", clientVisible ? "CLIENT" : "INTERNAL");
+            // Made small on the phone first, as the public repair form does:
+            // a full-size iPhone photo was converted on care's small server,
+            // which could stall every other page while it ran (owner,
+            // 2026-12-20). A photo this browser cannot read goes as it is.
+            const chosen = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+            formData.delete("files");
+            for (const file of chosen) formData.append("files", await shrinkPhoto(file));
             const res = await fetch("/api/upload", { method: "POST", body: formData });
             if (!res.ok) {
               // Show the server's reason ("Only JPG, PNG or WebP…", "5 MB or

@@ -140,6 +140,24 @@ export async function checkCanRunOpsTools(user: {
  * product share one database. So backups are for the platform admin alone,
  * never for an organisation's own ADMIN.
  */
-export function checkCanManageBackups(user: { email?: string | null; role?: string | null } | null | undefined): boolean {
-  return Boolean(user) && user?.role === "ADMIN" && checkIsPlatformAdmin(user.email ?? "");
+export async function checkCanManageBackups(
+  user: { id?: string | null; email?: string | null; role?: string | null; mustChangePassword?: boolean | null } | null | undefined,
+): Promise<boolean> {
+  return hasPlatformTwoStep(user);
+}
+
+/**
+ * The full platform-admin test for a user already in hand: allow-listed
+ * email, ADMIN, own password, and two-step on. Backups and the all-business
+ * data heal reach every tenant, so they ask what the platform console asks
+ * (owner, 2026-12-17). They used to check the email and role only, so the
+ * password of that one account was enough to download every business's data
+ * (owner, 2026-12-20).
+ */
+export async function hasPlatformTwoStep(
+  user: { id?: string | null; email?: string | null; role?: string | null; mustChangePassword?: boolean | null } | null | undefined,
+): Promise<boolean> {
+  if (!user?.id || user.role !== "ADMIN" || !checkIsPlatformAdmin(user.email ?? "")) return false;
+  if (user.mustChangePassword) return false;
+  return hasTwoStep(user.id);
 }

@@ -14,7 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ name: string }> },
 ) {
   const { user } = await getCurrentUserRole().catch(() => ({ user: null }));
-  if (!user || !checkCanManageBackups(user)) {
+  if (!user || !(await checkCanManageBackups(user))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

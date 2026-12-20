@@ -37,6 +37,25 @@ export function eatDayStart(key: string | null | undefined, zone?: string | null
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * The instant to record money as paid on, from a "YYYY-MM-DD" key.
+ *
+ * Today is now. An earlier day is midday in the business's zone (East Africa
+ * Time when none is given), so it sits inside that day for any reader.
+ * `new Date(key)` was used for expenses before: midnight UTC, which is 03:00
+ * here, so a till opened at 08:00 never counted the cash expenses paid out of
+ * it that day and showed a surplus of exactly that much (owner, 2026-12-20).
+ * Null for anything that is not a day key.
+ */
+export function paidAtFromDayKey(key: string | null | undefined, opts: { now?: Date; zone?: string | null } = {}): Date | null {
+  if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const now = opts.now ?? new Date();
+  if (key === eatDateKey(now, opts.zone)) return now;
+  const [year, month, day] = key.split("-").map(Number);
+  const at = opts.zone ? zonedInstant(year, month, day, 12, 0, 0, 0, zoneOrDefault(opts.zone)) : new Date(`${key}T12:00:00.000+03:00`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 export function eatDayEnd(key: string | null | undefined, zone?: string | null): Date | null {
   if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
   const [year, month, day] = key.split("-").map(Number);

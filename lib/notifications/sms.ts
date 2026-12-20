@@ -1,5 +1,7 @@
-import { checkSmsQuota, incrementSmsUsage } from "@/lib/notifications/sms-quota";
+import { releaseSmsParts, reserveSmsParts } from "@/lib/notifications/sms-quota";
+import { smsShape } from "@/lib/campaigns/sms-length";
 import { EIS_ORG_ID } from "@/lib/org";
+import { prisma } from "@/lib/prisma";
 import { normalizeUgPhone } from "@/lib/phone";
 import { SMS_UNREACHABLE, atApiBase, atStatusAccepted, atStatusExplanation, smsRequestFailure } from "@/lib/notifications/sms-format";
 import { getAtApiKey, getAtUsername, getAtSenderId } from "@/lib/platform-settings";
@@ -41,6 +43,11 @@ export async function getAtConfig(
     };
   }
 
+  // The platform's own account is Eagle Info's bill. A business on a free
+  // plan or a trial sends with its own keys: every new sign-up used to get a
+  // fresh month of texts on that account (owner, 2026-12-20).
+  if (orgId && !(await mayUsePlatformSms(orgId))) return null;
+
   const [apiKey, username, senderId] = await Promise.all([
     getAtApiKey(),
     getAtUsername(),
@@ -49,6 +56,18 @@ export async function getAtConfig(
   if (!apiKey || !username) return null;
   // Org's registered sender ID takes priority over the platform default
   return { apiKey, username, senderId: orgCfg?.atSenderId ?? sharedSenderId(orgId, senderId) };
+}
+
+/**
+ * Whether a business may send on the platform's SMS account: Eagle Info
+ * itself, or a business paying for a plan. Not the free plan, and not a
+ * trial, which anyone can start.
+ */
+export async function mayUsePlatformSms(orgId: string): Promise<boolean> {
+  if (orgId === EIS_ORG_ID) return true;
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, billingStatus: true, isActive: true } });
+  if (!org || org.isActive === false || org.plan === "STARTER") return false;
+  return org.billingStatus === "ACTIVE" || org.billingStatus === "PAST_DUE";
 }
 
 /**
@@ -73,26 +92,31 @@ export async function sendSms(
   cfg?: AtSmsConfig | null,
   orgId?: string,
 ): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  // Quota check
-  if (orgId) {
-    const quota = await checkSmsQuota(orgId);
-    if (!quota.allowed) {
-      console.warn(`[SMS] Quota exceeded for org ${orgId}: ${quota.used}/${quota.limit}`);
-      return { success: false, error: `SMS quota exceeded (${quota.used}/${quota.limit} used this month)` };
-    }
-  }
-
   const config = cfg ?? (await getAtConfig(null, orgId));
   if (!config) return { success: false, error: "SMS is not set up" };
 
   const to = normalizeUgPhone(phone, { format: "e164" });
   if (!to) return { success: false, error: "This phone number is not valid" };
+
+  // The month's allowance, counted in billed parts and taken before the send
+  // so sends running together cannot pass it (owner, 2026-12-20).
+  const parts = Math.max(1, smsShape(message).parts);
+  if (orgId) {
+    const quota = await reserveSmsParts(orgId, parts);
+    if (!quota.allowed) {
+      console.warn(`[SMS] Quota exceeded for org ${orgId}: ${quota.used}/${quota.limit}`);
+      return { success: false, error: `SMS allowance used up (${quota.used} of ${quota.limit} text parts this month)` };
+    }
+  }
+  let accepted = false;
   const params = new URLSearchParams({ username: config.username, to, message });
   if (config.senderId) params.set("from", config.senderId);
 
   try {
     const res = await fetch(`${atApiBase(config.username)}/version1/messaging`, {
       method: "POST",
+      // A hung provider must not hold the outbox row past its lock.
+      signal: AbortSignal.timeout(30_000),
       headers: {
         apiKey: config.apiKey,
         Accept: "application/json",
@@ -113,7 +137,7 @@ export async function sendSms(
     // to count, so a queued message — which is the default, enqueue being 1 —
     // was recorded as a failure though it had been accepted and would deliver.
     if (atStatusAccepted(recipient?.statusCode)) {
-      if (orgId) void incrementSmsUsage(orgId);
+      accepted = true;
       return { success: true, messageId: String(recipient.messageId) };
     }
     return {
@@ -123,5 +147,8 @@ export async function sendSms(
   } catch (err) {
     console.error("[SMS] could not reach the provider:", err);
     return { success: false, error: SMS_UNREACHABLE };
+  } finally {
+    // Not accepted: the parts go back to the allowance.
+    if (orgId && !accepted) await releaseSmsParts(orgId, parts).catch((err) => console.error("[SMS] could not return unused allowance:", err));
   }
 }

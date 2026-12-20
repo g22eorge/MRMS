@@ -10,6 +10,7 @@
  * Everyone else gets the organisation's approved template; without one they
  * are left pending and named, never marked sent.
  */
+import { campaignEmailLimitNote, campaignEmailsLeftToday } from "@/lib/campaigns/allowance";
 import { orgsWithModule } from "@/lib/module-where";
 import type { CampaignType, Prisma } from "@prisma/client";
 
@@ -48,13 +49,28 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
   const person = { fullName: true, phone: true, email: true, campaignOptOutAt: true } as const;
   const contacts = await prisma.campaignContact.findMany({
     where: { campaignId: campaign.id, orgId, status: "PENDING" },
-    select: { id: true, clientId: true, lead: { select: person }, client: { select: person } },
+    select: { id: true, clientId: true, leadId: true, lead: { select: person }, client: { select: person } },
     orderBy: { createdAt: "asc" },
     take: BATCH_SIZE + 1,
   });
   if (contacts.length === 0) return { sent: 0, skipped: 0, failed: 0, remaining: false, errors: ["Nothing pending"] };
-  const batch = contacts.slice(0, BATCH_SIZE);
-  const remaining = contacts.length > BATCH_SIZE;
+  let batch = contacts.slice(0, BATCH_SIZE);
+  let remaining = contacts.length > BATCH_SIZE;
+  const capNotes: string[] = [];
+
+  // Email goes from a shared address, so each business has a day's allowance
+  // (lib/campaigns/allowance.ts). Past it, the rest wait for tomorrow.
+  if (campaign.type === "EMAIL") {
+    const allowance = await campaignEmailsLeftToday(orgId, now);
+    if (allowance.left <= 0) {
+      return { sent: 0, skipped: 0, failed: 0, remaining: true, errors: [campaignEmailLimitNote(allowance.limit)] };
+    }
+    if (batch.length > allowance.left) {
+      batch = batch.slice(0, allowance.left);
+      remaining = true;
+      capNotes.push(campaignEmailLimitNote(allowance.limit));
+    }
+  }
 
   if (campaign.type === "CALL") {
     return { sent: 0, skipped: batch.length, failed: 0, remaining, errors: ["A call campaign is a list to phone: work it by hand and mark each contact."] };
@@ -100,7 +116,7 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
     const message = campaignMessage(
       orgId,
       { name: campaign!.name, type, subject, body: campaign!.body },
-      { fullName: who?.fullName, to, clientId: contact.clientId },
+      { fullName: who?.fullName, to, clientId: contact.clientId, leadId: contact.client ? null : contact.leadId },
       { wroteRecently: wroteRecently.has(whatsappKey(to) ?? ""), template },
     );
     if ("skip" in message) return { outcome: "skipped", note: `${name}: ${message.skip}` };
@@ -137,7 +153,7 @@ export async function sendCampaignBatch(orgId: string, campaignId: string, now =
   }
 
   let sent = 0, skipped = 0, failed = 0;
-  const errors: string[] = [];
+  const errors: string[] = [...capNotes];
   const note = (msg: string) => { if (errors.length < 5) errors.push(msg); };
 
   let stopped = false;

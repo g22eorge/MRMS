@@ -75,3 +75,50 @@ test("record_expense on the connector writes the same expense, marked as through
   expect(saved.reference).toBe("RCPT-88");
   expect(saved.createdById).toBe(userId);
 });
+
+test("two identical expenses sent at once are recorded once (owner, 2026-12-20)", async () => {
+  const input = {
+    ...base,
+    orgId,
+    actor: { id: userId, role: "ADMIN" },
+    description: "Airtime for the office line",
+    amount: 21_500,
+    category: "UTILITIES" as const,
+    method: "CASH" as const,
+    paidAt: new Date(),
+  };
+  const results = await Promise.all([recordExpense(input), recordExpense(input)]);
+  expect(results.filter((r) => r.ok)).toHaveLength(1);
+  expect(results.filter((r) => !r.ok && r.duplicate)).toHaveLength(1);
+  expect(await db.expense.count({ where: { orgId, description: "Airtime for the office line" } })).toBe(1);
+});
+
+test("the same transaction reference is not recorded twice, even worded differently", async () => {
+  const shared = { ...base, orgId, actor: { id: userId, role: "ADMIN" }, amount: 60_000, category: "TRAVEL" as const, method: "MOBILE_MONEY" as const, paidAt: new Date() };
+  const first = await recordExpense({ ...shared, description: "Boda to Ntinda client", reference: "MP241220.1532.A11" });
+  expect(first.ok).toBe(true);
+  const second = await recordExpense({ ...shared, description: "Transport, Ntinda delivery", reference: "mp241220.1532.a11" });
+  expect(second).toMatchObject({ ok: false, duplicate: true });
+  // A short word is not a transaction id: "cash" twice is fine.
+  const a = await recordExpense({ ...shared, description: "Water", amount: 3_000, reference: "cash" });
+  const b = await recordExpense({ ...shared, description: "Tea", amount: 4_000, reference: "cash" });
+  expect(a.ok && b.ok).toBe(true);
+});
+
+test("a chat expense paid today is dated now, an earlier one at midday, so the till counts it", async () => {
+  const tool = TOOLS.find((t) => t.name === "record_expense")!;
+  const now = new Date("2026-12-20T07:30:00Z"); // 10:30 in Kampala
+  const today = (await tool.run(
+    { description: "Cleaning detergent", amount: 7_000, category: "SUPPLIES", paid_from: "cash" },
+    { orgId, db, now },
+  )) as { expenseNumber: string };
+  const savedToday = await db.expense.findFirstOrThrow({ where: { orgId, expenseNumber: today.expenseNumber } });
+  expect(savedToday.paidAt?.toISOString()).toBe(now.toISOString());
+
+  const earlier = (await tool.run(
+    { description: "Padlock for the store", amount: 25_000, category: "SUPPLIES", paid_from: "cash", paid_on: "2026-12-18" },
+    { orgId, db, now },
+  )) as { expenseNumber: string };
+  const savedEarlier = await db.expense.findFirstOrThrow({ where: { orgId, expenseNumber: earlier.expenseNumber } });
+  expect(savedEarlier.paidAt?.toISOString()).toBe("2026-12-18T09:00:00.000Z");
+});

@@ -38,7 +38,7 @@ import { CreateExpenseDialog, type ExpenseFormState } from "./CreateExpenseDialo
 import { EditDialog } from "@/components/ui/EditDialog";
 
 export const dynamic = "force-dynamic";
-import { eatDateKey } from "@/lib/date-eat";
+import { eatDateKey, paidAtFromDayKey } from "@/lib/date-eat";
 import { expensePaidDateKey } from "@/lib/finance/expense-paid-date";
 import { calendarDateIn, startOfMonthIn } from "@/lib/date-ranges";
 import { loadExpensePaymentEvents } from "@/lib/finance/period-figures";
@@ -300,7 +300,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         : null;
     // A method with no date means paid today, in the business's own day.
     const paidKey = expensePaidDateKey({ method, paidAtRaw, todayKey: eatDateKey(new Date(), org.timezone) });
-    const paidAt = paidKey ? new Date(paidKey) : null;
+    const paidAt = paidKey ? paidAtFromDayKey(paidKey, { zone: org.timezone }) : null;
     const dueAtRaw = String(formData.get("dueAt") ?? "").trim();
     const dueAt = dueAtRaw ? new Date(`${dueAtRaw}T12:00:00.000Z`) : null;
     if (dueAt && Number.isNaN(dueAt.getTime())) {
@@ -345,8 +345,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
     const methodRaw = String(formData.get("method") ?? "").trim();
     const amountRaw = Number(String(formData.get("amount") ?? "").trim());
     const paidAtRaw = String(formData.get("paidAt") ?? "").trim();
-    const paidAt = paidAtRaw ? new Date(`${paidAtRaw}T12:00:00.000Z`) : new Date();
-    if (Number.isNaN(paidAt.getTime())) fail("Enter a valid payment date.");
+    // Today is now, so a till open today counts it; an earlier day is midday.
+    const paidAt = paidAtRaw ? paidAtFromDayKey(paidAtRaw, { zone: org.timezone }) : new Date();
+    if (!paidAt) return fail("Enter a valid payment date.");
 
     // The recorder locks the expense, so of two taps the second sees the
     // balance the first left and gets the balance message, not a double pay.

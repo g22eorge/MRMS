@@ -48,6 +48,7 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/status",
   "/doc/",                 // A document link sent to a client (app/doc/[token]); signed, expires, opens one PDF
+  "/unsubscribe/",         // Stop offers from a campaign email's link (app/unsubscribe/[token]); signed, opts out one person
   "/onboarding",           // New-user org setup flow
   "/feedback",             // Public feedback widget
   "/portal",               // Client portal — has its own auth (requirePortalSession)

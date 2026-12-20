@@ -218,6 +218,23 @@ describe("the free path is preferred, and failure degrades rather than errors", 
     expect(askAt).toBeGreaterThan(matchAt);
   });
 
+  it("the guide and assessment drafts are limited per business per day (owner, 2026-12-20)", () => {
+    expect(GUIDE_ROUTE).toContain("`ai-guide:user:${user.id}`");
+    expect(GUIDE_ROUTE).toContain("`ai-guide:org-day:${user.orgId ?? user.id}`");
+    // Earlier turns the page sends back are cut to size.
+    expect(GUIDE_ROUTE).toContain(".slice(0, HISTORY_TURN_MAX_CHARS)");
+    // The day's count comes after the free corpus answer, before the model.
+    const freeAt = GUIDE_ROUTE.indexOf("matchProcedure(message)");
+    const capAt = GUIDE_ROUTE.indexOf("ai-guide:org-day:");
+    const askAt = GUIDE_ROUTE.indexOf("askGuide({");
+    expect(capAt).toBeGreaterThan(freeAt);
+    expect(askAt).toBeGreaterThan(capAt);
+
+    const assessment = readFileSync("lib/ai/assessment.ts", "utf8");
+    expect(assessment).toContain("`ai-assessment:org-day:${params.orgId}`");
+    expect(assessment).toContain("timeout: 45_000, maxRetries: 1");
+  });
+
   it("the guide attributes a matched answer to its procedure", () => {
     // So feedback lands on the entry that produced the answer.
     expect(GUIDE_ROUTE).toContain('"x-ai-guide-procedure"');

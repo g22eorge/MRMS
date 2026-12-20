@@ -906,22 +906,28 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
     });
     if (!job) return { error: "Job not found" };
 
-    const technicianCost = resolveTechCost(job.externalTechFee, job.externalTechBill);
-
     const rawMethod = String(payload.method ?? "CASH").trim();
     const safeMethod: PaymentMethod = (Object.values(PaymentMethod) as string[]).includes(rawMethod)
       ? (rawMethod as PaymentMethod)
       : PaymentMethod.OTHER;
 
-    // Ledger post below needs the C5 accounting tables present before the txn.
-
     await prisma.$transaction(async (tx) => {
-      // Ceiling, cost basis and double-submit guard are evaluated inside the
-      // transaction, against the rows written beside. No cost on record
-      // requires explicit confirm.
-      const existingPayouts = await tx.technicianPayout
-        .findMany({ where: { orgId, jobId: job.id }, select: { amount: true } })
-        .catch(() => []);
+      // Lock the job first, then read. The ceiling, the payouts so far and the
+      // double-submit guard used to be read before any lock, so two identical
+      // payouts sent together (a double click, a retry) each saw none of the
+      // other and both were recorded and posted (owner, 2026-12-20). The cost
+      // is read again under the lock in case it changed since the page loaded.
+      await tx.$queryRaw`SELECT id FROM "Job" WHERE id = ${job.id} AND "orgId" = ${orgId} FOR UPDATE`;
+      const lockedJob = await tx.job.findFirst({
+        where: { id: job.id, orgId },
+        select: { externalTechBill: true, externalTechFee: true },
+      });
+      if (!lockedJob) throw new Error("Job not found");
+      const technicianCost = resolveTechCost(lockedJob.externalTechFee, lockedJob.externalTechBill);
+      // No cost on record requires explicit confirm. No catch on this read: on
+      // Postgres a failed statement aborts the transaction, so a fallback here
+      // would only hide the failure.
+      const existingPayouts = await tx.technicianPayout.findMany({ where: { orgId, jobId: job.id }, select: { amount: true } });
       const alreadyPaid = existingPayouts.reduce((sum, p) => sum + p.amount, 0);
       if (technicianCost > 0 && alreadyPaid + payload.amount > technicianCost && payload.confirmOverpayment !== "true") {
         throw new Error("This payout is higher than the technician cost. Tick confirm overpayment if this is intentional.");

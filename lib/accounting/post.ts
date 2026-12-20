@@ -1,5 +1,6 @@
 import type { TxClient } from "@/lib/prisma";
 import { vatFractionForReference } from "@/lib/finance/vat-share";
+import { assertBooksOpen } from "@/lib/accounting/period-lock";
 
 import { currencyDecimals, normalizeCurrency, roundMoney } from "@/lib/currency";
 import { composeUniversalNumber, getOrgNumberConfig } from "@/lib/commercial/org-number";
@@ -203,6 +204,7 @@ export async function postJournalEntry(tx: Tx, params: PostJournalParams): Promi
   }
 
   const date = params.date ?? new Date();
+  await assertBooksOpen(tx, params.orgId, date);
   const entryNumber = await nextEntryNumber(tx, params.orgId, date);
 
   return tx.journalEntry.create({
@@ -244,6 +246,7 @@ export async function reverseJournalEntry(
   if (!original || original.lines.length === 0) return null;
 
   const date = params.date ?? new Date();
+  await assertBooksOpen(tx, params.orgId, date);
   const entryNumber = await nextEntryNumber(tx, params.orgId, date);
   const description = params.description ?? `Reversal of ${params.originalReference}`;
   const reversal = await tx.journalEntry.create({
@@ -500,12 +503,14 @@ export async function voidManualEntry(
   const entry = await tx.journalEntry.findFirst({
     where: { id: input.entryId, orgId, status: "POSTED" },
     select: {
-      id: true, entryNumber: true, description: true, reference: true, totalAmount: true,
+      id: true, entryNumber: true, description: true, reference: true, totalAmount: true, date: true,
       lines: { select: { accountId: true, debit: true, credit: true, description: true } },
     },
   });
   if (!entry) return { status: "NOT_FOUND" };
   if (isSystemEntryReference(entry.reference)) return { status: "SYSTEM_ENTRY" };
+  // Voiding takes the entry out of its own month, so a closed month refuses it.
+  await assertBooksOpen(tx, orgId, entry.date);
 
   // Claimed by the update: of two voids at once, one finds the entry posted.
   const claimed = await tx.journalEntry.updateMany({ where: { id: entry.id, orgId, status: "POSTED" }, data: { status: "VOID" } });
@@ -663,11 +668,19 @@ type MoneyEvent = {
 
 /**
  * The VAT in a payment or refund: the same share as the document it pays
- * (finding 99). Rounded to the cent; the rest is revenue.
+ * (finding 99), rounded to the ledger's own minor unit; the rest is revenue.
+ *
+ * It used to round to the cent. postJournalEntry then rounds every line to the
+ * ledger currency, so on UGX a VAT of exactly x.50 rounded up on both the VAT
+ * and the revenue line, credits came to one shilling more than the debit, and
+ * the entry threw "not balanced". That refused the whole payment: 25,000 on a
+ * 50,000 sale carrying 7,627 VAT could never be taken (owner, 2026-12-20).
+ * Rounding the VAT first leaves revenue as an exact remainder.
  */
 async function vatPart(tx: Tx, p: MoneyEvent): Promise<number> {
   const fraction = await vatFractionForReference(tx, p.orgId, p.reference);
-  return Math.round(p.amount * fraction * 100) / 100;
+  const currency = await ledgerCurrency(tx, p.orgId);
+  return roundMoney(p.amount * fraction, currency);
 }
 
 /**

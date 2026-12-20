@@ -13,6 +13,7 @@ import { DEVICE_TYPES, SERVICE_LABEL, SERVICE_TYPES } from "@/lib/jobs/intake-op
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { ISSUE_TOO_SHORT, MAX_DEVICES, SAME_SERIAL, clientProblems, issueTooShort, receivedDateProblem, repeatsSerial, wouldRename } from "@/lib/jobs/intake-rules";
 import { MAX_BYTES } from "@/lib/upload-limits";
+import { shrinkPhoto } from "@/lib/photos/shrink";
 
 const steps = ["Client", "Device", "Issue", "Review"] as const;
 
@@ -407,7 +408,8 @@ export function NewJobStepper({
           const upload = new FormData();
           upload.set("jobId", jobId);
           upload.set("label", "before");
-          upload.set("files", file);
+          // Small on the phone first, so the server does not resize it (owner, 2026-12-20).
+          upload.set("files", await shrinkPhoto(file));
           const refused = await fetch("/api/upload", { method: "POST", body: upload })
             .then(async (res) => (res.ok ? null : ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Upload failed."))
             .catch(() => "No connection.");

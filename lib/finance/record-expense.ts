@@ -34,7 +34,20 @@ export type RecordExpenseInput = {
   dueAt: Date | null;
   /** A number the user typed; checked for existence by the caller. */
   manualNumber: string | null;
+  /**
+   * How far back an identical expense counts as the same one sent twice.
+   * Ten seconds catches a double click; the Claude connector passes longer,
+   * since a retried tool call can arrive minutes later.
+   */
+  duplicateWindowMs?: number;
 };
+
+/** A reference that reads like a transaction id or receipt number, not a word. */
+function isTransactionReference(reference: string | null): reference is string {
+  return Boolean(reference && reference.trim().length >= 6 && /\d/.test(reference));
+}
+
+class DuplicateExpense extends Error {}
 
 export type RecordExpenseResult =
   | { ok: true; id: string; expenseNumber: string }
@@ -43,13 +56,6 @@ export type RecordExpenseResult =
 export async function recordExpense(input: RecordExpenseInput): Promise<RecordExpenseResult> {
   const { orgId, actor, description, category, currency, exchangeRateToBase, method, paidAt, dueAt, manualNumber } = input;
   const amountRaw = input.amount;
-
-  // Double-submit guard: an identical expense landed seconds ago. Name it
-  // rather than record (and pay out) the same money twice.
-  const dupExpense = await findRecentDuplicate(prisma.expense, { orgId, description, amount: amountRaw, category });
-  if (dupExpense) {
-    return { ok: false, duplicate: true, error: "That expense was just recorded — not saving it twice." };
-  }
 
   // Compact number Exp/TAG/YY/MM/NNN (e.g. Exp/EIS/26/09/042), auto-allocated
   // unless the user typed their own.
@@ -61,6 +67,28 @@ export async function recordExpense(input: RecordExpenseInput): Promise<RecordEx
       // The expense and, when it is recorded as already paid, its ledger
       // entry are written together: one cannot exist without the other.
       expense = await prisma.$transaction(async (tx) => {
+        // One expense at a time per business, then the duplicate checks, all
+        // in this transaction. The check used to run before it, unlocked, so
+        // two identical submissions at once (a double click, a retried chat
+        // call) both passed and the money was recorded and posted twice
+        // (owner, 2026-12-20).
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`expense-record:${orgId}`}))`;
+        const dupExpense = await findRecentDuplicate(
+          tx.expense,
+          { orgId, description, amount: amountRaw, category },
+          { windowMs: input.duplicateWindowMs },
+        );
+        if (dupExpense) throw new DuplicateExpense("That expense was just recorded — not saving it twice.");
+        // The same mobile money or bank transaction id is the same spend.
+        if (isTransactionReference(input.reference)) {
+          const sameRef = await tx.expense.findFirst({
+            where: { orgId, reference: { equals: input.reference.trim(), mode: "insensitive" } },
+            select: { expenseNumber: true },
+          });
+          if (sameRef) {
+            throw new DuplicateExpense(`Reference ${input.reference.trim()} is already on expense ${sameRef.expenseNumber} — not saving it twice.`);
+          }
+        }
         const branchId = await branchForNewRecord(tx, orgId, actor);
         const created = await tx.expense.create({
           data: {
@@ -102,6 +130,7 @@ export async function recordExpense(input: RecordExpenseInput): Promise<RecordEx
         return created;
       });
     } catch (error) {
+      if (error instanceof DuplicateExpense) return { ok: false, duplicate: true, error: error.message };
       const collision = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
       if (collision && manualNumber) {
         return { ok: false, error: `Expense number ${manualNumber} already exists — update it and try again.` };

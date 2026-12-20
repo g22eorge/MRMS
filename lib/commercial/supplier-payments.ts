@@ -116,6 +116,12 @@ export async function recordSupplierPayment(
   },
 ): Promise<RecordSupplierPaymentResult> {
   const { orgId, userId, billId, amount, baseCurrency } = input;
+  // Lock the bill before reading its balance or looking for a duplicate. Both
+  // reads used to run unlocked, so two identical part payments sent together
+  // (a double click, a retry) each saw "no duplicate" and both went through:
+  // the supplier paid twice, cost and cash moved twice. The increment below
+  // only refused the pair when together they passed the bill total.
+  await tx.$queryRaw`SELECT id FROM "SupplierBill" WHERE id = ${billId} AND "orgId" = ${orgId} FOR UPDATE`;
   const bill = await tx.supplierBill.findFirst({
     where: { id: billId, orgId, status: { not: "CANCELLED" } },
     select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, branchId: true },

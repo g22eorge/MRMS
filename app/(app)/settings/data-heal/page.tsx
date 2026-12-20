@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
-import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
+import { checkCanRunOpsTools, hasPlatformTwoStep } from "@/lib/platform-admin";
 import { DataTable } from "@/components/ui/DataTable";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -51,7 +51,9 @@ export default async function DataHealPage({
   // care shares that database with the commercial product. So it is the
   // platform admin's alone, as /api/admin/data-heal is; an organisation's own
   // ADMIN sees only the jobs of their own business below.
-  const isPlatformAdmin = user.role === "ADMIN" && checkIsPlatformAdmin(user.email ?? "");
+  // Two-step too, as the platform console asks: a password alone must not
+  // reach every business (owner, 2026-12-20).
+  const isPlatformAdmin = await hasPlatformTwoStep(user);
 
   const feedback = await searchParams;
 
@@ -121,7 +123,7 @@ export default async function DataHealPage({
   async function runDry() {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (actor.role !== "ADMIN" || !checkIsPlatformAdmin(actor.email ?? "")) return;
+    if (!(await hasPlatformTwoStep(actor))) return;
     const result = await runDataHeal(prisma, { dryRun: true, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=dry&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,
@@ -131,7 +133,7 @@ export default async function DataHealPage({
   async function runApply() {
     "use server";
     const { user: actor } = await getCurrentUserRole();
-    if (actor.role !== "ADMIN" || !checkIsPlatformAdmin(actor.email ?? "")) return;
+    if (!(await hasPlatformTwoStep(actor))) return;
     const result = await runDataHeal(prisma, { dryRun: false, actorUserId: actor.id, limit: RUN_LIMIT });
     redirect(
       `/settings/data-heal?mode=apply&checked=${result.checked}&fixed=${result.fixed}&pending=${result.pending}&resynced=${result.invoicesResynced ?? 0}&at=${Date.now()}`,

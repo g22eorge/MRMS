@@ -458,6 +458,11 @@ function _fallbackAnswer(message: string) {
   ].join("\n");
 }
 
+/** Questions the AI Guide sends to the model, per business per day. */
+const GUIDE_ANSWERS_PER_BUSINESS_PER_DAY = 150;
+/** Longest earlier turn kept from the history the page sends back. */
+const HISTORY_TURN_MAX_CHARS = 2_000;
+
 export async function POST(request: NextRequest) {
   const ip = clientIpFrom(request.headers);
   const rl = await checkRateLimit(`ai-guide:${ip}`, { limit: 30, windowMs: 60_000 });
@@ -474,6 +479,11 @@ export async function POST(request: NextRequest) {
   // The sibling AI routes already return 401 here.
   if (!user) {
     return new Response("Unauthorized", { status: 401 });
+  }
+  // Per person, as Ask Duukar does: one address can be a whole office.
+  const perPerson = await checkRateLimit(`ai-guide:user:${user.id}`, { limit: 10, windowMs: 60_000 });
+  if (!perPerson.allowed) {
+    return new Response("Rate limit exceeded. Please wait a moment.", { status: 429 });
   }
 
   let body: { message: string; history?: ChatMessage[]; page?: string };
@@ -512,7 +522,10 @@ export async function POST(request: NextRequest) {
         // "model" was Gemini's name for the assistant turn. The stored chat
         // history still uses it, so it is translated here rather than migrated.
         role: (m.role === "model" ? "assistant" : "user") as GuideTurn["role"],
-        text: String(m.text ?? m.parts?.[0]?.text ?? ""),
+        // Each earlier turn is cut to size: the page sends them back, so an
+        // uncut one let a caller pad the prompt to the model's whole context
+        // on every question (owner, 2026-12-20).
+        text: String(m.text ?? m.parts?.[0]?.text ?? "").slice(0, HISTORY_TURN_MAX_CHARS),
       }));
 
     // The corpus answers a well-phrased question on its own, for nothing. Only
@@ -551,6 +564,24 @@ export async function POST(request: NextRequest) {
             "x-ai-guide-mode": "no-key",
           },
         },
+      );
+    }
+
+    // Counted only once the model would be asked: matched answers cost
+    // nothing. A business past its day's allowance gets the plain note, so a
+    // free sign-up cannot run an unbounded bill (owner, 2026-12-20).
+    const today = await checkRateLimit(`ai-guide:org-day:${user.orgId ?? user.id}`, {
+      limit: GUIDE_ANSWERS_PER_BUSINESS_PER_DAY, windowMs: 86_400_000,
+    });
+    if (!today.allowed) {
+      await logAiPrompt({
+        orgId: user?.orgId, userId: user?.id, feature: "AI_GUIDE",
+        question: message, contextSummary: knowledgeContext, mode: "fallback",
+      });
+      return new Response(
+        "The AI Guide has answered as many questions as it can for your business today. It will answer again tomorrow.\n\n" +
+          "Meanwhile, try the help pages, or rephrase the question: common tasks are answered without the AI.",
+        { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-guide-mode": "limit" } },
       );
     }
 

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { modelId, supportsEffort } from "@/lib/ai/model-name";
 import { getAnthropicApiKey } from "@/lib/platform-settings";
@@ -49,6 +50,9 @@ const DRAFT_SCHEMA = {
   },
   required: ["summary", "findings", "recommendedWork", "riskNotes"],
 } as const;
+
+/** AI-drafted assessment reports per business per day. */
+const ASSESSMENT_DRAFTS_PER_BUSINESS_PER_DAY = 40;
 
 /** The model that drafts assessment reports. */
 export function assessmentModel(): string {
@@ -135,6 +139,16 @@ export async function generateAssessmentDraft(params: {
     "Write the assessment report for this repair.",
   ].join("\n");
 
+  // A day's allowance per business, so a free sign-up cannot run an
+  // unbounded bill on the shared key (owner, 2026-12-20). A busy shop drafts
+  // far fewer; past it the report is written by hand.
+  const today = await checkRateLimit(`ai-assessment:org-day:${params.orgId}`, {
+    limit: ASSESSMENT_DRAFTS_PER_BUSINESS_PER_DAY, windowMs: 86_400_000,
+  });
+  if (!today.allowed) {
+    return { ok: false, error: "The AI has drafted as many reports as it can for your business today. Write this one below, or draft it tomorrow." };
+  }
+
   await logAiPrompt({
     orgId: params.orgId,
     userId: params.userId,
@@ -145,7 +159,9 @@ export async function generateAssessmentDraft(params: {
   }).catch(() => {});
 
   try {
-    const client = new Anthropic({ apiKey });
+    // Bounded wait: the SDK default is ten minutes and two retries, which
+    // held the staff member's page that long on a slow day.
+    const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: 1 });
     const response = await client.messages.create({
       model,
       max_tokens: 4096,

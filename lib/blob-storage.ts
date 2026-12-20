@@ -82,7 +82,21 @@ export function isUploadThingRef(urlOrKey: string): boolean {
  * only loaded when someone actually uploads a HEIC. Returns null on failure so
  * the caller can report a clean error instead of throwing.
  */
-async function heicToJpeg(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+/**
+ * One conversion at a time. The decoder is plain JavaScript and holds a whole
+ * photo's pixels in memory, and care's app container has half a CPU and 512 MB:
+ * two at once could restart it (owner, 2026-12-20). Phones now shrink photos
+ * before sending, so this is the rare photo the browser could not read.
+ */
+let heicQueue: Promise<unknown> = Promise.resolve();
+
+function heicToJpeg(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+  const run = heicQueue.then(() => convertHeic(bytes));
+  heicQueue = run.catch(() => null);
+  return run;
+}
+
+async function convertHeic(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
   try {
     const { default: convert } = await import("heic-convert");
     const out = await convert({ buffer: Buffer.from(bytes), format: "JPEG", quality: 0.85 });
