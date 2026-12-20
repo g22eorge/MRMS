@@ -7,6 +7,8 @@
  *
  * Server only.
  */
+import { cache } from "react";
+
 import { prisma } from "@/lib/prisma";
 import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } from "./templates";
 import { staffStatusWords } from "./status-words";
@@ -46,7 +48,11 @@ export function resolveOrgTrade(
   return { template, stages: template.stages, ownStages: false };
 }
 
-export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
+/**
+ * Read once per request: a page asks for the trade from its layout, its menu,
+ * its words and its body, and each would otherwise be its own database read.
+ */
+export const loadOrgTrade = cache(async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
   const org = await prisma.organization.findUnique({
     where: { id: orgId },
     select: {
@@ -56,7 +62,7 @@ export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
     },
   });
   return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? [], org?.intakeFields);
-}
+});
 
 /** The stage a new job starts in, or null for repair, whose jobs need none. */
 export async function firstStageKeyFor(orgId: string): Promise<string | null> {

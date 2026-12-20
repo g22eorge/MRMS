@@ -1,5 +1,8 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
+import { tradeOffersModule } from "@/lib/trades/modules";
+import { starterPriceItems } from "@/lib/trades/workspace";
 import { revalidateTag } from "next/cache";
 import { moveToFreePlan } from "@/lib/billing/free-plan";
 import { redirect } from "next/navigation";
@@ -484,9 +487,17 @@ export async function setOrgTradeAction(formData: FormData) {
   if (openJobs > 0) {
     redirect(flashError(back, `${before.name} has ${openJobs} open ${openJobs === 1 ? "job" : "jobs"}. Its trade can change once every job is finished.`));
   }
+  // The new trade starts as a new business of it would: its own stages, its
+  // starter price list if the business has none, no module it is never
+  // offered, and no stage codes of the old trade on finished jobs.
+  const offered = ALL_MODULES.filter((m) => !tradeOffersModule(tradeKey, m));
+  const hasPriceList = (await prisma.orgPriceItem.count({ where: { orgId } })) > 0;
   await prisma.$transaction([
     prisma.orgJobStage.deleteMany({ where: { orgId } }),
-    prisma.organization.update({ where: { id: orgId }, data: { tradeKey } }),
+    prisma.organization.update({ where: { id: orgId }, data: { tradeKey, intakeFields: Prisma.DbNull } }),
+    prisma.job.updateMany({ where: { orgId, stageKey: { not: null } }, data: { stageKey: null } }),
+    ...(offered.length ? [prisma.orgModuleGrant.deleteMany({ where: { orgId, module: { in: offered } } })] : []),
+    ...(hasPriceList ? [] : [prisma.orgPriceItem.createMany({ data: starterPriceItems(tradeKey).map((item) => ({ orgId, ...item })) })]),
   ]);
   await writeSystemAuditEvent({
     orgId,

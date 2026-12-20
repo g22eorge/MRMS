@@ -358,7 +358,10 @@ export async function updateJobAction(formData: FormData) {
       } else {
         // A screen that names a status rather than a stage: the reachable
         // stage that sits on it.
-        const stage = nextStages(trade.stages, stageJob, permissionUser).find((s) => s.phase === payload.nextStatus);
+        // Delivered (handed over with money still owed, as a field delivery
+        // does) is finished: it lands on the trade's finishing stage.
+        const phase = payload.nextStatus === JobStatus.DELIVERED ? JobStatus.COMPLETED : payload.nextStatus;
+        const stage = nextStages(trade.stages, stageJob, permissionUser).find((s) => s.phase === phase);
         if (!stage) return { error: "Invalid status transition" };
         nextStageKey = stage.key;
       }

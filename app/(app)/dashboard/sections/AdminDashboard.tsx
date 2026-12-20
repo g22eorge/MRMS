@@ -171,7 +171,10 @@ export async function AdminDashboard({
   // (lib/trades/workspace); repair keeps this page as it was.
   const orgTrade = orgId && staged ? await loadOrgTrade(orgId).catch(() => null) : null;
   const workspace = orgTrade ? tradeWorkspace(orgTrade.template.key) : null;
-  const tradeCards = orgId && workspace && hasJobs ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch) : [];
+  // A failed read leaves the cards empty rather than taking the dashboard down.
+  const tradeCards = orgId && workspace && hasJobs
+    ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch).catch(readFailed("dashboard/AdminDashboard.tsx", []))
+    : [];
   const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={workspace.quickActions} /> : null;
 
   return (

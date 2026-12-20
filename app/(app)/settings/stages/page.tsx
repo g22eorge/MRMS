@@ -62,6 +62,25 @@ async function saveStagesAction(formData: FormData) {
   const problems = stageListProblems(stages);
   if (problems.length > 0) redirect(flashError(PATH, problems.map((p) => STAGE_PROBLEMS[p]).join(" ")));
 
+  // Open jobs never lose their stage: a stage that holds open jobs cannot be
+  // removed or moved to another group until those jobs have moved on.
+  const kept = new Map(stages.map((s) => [s.key, s.phase]));
+  const touched = trade.stages.filter((s) => !kept.has(s.key) || kept.get(s.key) !== s.phase);
+  if (touched.length > 0) {
+    const held = await prisma.job.groupBy({
+      by: ["stageKey"],
+      where: { orgId, stageKey: { in: touched.map((s) => s.key) }, status: { notIn: ["COMPLETED", "DELIVERED", "CLOSED"] } },
+      _count: { _all: true },
+    });
+    if (held.length > 0) {
+      const names = held.map((h) => {
+        const stage = trade.stages?.find((s) => s.key === h.stageKey);
+        return `${h._count._all} at ${stage?.label ?? h.stageKey}`;
+      });
+      redirect(flashError(PATH, `Open jobs are still on the stages you removed or moved to another group (${names.join(", ")}). Move those jobs on first, then save again.`));
+    }
+  }
+
   await prisma.$transaction([
     prisma.orgJobStage.deleteMany({ where: { orgId } }),
     prisma.orgJobStage.createMany({
@@ -152,7 +171,7 @@ export default async function StagesPage() {
         <p className={cardHead}>Job stages for {trade.template.name}</p>
         <div className="space-y-3 px-4 py-3">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            {trade.ownStages ? "These are your own stages." : "These are your trade's stages."} Rename them, change their order with the numbers, add one in an empty row, or tick Remove. The first stage must be Booked in and the last Handed over. A job on a removed stage moves to the first stage of its group. At most {MAX_STAGES} stages.
+            {trade.ownStages ? "These are your own stages." : "These are your trade's stages."} Rename them, change their order with the numbers, add one in an empty row, or tick Remove. The first stage must be Booked in and the last Handed over. A stage that still holds open jobs cannot be removed or moved to another group. At most {MAX_STAGES} stages.
           </p>
           <input type="hidden" name="count" value={rows.length} />
           <div className="hidden grid-cols-[3.5rem_1fr_1fr_11rem_4.5rem] gap-2 text-[0.75rem] font-semibold text-[var(--ink-muted)] md:grid">
@@ -169,7 +188,9 @@ export default async function StagesPage() {
               <input name={`label_${i}`} defaultValue={row.label} maxLength={40} placeholder={row.key ? "" : "New stage"} aria-label={`Name of stage ${i + 1}`} className={field} />
               <input name={`client_${i}`} defaultValue={row.clientLabel} maxLength={60} aria-label={`Client words for stage ${i + 1}`} className={field} />
               <select name={`phase_${i}`} defaultValue={row.phase} aria-label={`Group of stage ${i + 1}`} className={field}>
-                {STAGE_PHASES.map((phase) => (
+                {/* With an outside partner turns on the outside technician flow
+                    and stops client messages, so a trade does not get it. */}
+                {STAGE_PHASES.filter((phase) => phase !== "REFERRED" || row.phase === "REFERRED").map((phase) => (
                   <option key={phase} value={phase}>{PHASE_LABEL[phase]}</option>
                 ))}
               </select>

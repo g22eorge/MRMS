@@ -120,6 +120,11 @@ const REPAIR_LIKE_STAGES: readonly TradeStage[] = [
   { key: "collected", label: "Collected", clientLabel: "Collected", phase: "COMPLETED" },
 ];
 
+/** The same path in servicing words: a generator is serviced, not repaired. */
+const SERVICE_STAGES: readonly TradeStage[] = REPAIR_LIKE_STAGES.map((s) =>
+  s.key === "repair" ? { ...s, label: "Servicing", clientLabel: "Being serviced" } : s,
+);
+
 export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
   {
     key: "repair",
@@ -153,7 +158,7 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
     name: "Generator, power and medical equipment servicing",
     description: "Service and repair of generators, power equipment and clinic equipment.",
     words: { item: "equipment", items: "equipment", worker: "technician", workers: "technicians", module: "Service jobs" },
-    stages: REPAIR_LIKE_STAGES,
+    stages: SERVICE_STAGES,
     intakeFields: [
       { key: "equipmentType", label: "Equipment type", type: "text", required: true },
       { key: "brand", label: "Brand", type: "text" },
