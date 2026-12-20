@@ -69,9 +69,10 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
   },
 };
 
-export function JobStatusBadge({ status }: { status: JobStatus }) {
+/** `label`: a trade stage's name to show in place of the status word (lib/trades). */
+export function JobStatusBadge({ status, label }: { status: JobStatus; label?: string }) {
   const key = normalizeJobStatus(status);
-  const cfg = statusConfig[key];
+  const cfg = label ? { ...statusConfig[key], label } : statusConfig[key];
   return (
     <span
       title={cfg.help}

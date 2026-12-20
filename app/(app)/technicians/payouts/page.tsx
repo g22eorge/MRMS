@@ -32,7 +32,6 @@ type SearchParams = {
   sort?: string;
 };
 
-const statusOptionLabel = staffStatusWords();
 
 function parseMonth(monthParam?: string) {
   if (!monthParam) return null;
@@ -53,6 +52,7 @@ export default async function TechnicianPayoutsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { session, user, orgId, org } = await requireOrgSession();
+  const statusOptionLabel = staffStatusWords(org.tradeKey);
   if (!pageAdmits("/technicians/payouts", user)) redirect("/dashboard");
 
   const filters = await searchParams;

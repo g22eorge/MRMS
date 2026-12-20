@@ -76,7 +76,6 @@ function yearOptions(startYear: number, endYear: number) {
  */
 const OPEN_JOB_STATUSES = ACTIVE_JOB_STATUSES;
 
-const statusLabel = staffStatusWords();
 
 const deviceLabel: Record<string, string> = {
   PHONE_ANDROID: "Android phone",
@@ -197,6 +196,7 @@ export default async function ReportsPage({
   await requireModule(OrgModule.REPORTS);
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  const statusLabel = staffStatusWords(org.tradeKey);
   if (!pageAdmits("/reports", user)) redirect("/dashboard");
   // ADR-012: a person limited to a branch gets that branch's figures; anyone
   // else every branch, or the one picked with ?branch=<id> (checked here).

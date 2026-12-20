@@ -59,7 +59,6 @@ const ACTIVE_BOARD_STATUSES = [
   "READY_FOR_PICKUP",
 ];
 
-const statusOptionLabel = staffStatusWords();
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -91,7 +90,8 @@ export default async function TechniciansPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
+  const statusOptionLabel = staffStatusWords(org.tradeKey);
   const filters = await searchParams;
   const page = parsePage(filters.page);
   const pageSize = parsePageSize(filters.size);

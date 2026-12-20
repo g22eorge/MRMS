@@ -68,7 +68,6 @@ const addNoteSchema = z.object({
   body: z.string().min(2),
 });
 
-const statusOptionLabel = staffStatusWords();
 
 export default async function ClientDetailPage({
   params,
@@ -80,6 +79,7 @@ export default async function ClientDetailPage({
   const { id: ref } = await params;
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  const statusOptionLabel = staffStatusWords(org.tradeKey);
   const id = await recordId("client", ref, orgId);
   const hasJobs = (await getOrgModules(orgId)).has("JOBS");
   const canEdit = user.role === "ADMIN" || user.role === "OPS";

@@ -46,6 +46,8 @@ export type JobRow = {
   id: string;
   jobNumber: string;
   status: JobStatus;
+  /** The trade stage's name, for a business with trade stages (lib/trades). */
+  stageLabel?: string | null;
   deviceType: string;
   brand: string;
   model: string;
@@ -362,7 +364,7 @@ export function JobTable({
       key: "status",
       header: "Status",
       sortKey: "status",
-      cell: (job) => <JobStatusBadge status={job.status} />,
+      cell: (job) => <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} />,
     },
     ...(canSeeClient
       ? [{
@@ -582,7 +584,7 @@ export function JobTable({
                       )}
                     </p>
                     <div className="shrink-0">
-                      <JobStatusBadge status={job.status} />
+                      <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} />
                     </div>
                   </div>
                 </div>

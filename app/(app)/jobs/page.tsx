@@ -34,6 +34,8 @@ import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { readFailed } from "@/lib/read-failed";
 import { staffStatusWords } from "@/lib/trades/status-words";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { currentStage } from "@/lib/trades/stage-moves";
 type SearchParams = {
   branch?: string;
   status?: string;
@@ -58,7 +60,7 @@ type SearchParams = {
 };
 
 const jobListSelect = {
-  id: true, jobNumber: true, status: true, repairPath: true,
+  id: true, jobNumber: true, status: true, stageKey: true, repairPath: true,
   receivedAt: true, updatedAt: true, completedAt: true,
   clientBill: true, clientPaid: true, externalPaid: true,
   externalTechFee: true, externalTechBill: true,
@@ -75,7 +77,7 @@ const jobListSelect = {
 // server (AGENTS.md invariant). Drop `client` and `clientBill` from their query;
 // they keep only their own payout fields (externalTechFee/externalTechBill).
 const jobListSelectExternalTech = {
-  id: true, jobNumber: true, status: true, repairPath: true,
+  id: true, jobNumber: true, status: true, stageKey: true, repairPath: true,
   receivedAt: true, updatedAt: true, completedAt: true,
   clientPaid: true, externalPaid: true,
   externalTechFee: true, externalTechBill: true,
@@ -133,6 +135,7 @@ export default async function JobsPage({
   await assertModule(orgId, "JOBS");
   // Repair's status words, or a staged trade's phase words (lib/trades).
   const statusOptionLabel = staffStatusWords(org.tradeKey);
+  const orgTrade = await loadOrgTrade(orgId);
   const filters = await searchParams;
   const jobsError = (filters.error ?? "").trim();
   const q = (filters.q ?? "").trim();
@@ -331,6 +334,8 @@ export default async function JobsPage({
       id: job.id,
       jobNumber: job.jobNumber,
       status: job.status,
+      // A staged trade's rows name the stage (lib/trades); repair rows name the status.
+      stageLabel: orgTrade.stages ? currentStage(orgTrade.stages, job)?.label ?? null : null,
       deviceType: job.device?.deviceType ?? fallbackFields.deviceType ?? "OTHER",
       brand: job.device?.brand ?? fallbackFields.brand ?? "",
       model: job.device?.model ?? fallbackFields.model ?? "",
