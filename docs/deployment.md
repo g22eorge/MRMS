@@ -302,7 +302,7 @@ does the rest, and nothing is built on the server:
    server holds those files, not a checkout of the repository. Then over SSH:
    `docker compose pull`, `docker compose up -d --no-build`, wait for the
    containers to report healthy, and `prisma migrate status`. Step 3 lives in
-   `.github/workflows/deploy-to-server.yml`; `deploy.yml` calls it up to three
+   `.github/workflows/deploy-to-server.yml`; `deploy.yml` calls it up to five
    times (see below).
 
 It takes about 6 minutes (5m36s on the first run of this shape, 2026-11-23:
@@ -327,12 +327,19 @@ runner addresses, which are shared Azure addresses.
 So each attempt first checks, in a few seconds, that the server answers, and
 logs the runner's public address. When it does not answer, the attempt ends
 without touching the server and the next one starts on a fresh runner, up to
-three. An attempt that has copied files is never followed by another, because
+five (three until 20 December, when two runs met three silent runners in a
+row). An attempt that has copied files is never followed by another, because
 "Pull and restart" migrates the database and must run at most once.
 
 To find the block itself, look up an address from a failed attempt's log on the
 server: `sudo fail2ban-client status sshd`, `sudo cscli decisions list` if
 CrowdSec is installed, `sudo ufw status`, and the hosting panel's firewall.
+
+Addresses that got no answer on 20 December: 3.42.157.52, 172.178.107.6,
+3.41.210.73, 40.124.x.x, 3.41.210.72 and 3.42.157.145. Every runner on 3.41.x
+or 3.42.x failed that day, while 4.x, 20.x, 52.x, 128.x, 134.x and most 172.x
+runners answered at once. That points at a block by address range, not at the
+server being down: care answered on HTTPS throughout.
 
 `feat/postgres-docker-migration` is still in the trigger alongside
 `main`; deploys from every branch share one concurrency group, so two never
