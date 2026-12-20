@@ -491,6 +491,8 @@ type Props = {
   tradeStages?: readonly TradeStage[] | null;
   /** The trade's words for the item and the worker; absent for repair. */
   tradeWords?: TradeWords | null;
+  /** False for a trade whose jobs carry no item to hand over (clearing). */
+  tradeHasItem?: boolean;
   /** The answers given at intake, as label and value (lib/trades/intake). */
   intakeRows?: { key: string; label: string; value: string }[];
   /** The payment type picked first: Deposit for a trade that takes one at booking. */
@@ -679,7 +681,7 @@ type Props = {
   canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, intakeRows = [], defaultPaymentKind = "PAYMENT", orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, tradeSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
+export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, tradeHasItem = true, intakeRows = [], defaultPaymentKind = "PAYMENT", orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, tradeSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -816,6 +818,8 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   const hereStage = staged ? currentStage(tradeStages!, stageJob) : undefined;
   const primaryStage = staged ? primaryNextStage(tradeStages!, stageJob, permissionUser) : null;
   const workerWord = tradeWords?.worker ?? "technician";
+  // A clearing agent releases a consignment; there is nothing to hand over.
+  const handOverLabel = tradeHasItem ? "Hand over to client" : "Mark as released";
   const Worker = workerWord.charAt(0).toUpperCase() + workerWord.slice(1);
   // The work section is named for the trade's own checking stage (Design,
   // Assessment); a trade without one keeps it as plain notes.
@@ -964,7 +968,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   const mobilePrimaryAction = paymentDue
     ? { type: "pay" as const, label: "Take payment" }
     : canHandOver && primaryStatusAction
-      ? { type: "handover" as const, label: "Hand over to client" }
+      ? { type: "handover" as const, label: handOverLabel }
       : invoiceEligibleByStatus
         ? null
         : showQuotationAction
@@ -1046,7 +1050,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
     REFERRED: "Record who it was sent to and why",
     AWAITING_APPROVAL: "Record client approval decision",
     IN_REPAIR: "Update repair log and progress",
-    READY_FOR_PICKUP: "Hand over to client",
+    READY_FOR_PICKUP: handOverLabel,
     COMPLETED: "Archive and invoice follow-up only",
     CLOSED: "No further workflow action",
   };
@@ -2783,7 +2787,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                     : "rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[0.75rem] font-bold text-black shadow-md shadow-[var(--accent)]/20 transition active:scale-[0.98] disabled:opacity-60"
                 }
               >
-                {canHandOver ? "Hand over to client" : prettyEnum(status)}
+                {canHandOver ? handOverLabel : prettyEnum(status)}
               </button>
             ))}
           </div>

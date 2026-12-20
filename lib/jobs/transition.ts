@@ -10,6 +10,8 @@ import { notifyApprovalNeeded, notifyStatusChange } from "@/lib/notifications";
 import { clientDisplayName } from "@/lib/client-name";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { currentStage, stageForStatus } from "@/lib/trades/stage-moves";
 
 /**
  * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
@@ -206,7 +208,7 @@ export async function transitionJob(input: {
   const { orgId, jobId, to, actor } = input;
   const job = await prisma.job.findFirst({
     where: { id: jobId, orgId },
-    select: { id: true, jobNumber: true, status: true, clientBill: true, completedAt: true, workDone: true, diagnosisNotes: true, externalDiagnosis: true },
+    select: { id: true, jobNumber: true, status: true, stageKey: true, clientBill: true, completedAt: true, workDone: true, diagnosisNotes: true, externalDiagnosis: true },
   });
   if (!job) return { ok: false, error: "Job not found" };
   if (job.status === to) return { ok: true, from: job.status, to };
@@ -216,6 +218,10 @@ export async function transitionJob(input: {
   if (refusal === "FORBIDDEN") return { ok: false, error: "You do not have permission for this status change" };
 
   const data = await jobTransitionFields(orgId, job, to, input.facts);
+  // A business with trade stages keeps the job on the stage of its new status
+  // (lib/trades), so the job page, client words and the next move agree.
+  const stage = await landingStage(orgId, job, to);
+  if (stage) data.stageKey = stage.to;
   // Only from the status read above: a second move at the same moment finds
   // it changed and stops, so the client hears once (finding 75).
   const claimed = await prisma.job.updateMany({ where: { id: jobId, orgId, status: job.status }, data });
@@ -235,6 +241,7 @@ export async function transitionJob(input: {
     to,
     actorUserId: actor.id,
     mayNameClient: actor.role !== "TECHNICIAN_EXTERNAL",
+    stage: stage ?? undefined,
   });
   return { ok: true, from: job.status, to };
 }
@@ -255,4 +262,21 @@ async function draftRepairLog(
   sentences.push(parts.length > 0 ? `Parts fitted: ${parts.join(", ")}.` : "No parts recorded as fitted.");
   const draft = sentences.join(" ").trim();
   return draft.length > 0 ? draft.slice(0, 1000) : null;
+}
+
+/**
+ * For a business with trade stages: the stage a move by status lands on, with
+ * the stage it leaves, for the job's history. Null for repair, or when no
+ * stage sits on that status.
+ */
+export async function landingStage(
+  orgId: string,
+  job: { status: JobStatus; stageKey?: string | null },
+  to: JobStatus,
+): Promise<{ from: string | null; to: string } | null> {
+  const trade = await loadOrgTrade(orgId).catch(() => null);
+  if (!trade?.stages) return null;
+  const here = currentStage(trade.stages, { status: job.status, stageKey: job.stageKey ?? null });
+  const landing = stageForStatus(trade.stages, { status: job.status, stageKey: job.stageKey ?? null }, to);
+  return landing ? { from: here?.key ?? null, to: landing.key } : null;
 }

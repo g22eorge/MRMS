@@ -705,6 +705,7 @@ export default async function JobDetailPage({
       tradeStages={orgTrade.stages}
       defaultPaymentKind={depositDue ? "DEPOSIT" : "PAYMENT"}
       tradeWords={orgTrade.template.key === "repair" ? null : orgTrade.template.words}
+      tradeHasItem={orgTrade.template.hasItem}
       intakeRows={intakeAnswerRows(orgTrade.template.intakeFields, job.intakeDetails)}
       orgBaseCurrency={org.baseCurrency}
       supportedCurrencies={org.supportedCurrencies}

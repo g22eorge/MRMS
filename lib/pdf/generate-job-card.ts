@@ -155,7 +155,13 @@ export async function generateJobCardBuffer(
     statusQrDataUrl,
     estimatedCost,
     expectedBy,
-    collectionTerms: collectionTerms(branding.termsText),
+    // A trade whose jobs carry no item (clearing) prints no collection terms.
+    collectionTerms: collectionTerms(
+      branding.termsText,
+      orgTrade && orgTrade.template.key !== DEFAULT_TRADE_KEY
+        ? orgTrade.template.hasItem ? { item: orgTrade.template.words.item, items: orgTrade.template.words.items } : null
+        : undefined,
+    ),
     trackingUrl: trackingUrl || null,
     trade,
   });

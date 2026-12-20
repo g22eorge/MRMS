@@ -2,6 +2,7 @@
 import { roundMoney } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 import { printedDeviceName } from "@/lib/jobs/device-name";
+import { tradeWorkspace } from "@/lib/trades/workspace";
 
 /**
  * Turn a repair job into invoice lines.
@@ -62,7 +63,13 @@ const SOFTWARE_SERVICES: Array<[keyof JobForLines, string]> = [
 ];
 
 /** What to call the labour line, using whatever the job actually tells us. */
-export function jobServiceDescription(job: JobForLines): string {
+export function jobServiceDescription(job: JobForLines, lineWord?: string | null): string {
+  // A trade's job (lib/trades) keeps its item word as the brand and its main
+  // answer (Suit, a plate number) as the model: "Tailoring, Suit".
+  if (lineWord) {
+    const main = (job.model ?? "").trim();
+    return main ? `${lineWord}, ${main}` : lineWord;
+  }
   const device = printedDeviceName(job.brand, job.model);
 
   if (job.serviceType === "SOFTWARE") {
@@ -137,6 +144,8 @@ export function buildJobInvoiceLines(params: {
   vatRate: number;
   currency: string;
   parts: PartUsage[];
+  /** The trade's word for the work (lib/trades/workspace); none for repair. */
+  lineWord?: string | null;
 }): JobLineInput[] {
   const { job, clientBill, vatApplicable, vatRate, currency, parts } = params;
   if (!Number.isFinite(clientBill) || clientBill <= 0) return [];
@@ -174,7 +183,7 @@ export function buildJobInvoiceLines(params: {
   const serviceTotal = roundMoney(exVat - partsSubtotal, currency);
   if (serviceTotal > 0) {
     lines.push({
-      description: jobServiceDescription(job),
+      description: jobServiceDescription(job, params.lineWord),
       quantity: 1,
       unitPrice: serviceTotal,
       lineTotal: serviceTotal,
@@ -231,7 +240,9 @@ export async function syncJobInvoiceLines(
   }
 
   const parts = await partsUsedOnJob(tx, { orgId, jobId: job.id });
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } }).catch(() => null);
   const lines = buildJobInvoiceLines({
+    lineWord: tradeWorkspace(org?.tradeKey)?.lineWord ?? null,
     job,
     clientBill,
     vatApplicable: job.vatApplicable ?? vatDefaultApplicable,

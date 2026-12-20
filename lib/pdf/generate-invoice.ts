@@ -1,5 +1,6 @@
 import { printedCustomerName } from "@/lib/documents/printed-customer";
 import { invoiceTerms } from "@/lib/quote-terms";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { createElement } from "react";
 import { amountInWords } from "@/lib/amount-in-words";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -205,7 +206,7 @@ export async function generateInvoiceBuffer(
     currency,
     // Invoice terms, not the quotation wording stored in Branding: payment,
     // ownership until paid, and the repair clauses that still apply.
-    termsText: invoiceTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline }),
+    termsText: invoiceTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, trade: orgId ? (await loadDocTrade(orgId)).terms : null }),
     footerText: normalizedFooterText,
     // No terms row: "Net 30 days" was the quotation's validity, and the printed
     // terms already say an invoice with no due date is due on receipt (AI2a).

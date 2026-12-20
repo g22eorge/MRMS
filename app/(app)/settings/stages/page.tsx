@@ -14,7 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { stagesFromForm, type StageFormRow } from "@/lib/trades/stage-edit";
 import { STAGE_PROBLEMS, stageListProblems } from "@/lib/trades/stage-rules";
-import { MAX_STAGES, PHASE_LABEL, STAGE_PHASES } from "@/lib/trades/templates";
+import { MAX_CUSTOM_FIELDS, MAX_STAGES, PHASE_LABEL, STAGE_PHASES } from "@/lib/trades/templates";
+import { INTAKE_TYPES, INTAKE_TYPE_LABEL, intakeFieldsFromForm } from "@/lib/trades/intake-edit";
 
 /**
  * A business's own job stages (trade templates, step 7). It starts from its
@@ -95,6 +96,33 @@ async function resetStagesAction() {
   redirect(flash(PATH, "Stages are back to your trade's own"));
 }
 
+/** A custom trade's own intake questions ("Something else" promises them at sign up). */
+async function saveIntakeAction(formData: FormData) {
+  "use server";
+  const { user, orgId } = await adminSession();
+  const trade = await loadOrgTrade(orgId);
+  if (!trade.template.custom) redirect(PATH);
+  const rows = Array.from({ length: MAX_CUSTOM_FIELDS }, (_, i) => ({
+    label: String(formData.get(`q_label_${i}`) ?? ""),
+    type: String(formData.get(`q_type_${i}`) ?? "text"),
+    required: formData.get(`q_required_${i}`) === "on",
+    keep: formData.get(`q_keep_${i}`) === "on",
+  }));
+  const fields = intakeFieldsFromForm(rows);
+  if (fields.length === 0) redirect(flashError(PATH, "Keep at least one question: the first names what each job is about."));
+  await prisma.organization.update({ where: { id: orgId }, data: { intakeFields: fields } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "ORG_INTAKE_SAVED",
+    summary: `Intake questions: ${fields.map((f) => f.label).join(", ")}`,
+  });
+  revalidatePath("/", "layout");
+  redirect(flash(PATH, "Questions saved"));
+}
+
 export default async function StagesPage() {
   const { user, orgId } = await requireOrgSession();
   if (!pageAdmits("/settings/stages", user)) redirect("/settings");
@@ -159,6 +187,42 @@ export default async function StagesPage() {
           </div>
         </div>
       </form>
+
+      {trade.template.custom ? (
+        <form action={saveIntakeAction} className={cardClass}>
+          <p className={cardHead}>Questions asked when a job is booked in</p>
+          <div className="space-y-3 px-4 py-3">
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              Write the questions your staff answer for each new job. The first one names what the job is about and is always asked. Tick Keep to save the answer on the client, so their next job starts filled in. At most {MAX_CUSTOM_FIELDS} questions; clear a row to remove it.
+            </p>
+            <div className="hidden grid-cols-[1fr_9rem_6rem_5rem] gap-2 text-[0.75rem] font-semibold text-[var(--ink-muted)] md:grid">
+              <span>Question</span>
+              <span>Answer</span>
+              <span>Must answer</span>
+              <span>Keep</span>
+            </div>
+            {Array.from({ length: MAX_CUSTOM_FIELDS }, (_, i) => trade.template.intakeFields?.[i]).map((q, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2 border-b border-[var(--line)] pb-3 md:grid-cols-[1fr_9rem_6rem_5rem] md:border-0 md:pb-0">
+                <input name={`q_label_${i}`} defaultValue={q?.label ?? ""} maxLength={40} placeholder={i === 0 ? "Item" : "New question"} aria-label={`Question ${i + 1}`} className={field} />
+                <select name={`q_type_${i}`} defaultValue={q?.type ?? "text"} aria-label={`Answer to question ${i + 1}`} className={field}>
+                  {INTAKE_TYPES.map((t) => (
+                    <option key={t} value={t}>{INTAKE_TYPE_LABEL[t]}</option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                  <input type="checkbox" name={`q_required_${i}`} defaultChecked={i === 0 || Boolean(q?.required)} disabled={i === 0} /> Must
+                </label>
+                <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                  <input type="checkbox" name={`q_keep_${i}`} defaultChecked={Boolean(q?.keepOnClient)} /> Keep
+                </label>
+              </div>
+            ))}
+            <div className="flex justify-end">
+              <SubmitButton>Save questions</SubmitButton>
+            </div>
+          </div>
+        </form>
+      ) : null}
 
       {trade.ownStages ? (
         <form action={resetStagesAction} className={cardClass}>

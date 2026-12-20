@@ -28,7 +28,7 @@ import { ClientProfileCard } from "@/components/clients/ClientProfileCard";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
-import { tradeTemplate } from "@/lib/trades/templates";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { tradeWorkspace } from "@/lib/trades/workspace";
 import { prefillKeptAnswers } from "@/lib/trades/intake";
 import { branchLimit, branchWhere } from "@/lib/branches/scope";
@@ -189,7 +189,8 @@ export default async function ClientDetailPage({
   const recordHref = `/clients/${shortId(id)}`;
 
   // The trade's details kept on the client (lib/trades): measurements, a vehicle.
-  const keptTemplate = tradeTemplate(org.tradeKey);
+  // The org's own trade, so a custom trade's own questions count too.
+  const keptTemplate = (await loadOrgTrade(orgId)).template;
   const keptFields = (keptTemplate.intakeFields ?? []).filter((f) => f.keepOnClient);
   const keptTitle = tradeWorkspace(org.tradeKey)?.keptTitle ?? "Details kept for the next job";
   const keptAnswers = prefillKeptAnswers(keptFields, {}, (clientData as { tradeDetails?: unknown }).tradeDetails);
@@ -200,7 +201,7 @@ export default async function ClientDetailPage({
     const { user: currentUser, orgId: keptOrgId, org: keptOrg } = await requireOrgSession();
     assertOrgCanMutate({ access: keptOrg.access, userRole: currentUser.role, userAccessMode: currentUser.accessMode, kind: "GENERAL" });
     if (!can.createJob(currentUser)) return;
-    const template = tradeTemplate(keptOrg.tradeKey);
+    const template = (await loadOrgTrade(keptOrgId)).template;
     const fields = (template.intakeFields ?? []).filter((f) => f.keepOnClient);
     const answers: Record<string, string> = {};
     for (const f of fields) {

@@ -62,6 +62,8 @@ model Organization {
   /// stages a job walks through, the words on screen and the intake questions.
   /// Every business from before trades existed is a repair business.
   tradeKey             String                @default("repair")
+  /// A custom trade's own intake questions (lib/trades/intake-edit); null uses the trade's.
+  intakeFields         Json?
 
   // Flutterwave subscription tracking
   billingStatus     OrgBillingStatus @default(TRIALING)
@@ -77,14 +79,14 @@ model Organization {
   aiModel String?
 
   // Multi-currency
-  baseCurrency        String @default("UGX")
+  baseCurrency           String    @default("UGX")
   /// Books closed up to and including this instant (the end of the last closed
   /// day). Nothing posts, reverses or voids on or before it. Null: none closed.
-  booksLockedThrough  DateTime?
+  booksLockedThrough     DateTime?
   /// Document links (app/doc/[token]) made before this instant no longer open:
   /// how a business cancels links it sent. Null: every unexpired link opens.
   documentLinksValidFrom DateTime?
-  supportedCurrencies String @default("UGX") // comma-separated ISO currency codes
+  supportedCurrencies    String    @default("UGX") // comma-separated ISO currency codes
 
   // Client comms: append the public job-tracking link (/status/[jobNumber])
   // to intake + status-change WhatsApp messages. Default ON; an org opts out
@@ -2626,19 +2628,19 @@ model StockTransferItem {
 }
 
 model SupplierPrice {
-  id                 String    @id @default(cuid())
+  id                 String         @id @default(cuid())
   orgId              String
   supplierId         String
   partId             String?
   sku                String?
   description        String
-  unitCost           Decimal   @db.Decimal(18, 2)
-  currency           String    @default("UGX")
+  unitCost           Decimal        @db.Decimal(18, 2)
+  currency           String         @default("UGX")
   /// Units of base currency per 1 unit of `currency`, snapshotted when the row
   /// was written. Null means the row is already in base currency. Never look up
   /// a live rate at render time: an old document would change value every time
   /// someone opened it.
-  exchangeRateToBase Decimal?  @db.Decimal(12, 6)
+  exchangeRateToBase Decimal?       @db.Decimal(12, 6)
   minQuantity        Int?
   leadTimeDays       Int?
   /// New, refurbished or used. Null for older prices and parts where it does not matter.
@@ -2649,9 +2651,9 @@ model SupplierPrice {
   source             PriceSource?
   /// Who sent it or which list it came from, such as "Redington list, November 2026".
   sourceNote         String?
-  validFrom          DateTime  @default(now())
+  validFrom          DateTime       @default(now())
   validTo            DateTime?
-  createdAt          DateTime  @default(now())
+  createdAt          DateTime       @default(now())
 
   @@index([orgId, supplierId, validFrom])
   @@index([partId, validFrom])

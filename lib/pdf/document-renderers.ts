@@ -1,4 +1,5 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { createElement } from "react";
 
 import { amountInWords } from "@/lib/amount-in-words";
@@ -193,7 +194,7 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
     paymentMade: formatMoney(paidAmount, currency),
     balanceDue: formatMoney(balanceDue, currency),
     currency,
-    termsText: invoiceTerms(branding.termsText, invoice.jobId ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline }),
+    termsText: invoiceTerms(branding.termsText, invoice.jobId ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline, trade: (await loadDocTrade(orgId)).terms }),
     footerText: branding.footerText ?? "",
     // Without this the Payment To block is missing, so an invoice downloaded from
     // Documents carried no bank details while the same invoice generated from the
@@ -253,6 +254,7 @@ export async function renderQuotationPdf(
   const validUntil = quotation.validUntil ?? new Date(issuedAt.getTime() + branding.quoteValidityDays * 86400000);
   const currency = quotation.currency;
   const address = [branding.companyAddressLine1, branding.companyAddressLine2].filter(Boolean).join("\n");
+  const docTrade = await loadDocTrade(orgId);
   const lineItems: EagleInfoLineItem[] = quotation.items.length > 0
     ? quotation.items.map((item) => ({
         name: item.description,
@@ -263,7 +265,7 @@ export async function renderQuotationPdf(
       }))
     : [{
         name: quotation.job
-          ? `Repair quote - ${quotation.job.jobNumber} ${printedDeviceName(quotation.job.brand, quotation.job.model)}`
+          ? `${docTrade.quote} - ${quotation.job.jobNumber} ${docTrade.repair ? printedDeviceName(quotation.job.brand, quotation.job.model) : (quotation.job.model ?? "")}`.trim()
           : quotation.lead?.interest ?? "Quotation",
         quantity: 1,
         rate: formatMoney(quotation.totalAmount, currency),
@@ -306,7 +308,7 @@ export async function renderQuotationPdf(
     showBalance: false,
     acceptanceLine: true,
     notes: [
-      quotation.job ? `Job: ${quotation.job.jobNumber} - ${printedDeviceName(quotation.job.brand, quotation.job.model)}` : null,
+      quotation.job ? `Job: ${quotation.job.jobNumber} - ${docTrade.repair ? printedDeviceName(quotation.job.brand, quotation.job.model) : (quotation.job.model ?? "")}` : null,
       quotation.job?.issueDescription ? `Issue: ${quotation.job.issueDescription}` : null,
       quotation.lead?.interest ? `Interest: ${quotation.lead.interest}` : null,
       quotation.notes,
@@ -314,7 +316,7 @@ export async function renderQuotationPdf(
     paymentTo: null,
     // Repair quote vs sales quote get concise, relevant terms (unless the org
     // wrote its own). A quote linked to a job is a repair; otherwise a sale.
-    termsText: quotationTerms(branding.termsText, quotation.job ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays }),
+    termsText: quotationTerms(branding.termsText, quotation.job ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: docTrade.terms }),
     promo: defaultQuotationPromo(branding.companyName),
   });
   try {

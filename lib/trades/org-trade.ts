@@ -12,6 +12,7 @@ import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } f
 import { staffStatusWords } from "./status-words";
 import { clientStatusLabel, clientWordsFor } from "./client-words";
 import { tradeWorkspace } from "./workspace";
+import { readIntakeFields } from "./intake-edit";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -34,8 +35,12 @@ export function stagesFromRows(
 export function resolveOrgTrade(
   tradeKey: string | null | undefined,
   rows: Parameters<typeof stagesFromRows>[0],
+  /** A custom trade's own intake questions (lib/trades/intake-edit), as saved. */
+  ownIntake?: unknown,
 ): OrgTrade {
-  const template = tradeTemplate(tradeKey);
+  const base = tradeTemplate(tradeKey);
+  const intake = base.custom ? readIntakeFields(ownIntake) : null;
+  const template = intake ? { ...base, intakeFields: intake } : base;
   if (template.stages === null) return { template, stages: null, ownStages: false };
   if (rows.length > 0) return { template, stages: stagesFromRows(rows), ownStages: true };
   return { template, stages: template.stages, ownStages: false };
@@ -46,10 +51,11 @@ export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
     where: { id: orgId },
     select: {
       tradeKey: true,
+      intakeFields: true,
       jobStages: { select: { key: true, label: true, clientLabel: true, phase: true, position: true } },
     },
   });
-  return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? []);
+  return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? [], org?.intakeFields);
 }
 
 /** The stage a new job starts in, or null for repair, whose jobs need none. */
@@ -83,4 +89,23 @@ export async function loadJobClientView(orgId: string, jobId: string, status: st
     words: clientWordsFor(trade.template),
     statusLabel: clientStatusLabel(trade.stages, { status, stageKey: job?.stageKey ?? null }),
   };
+}
+
+/**
+ * What the business's documents call a job's work (lib/trades): repair keeps
+ * "Repair quote", "Repair job" and "Repair handover"; another trade says
+ * "Quote", "Job" and "Handover", and its terms speak of the work in general.
+ */
+export async function loadDocTrade(orgId: string): Promise<{
+  repair: boolean;
+  quote: string;
+  job: string;
+  handover: string;
+  terms: { warranty: boolean } | null;
+}> {
+  const trade = await loadOrgTrade(orgId).catch(() => resolveOrgTrade(null, []));
+  const repair = trade.template.stages === null;
+  return repair
+    ? { repair, quote: "Repair quote", job: "Repair job", handover: "Repair handover", terms: null }
+    : { repair, quote: "Quote", job: "Job", handover: "Handover", terms: { warranty: trade.template.warranty } };
 }

@@ -1,4 +1,5 @@
 import { recordAudit } from "@/lib/audit/record";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { OutboundMessageType } from "@prisma/client";
 import { createElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -231,8 +232,9 @@ async function renderReceiptPDF(
       select: { receiptNumber: true },
     });
     const currency = normalizeCurrency(payment.currency ?? "", "");
+    const docTrade = await loadDocTrade(orgId);
     const forLabel = payment.invoice?.job?.jobNumber
-      ? `Repair job ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
+      ? `${docTrade.job} ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
       : payment.sale?.saleNumber
         ? `Sale ${payment.sale.saleNumber}`
         : payment.invoice?.invoiceNumber
@@ -289,6 +291,7 @@ async function renderReceiptPDF(
       vatLabel = payment.sale.taxApplicable ? money(payment.sale.vatAmount) : null;
     }
     const element = createElement(PaymentReceiptDocument as never, {
+      tradeTerms: docTrade.terms,
       branding: { ...branding, companyLogoUrl: logoUrl ?? null },
       receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
       receivedAt: (payment.receivedAt ? formatEATDocDateTime(payment.receivedAt) : ""),

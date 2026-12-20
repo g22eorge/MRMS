@@ -127,7 +127,26 @@ export type TermsContext = {
   validityDays?: number | null;
   /** A receipt for part of the money: ownership has not passed yet. */
   hasBalance?: boolean;
+  /**
+   * A business in a trade other than repair (lib/trades): its work is not a
+   * repair of a device, so the job terms speak of the work in general, and
+   * say nothing of warranty where the trade gives none.
+   */
+  trade?: { warranty: boolean } | null;
 };
+
+const WORK_HEAD = "The work:";
+
+const TRADE_QUOTE_LINES = [
+  "Work starts only after you approve the quoted price.",
+  "Availability of materials may affect the timeline and the final cost.",
+  "Changes you ask for after approval may change the price and the timeline.",
+];
+
+const TRADE_INVOICE_LINES = [
+  "Changes agreed after the quotation may change the final amount.",
+  "Items not collected after notice may attract storage fees.",
+];
 
 /** "SMC LIMITED" reads as "SMC Limited"; short acronyms stay in capitals. */
 function legalSuffix(tagline: string): string {
@@ -184,7 +203,7 @@ export function quotationTerms(
     `It is valid for ${days} days from the date of issue. Prices may change after that.`,
     kind === "SALE" ? "Goods are ordered only once you accept it." : "Work starts only once you accept it.",
   ];
-  const repairs = [REPAIRS_HEAD, ...REPAIR_QUOTE_LINES];
+  const repairs = ctx.trade ? [WORK_HEAD, ...TRADE_QUOTE_LINES] : [REPAIRS_HEAD, ...REPAIR_QUOTE_LINES];
   const goods = [GOODS_HEAD, ...GOODS_QUOTE_LINES];
   const payment = [
     "Payment and ownership:",
@@ -214,7 +233,9 @@ export function invoiceTerms(
     "Ownership:",
     ownership(ctx, "this invoice is paid in full"),
   ];
-  if (kind !== "SALE") {
+  if (kind !== "SALE" && ctx.trade) {
+    lines.push(WORK_HEAD, ...TRADE_INVOICE_LINES);
+  } else if (kind !== "SALE") {
     lines.push(
       REPAIRS_HEAD,
       "Hidden or pre-existing faults may affect the outcome of a repair.",
@@ -247,7 +268,11 @@ export function receiptTerms(
   ctx: TermsContext = {},
 ): string {
   if (!isShippedDefaultTerms(brandingTerms)) return (brandingTerms ?? "").trim();
-  const lines = ["Keep this receipt: it is your proof of payment and is needed for any warranty claim."];
+  const lines = [
+    ctx.trade && !ctx.trade.warranty
+      ? "Keep this receipt: it is your proof of payment."
+      : "Keep this receipt: it is your proof of payment and is needed for any warranty claim.",
+  ];
   if (ctx.hasBalance) lines.push(ownership(ctx, "the balance is paid in full"));
   if (kind !== "REPAIR") lines.push("Goods are not returnable except under warranty or by prior agreement.");
   lines.push("This is a computer-generated receipt and is valid without a signature.");

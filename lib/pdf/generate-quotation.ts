@@ -14,6 +14,7 @@ import { QuotationTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templa
 import { prisma } from "@/lib/prisma";
 
 import { quotationTerms } from "@/lib/quote-terms";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { defaultQuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 import { printedDeviceName } from "@/lib/jobs/device-name";
 export type GenerateQuotationResult =
@@ -132,7 +133,7 @@ export async function generateQuotationBuffer(
     notes: compactListText(job.clientConversationNote, 180),
     status: prettyEnum(job.status),
     currency,
-    termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays }),
+    termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: orgId ? (await loadDocTrade(orgId)).terms : null }),
     paymentTerms: branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt",
     dueDate: formatEATDocDate(dueDate),
     promo: defaultQuotationPromo(branding.companyName),

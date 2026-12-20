@@ -10,6 +10,7 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { portalSectionDenied } from "@/lib/portal/sections";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { pdfAttachmentResponse, safePdfFilename, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
@@ -60,8 +61,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
     prisma.receipt.findFirst({ where: { orgId: session.org.id, paymentId: payment.id }, select: { receiptNumber: true } }),
   ]);
   const currency = normalizeCurrency(payment.currency, session.org.baseCurrency);
+  const docTrade = await loadDocTrade(session.org.id);
   const forLabel = payment.invoice?.job?.jobNumber
-    ? `Repair job ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
+    ? `${docTrade.job} ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
     : payment.invoice?.invoiceNumber
       ? `Invoice ${payment.invoice.invoiceNumber}`
       : payment.sale?.saleNumber
@@ -75,6 +77,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ paymentId: 
   const docBalance = parentOwed ? parentOwed.doc.owed : null;
 
   const element = createElement(PaymentReceiptDocument as never, {
+    tradeTerms: docTrade.terms,
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
     receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
     receivedAt: formatEATDocDateTime(payment.receivedAt),

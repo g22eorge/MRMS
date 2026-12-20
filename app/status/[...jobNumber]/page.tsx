@@ -15,6 +15,7 @@ import { pastEstimate } from "@/lib/jobs/estimate";
 import { approvalStepFor } from "@/lib/trades/approval-step";
 import { approveStageFromStatusLink } from "@/lib/trades/client-approval";
 import { tradeWorkspace } from "@/lib/trades/workspace";
+import { formatMoney, normalizeCurrency } from "@/lib/currency";
 
 export const dynamic = "force-dynamic";
 
@@ -200,6 +201,29 @@ export default async function PublicStatusPage({
   const workspace = trade ? tradeWorkspace(trade.template.key) : null;
   const approval = tradeStages && workspace ? approvalStepFor(tradeStages, workspace.clientApproves, job) : null;
   const { approved, approval: approvalError } = await searchParams;
+  // What the client approves: the pictures the business marked for them (the
+  // proof or design) and the price of the quotation they were sent.
+  const [approvalPhotos, approvalQuote, approvalJob] = approval
+    ? await Promise.all([
+        prisma.photo.findMany({
+          where: { job: { jobNumber }, visibility: "CLIENT" },
+          orderBy: { uploadedAt: "desc" },
+          take: 4,
+          select: { id: true, label: true },
+        }),
+        prisma.quotation.findFirst({
+          where: { job: { jobNumber }, status: "SENT", convertedToInvoiceId: null },
+          orderBy: { createdAt: "desc" },
+          select: { quoteNumber: true, totalAmount: true, currency: true },
+        }),
+        prisma.job.findUnique({ where: { jobNumber }, select: { clientBill: true, org: { select: { baseCurrency: true } } } }),
+      ])
+    : [[], null, null];
+  const approvalPrice = approvalQuote
+    ? formatMoney(Number(approvalQuote.totalAmount), normalizeCurrency(approvalQuote.currency, approvalJob?.org?.baseCurrency ?? "UGX"))
+    : approvalJob?.clientBill
+      ? formatMoney(approvalJob.clientBill, normalizeCurrency(approvalJob.org?.baseCurrency, "UGX"))
+      : null;
   const itemWord = trade ? clientWordsFor(trade.template).item : "device";
   const steps: readonly { key: string; label: string; desc?: string }[] = staged ? staged.steps : STATUS_STEPS;
   const stepIndex = staged ? staged.index : STATUS_STEP_INDEX[job.status] ?? 0;
@@ -318,6 +342,22 @@ export default async function PublicStatusPage({
             <form action={approveStageAction} className="px-5 py-4 border-b border-gray-100 bg-emerald-50/60 space-y-2">
               <input type="hidden" name="jobNumber" value={job.jobNumber} />
               <p className="text-[0.75rem] font-bold text-emerald-700">{approval.current.clientLabel}</p>
+              {approvalPhotos.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {approvalPhotos.map((p) => (
+                    <a key={p.id} href={`/api/photos/${p.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-gray-200 bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a private photo streamed by its own route */}
+                      <img src={`/api/photos/${p.id}`} alt={p.label ?? "Proof"} className="h-32 w-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              ) : null}
+              {approvalPrice ? (
+                <p className="text-sm text-gray-800">
+                  Price: <span className="font-semibold">{approvalPrice}</span>
+                  {approvalQuote ? <span className="text-gray-500"> (quotation {approvalQuote.quoteNumber})</span> : null}
+                </p>
+              ) : null}
               <p className="text-sm text-gray-700">Happy with it? Approve here and we will go ahead. If you want changes, call or message us instead.</p>
               {approvalError ? <p className="text-sm text-red-600">{approvalError}</p> : null}
               <button type="submit" className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700">

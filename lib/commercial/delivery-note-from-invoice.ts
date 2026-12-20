@@ -1,4 +1,5 @@
 import { branchForNewRecord } from "@/lib/branches/scope";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { prisma } from "@/lib/prisma";
@@ -63,8 +64,11 @@ export async function createDeliveryNoteFromInvoice(params: {
     return { ok: true, deliveryNoteId: recent.id, deliveryNoteNumber: recent.deliveryNoteNumber ?? "", duplicate: true };
   }
 
-  const fallbackDescription = invoice.job
-    ? `Repair handover for ${invoice.job.jobNumber} (${printedDeviceName(invoice.job.brand, invoice.job.model)})`
+  const docTrade = invoice.job ? await loadDocTrade(orgId) : null;
+  const fallbackDescription = invoice.job && docTrade
+    ? docTrade.repair
+      ? `Repair handover for ${invoice.job.jobNumber} (${printedDeviceName(invoice.job.brand, invoice.job.model)})`
+      : `${docTrade.handover} for ${invoice.job.jobNumber}${invoice.job.model ? ` (${invoice.job.model})` : ""}`
     : invoice.subject ?? invoice.invoiceNumber;
   const items = invoice.lines.length > 0
     ? invoice.lines.map((line) => ({

@@ -1,6 +1,7 @@
 import type { CommunicationTemplate, OutboundMessageChannel } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 
 export function extractTemplateVariables(text: string): string[] {
   const set = new Set<string>();
@@ -20,6 +21,13 @@ export function renderTemplateText(text: string, variables: Record<string, strin
   });
 }
 
+/** Whether the business works in a trade other than repair (lib/trades). */
+async function speaksAnotherTrade(orgId: string): Promise<boolean> {
+  if (!orgId) return false;
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } });
+  return Boolean(org?.tradeKey && org.tradeKey !== DEFAULT_TRADE_KEY);
+}
+
 export async function getCommunicationTemplate(
   orgId: string,
   key: string,
@@ -27,10 +35,13 @@ export async function getCommunicationTemplate(
 ): Promise<CommunicationTemplate | null> {
   try {
     // Prefer org-scoped templates; fall back to global defaults (orgId = null).
-    return (
-      (await prisma.communicationTemplate.findFirst({ where: { orgId, key, channel } })) ??
-      (await prisma.communicationTemplate.findFirst({ where: { orgId: null, key, channel } }))
-    );
+    const own = await prisma.communicationTemplate.findFirst({ where: { orgId, key, channel } });
+    if (own) return own;
+    // The global defaults are written for repair ("we have your device"). A
+    // business in another trade (lib/trades) gets its built-in text, which
+    // speaks its trade, unless it wrote its own template above.
+    if (await speaksAnotherTrade(orgId)) return null;
+    return await prisma.communicationTemplate.findFirst({ where: { orgId: null, key, channel } });
   } catch (error) {
     // A failed lookup must not stop the message: the caller's built-in text
     // is used instead. Logged, so a real fault is not mistaken for "no template".

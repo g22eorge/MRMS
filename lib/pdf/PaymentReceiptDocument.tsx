@@ -9,6 +9,8 @@ import { receiptTerms } from "@/lib/quote-terms";
 import { methodWords } from "./pdf-text";
 
 type ReceiptProps = {
+  /** A business in another trade (lib/trades): its receipt terms. */
+  tradeTerms?: { warranty: boolean } | null;
   branding: {
     companyName: string;
     companyTagline?: string | null;
@@ -51,7 +53,7 @@ type ReceiptProps = {
   vatLabel?: string | null;
 };
 
-export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, method, reference, amountLabel, paidLabel, balanceLabel, forLabel, receivedBy, clientName, clientOrganization, clientPhone, clientAddress, clientAccountNumber, lineItems, docTotalLabel, subtotalLabel, discountLabel, vatLabel, amountWords }: ReceiptProps) {
+export function PaymentReceiptDocument({ tradeTerms = null, branding, receiptNumber, receivedAt, method, reference, amountLabel, paidLabel, balanceLabel, forLabel, receivedBy, clientName, clientOrganization, clientPhone, clientAddress, clientAccountNumber, lineItems, docTotalLabel, subtotalLabel, discountLabel, vatLabel, amountWords }: ReceiptProps) {
   const address = [branding.companyAddressLine1, branding.companyAddressLine2].filter(Boolean).join("\n");
 
   // Zero in the amount's currency (e.g. "UGX 600,000" -> "UGX 0") for the
@@ -139,6 +141,7 @@ export function PaymentReceiptDocument({ branding, receiptNumber, receivedAt, me
         companyName: branding.companyName,
         companyTagline: branding.companyTagline,
         hasBalance: Boolean(balanceLabel && /[1-9]/.test(balanceLabel)),
+        trade: tradeTerms,
       })}
     />
   );

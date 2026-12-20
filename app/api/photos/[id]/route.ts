@@ -7,6 +7,8 @@ import { getOrgSessionOptional } from "@/lib/org-context";
 import { maySeePhotos } from "@/lib/jobs/photo-access";
 import { getPortalApiSession } from "@/lib/portal-auth";
 import { streamPrivateBlob } from "@/lib/blob-storage";
+import { cookies } from "next/headers";
+import { statusPassCookieName, statusPassIsValid } from "@/lib/public-status-access";
 
 /**
  * Authenticated relay for a private repair photo. The blob itself is private
@@ -23,7 +25,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     where: { id },
     select: {
       url: true, storageKey: true, mimeType: true, visibility: true,
-      job: { select: { orgId: true, clientId: true, assignedToId: true, branchId: true } },
+      job: { select: { id: true, orgId: true, clientId: true, assignedToId: true, branchId: true } },
     },
   });
   if (!photo || !photo.job) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -57,6 +59,14 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     ) {
       authorised = true;
     }
+  }
+
+  // Status link path: a visitor who unlocked this job's status page with the
+  // last digits of its phone number sees the photos marked for the client (a
+  // printer's proof, a carpenter's design), as the page shows them to approve.
+  if (!authorised && photo.visibility === "CLIENT") {
+    const pass = (await cookies()).get(statusPassCookieName(photo.job.id))?.value;
+    if (statusPassIsValid(photo.job.id, pass)) authorised = true;
   }
 
   if (!authorised) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

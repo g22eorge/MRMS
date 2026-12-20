@@ -73,8 +73,17 @@ const DEFAULT_COLLECTION_TERMS = [
  * the lines of its terms that speak of collection or storage. Otherwise the
  * short default above.
  */
-export function collectionTerms(brandingTerms: string | null | undefined): string[] {
-  if (isShippedDefaultTerms(brandingTerms)) return DEFAULT_COLLECTION_TERMS;
+export function collectionTerms(
+  brandingTerms: string | null | undefined,
+  /** A business in another trade (lib/trades): its item, or null when its jobs carry none. */
+  trade?: { item: string; items: string } | null,
+): string[] {
+  if (trade === null) return [];
+  if (isShippedDefaultTerms(brandingTerms)) {
+    if (!trade) return DEFAULT_COLLECTION_TERMS;
+    const items = trade.items.charAt(0).toUpperCase() + trade.items.slice(1);
+    return [`Bring this card when you collect your ${trade.item}.`, `${items} not collected after notice may attract storage fees.`];
+  }
   const own = (brandingTerms ?? "")
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())

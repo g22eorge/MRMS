@@ -5,6 +5,12 @@ import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { afterJobTransition, jobTransitionFields } from "@/lib/jobs/transition";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { prisma } from "@/lib/prisma";
+import type { JobStatus } from "@prisma/client";
+import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
+import { notifyStageChange } from "@/lib/notifications";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { approvalStepFor } from "@/lib/trades/approval-step";
+import { currentStage } from "@/lib/trades/stage-moves";
 
 /**
  * A client approves their repair in the portal (owner 2026-12-08, finding 60).
@@ -17,7 +23,7 @@ import { prisma } from "@/lib/prisma";
 export type PortalApprovalResult = { ok: true; jobNumber: string } | { ok: false; error: string };
 
 const MOVE_SELECT = {
-  id: true, jobNumber: true, status: true, clientBill: true, completedAt: true, workDone: true,
+  id: true, jobNumber: true, status: true, stageKey: true, clientBill: true, completedAt: true, workDone: true,
   diagnosisNotes: true, externalDiagnosis: true, quotedAt: true, quotationNumber: true,
 } as const;
 
@@ -73,34 +79,56 @@ export async function startApprovedRepair(input: {
 
 async function moveToRepair(
   input: { orgId: string; clientId: string; portalUserName: string },
-  job: { id: string; jobNumber: string; status: "AWAITING_APPROVAL" | string; clientBill: number | null; completedAt: Date | null; workDone: string | null; diagnosisNotes: string | null; externalDiagnosis: string | null; quotationNumber: string | null },
+  job: { id: string; jobNumber: string; status: "AWAITING_APPROVAL" | string; stageKey: string | null; clientBill: number | null; completedAt: Date | null; workDone: string | null; diagnosisNotes: string | null; externalDiagnosis: string | null; quotationNumber: string | null },
   reason: string,
 ): Promise<PortalApprovalResult> {
   const { orgId } = input;
-  const data = await jobTransitionFields(orgId, { ...job, status: "AWAITING_APPROVAL" }, "IN_REPAIR");
+  // A business with trade stages moves on to the stage after the approval
+  // (lib/trades): an installer's job waits for materials, a printer's goes to
+  // print. Repair goes to In repair, as it always has.
+  const trade = await loadOrgTrade(orgId).catch(() => null);
+  const step = trade?.stages ? approvalStepFor(trade.stages, [currentStage(trade.stages, { status: "AWAITING_APPROVAL", stageKey: job.stageKey })?.key ?? ""], { status: "AWAITING_APPROVAL", stageKey: job.stageKey }) : null;
+  const to: JobStatus = step ? (step.next.phase as JobStatus) : "IN_REPAIR";
+  const data: Record<string, unknown> = await jobTransitionFields(orgId, { ...job, status: "AWAITING_APPROVAL" }, to);
+  if (step) {
+    data.stageKey = step.next.key;
+    // A move to a stage on the same status still records the client's yes.
+    data.clientApproved = true;
+    data.approvalDate = new Date();
+  }
   // Only from Awaiting approval: a second tap, or staff moving it at the same
   // moment, finds it moved and stops, so the client hears once.
   const claimed = await prisma.job.updateMany({
-    where: { id: job.id, orgId, clientId: input.clientId, status: "AWAITING_APPROVAL" },
+    where: { id: job.id, orgId, clientId: input.clientId, status: "AWAITING_APPROVAL", stageKey: job.stageKey },
     data,
   });
-  if (claimed.count === 0) return { ok: false, error: "This repair has already been decided." };
+  if (claimed.count === 0) return { ok: false, error: step ? "This has already been decided." : "This repair has already been decided." };
 
-  await afterJobTransition({
-    orgId,
-    jobId: job.id,
-    jobNumber: job.jobNumber,
-    from: "AWAITING_APPROVAL",
-    to: "IN_REPAIR",
-    actorUserId: null,
-    mayNameClient: true,
-    reason,
-  });
+  if (to !== "AWAITING_APPROVAL") {
+    await afterJobTransition({
+      orgId,
+      jobId: job.id,
+      jobNumber: job.jobNumber,
+      from: "AWAITING_APPROVAL",
+      to,
+      actorUserId: null,
+      mayNameClient: true,
+      reason,
+      stage: step ? { from: step.current.key, to: step.next.key } : undefined,
+    });
+  } else if (step) {
+    await writeJobStatusHistory({
+      orgId, jobId: job.id, fromStatus: "AWAITING_APPROVAL", toStatus: "AWAITING_APPROVAL", changedById: null, reason,
+      metadata: { fromStage: step.current.key, toStage: step.next.key },
+    }).catch(() => {});
+    await notifyStageChange(orgId, job.id, job.jobNumber, "AWAITING_APPROVAL").catch(() => {});
+  }
 
+  const landed = step ? step.next.label : "In repair";
   await alertStaff(orgId, {
     type: "QUOTATION_ACCEPTED",
-    title: "Repair approved by client",
-    message: `${input.portalUserName} approved ${job.quotationNumber ?? "the quotation"} for ${job.jobNumber} in the client portal. It is now In repair.`,
+    title: step ? "Approved by client" : "Repair approved by client",
+    message: `${input.portalUserName} approved ${job.quotationNumber ?? "the quotation"} for ${job.jobNumber} in the client portal. It is now at ${landed}.`,
     jobId: job.id,
   }).catch(() => {});
 
@@ -111,8 +139,8 @@ async function moveToRepair(
     entityType: "Job",
     entityId: job.id,
     action: "REPAIR_APPROVED_PORTAL",
-    summary: `${job.jobNumber} approved by portal user ${input.portalUserName}; moved to In repair`,
-    after: { status: "IN_REPAIR", clientApproved: true, quotationNumber: job.quotationNumber },
+    summary: `${job.jobNumber} approved by portal user ${input.portalUserName}; moved to ${landed}`,
+    after: { status: to, stageKey: step?.next.key ?? null, clientApproved: true, quotationNumber: job.quotationNumber },
   }).catch(() => {});
 
   return { ok: true, jobNumber: job.jobNumber };

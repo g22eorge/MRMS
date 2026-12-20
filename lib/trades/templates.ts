@@ -347,6 +347,8 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
       { key: "goods", label: "Goods", type: "text", required: true },
       { key: "port", label: "Port or border", type: "text" },
     ],
+    // Kept as the job's serial, so the job search finds a consignment by its bill.
+    identifierField: "billNumber",
     hasItem: false,
     warranty: false,
   },

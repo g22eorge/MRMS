@@ -63,6 +63,12 @@ export async function approveStageFromStatusLink(jobId: string): Promise<StatusA
     await notifyStageChange(job.orgId, job.id, job.jobNumber, job.status).catch(() => {});
   }
 
+  // The client's yes accepts the quotation they were shown, as accepting it in
+  // the portal does: quote follow ups stop and the lead behind it is won.
+  await acceptJobQuotation(job.orgId, job.id, now).catch((error) => {
+    console.error("[trades] accepting the quotation after a status link approval failed", { jobId: job.id, error });
+  });
+
   await alertStaff(job.orgId, {
     type: "QUOTATION_ACCEPTED",
     title: "Approved by client",
@@ -79,4 +85,23 @@ export async function approveStageFromStatusLink(jobId: string): Promise<StatusA
     after: { stageKey: step.next.key, status: to, clientApproved: true },
   }).catch(() => {});
   return { ok: true };
+}
+
+/** The job's open quotation, the one the client approved, marked accepted. */
+async function acceptJobQuotation(orgId: string, jobId: string, now: Date): Promise<void> {
+  const quotation = await prisma.quotation.findFirst({
+    where: { orgId, jobId, status: "SENT", convertedToInvoiceId: null },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, leadId: true },
+  });
+  if (!quotation) return;
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.quotation.updateMany({ where: { id: quotation.id, orgId, status: "SENT" }, data: { status: "ACCEPTED", acceptedAt: now } });
+    if (updated.count && quotation.leadId) {
+      await tx.lead.updateMany({
+        where: { id: quotation.leadId, orgId, status: { not: "WON" } },
+        data: { status: "WON", convertedAt: now, closedAt: null, lostReason: null },
+      });
+    }
+  });
 }

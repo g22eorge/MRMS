@@ -99,3 +99,19 @@ export function checkStageMove(
 export function mayCancel(job: StageJob, user: MoveUser): boolean {
   return !isFinished(job.status) && canTransitionJobStatus(user, "CLOSED");
 }
+
+/**
+ * The stage a job lands on when something moves it by status rather than by
+ * stage: a client's approval in the portal, an outside technician's move, a
+ * field handover. The stage it is on when that status already fits; else the
+ * first stage after it on that status; else the first stage on it anywhere.
+ * Delivered is finished, so it lands on the finishing stage. Null when no
+ * stage sits on that status (closing a job keeps its last stage).
+ */
+export function stageForStatus(stages: readonly TradeStage[], job: StageJob, to: JobStatus): TradeStage | null {
+  const phase: JobStatus = to === "DELIVERED" ? "COMPLETED" : (PHASE_OF_STATUS[to] ?? to);
+  const here = currentStage(stages, job);
+  if (here && here.phase === phase) return here;
+  const from = here ? stages.indexOf(here) + 1 : 0;
+  return stages.slice(from).find((s) => s.phase === phase) ?? stages.find((s) => s.phase === phase) ?? null;
+}

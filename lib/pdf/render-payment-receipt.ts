@@ -10,6 +10,7 @@ import { formatEATDocDateTime } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import type { DocumentPdfResult } from "@/lib/pdf/document-renderers";
 import { PaymentReceiptDocument } from "@/lib/pdf/PaymentReceiptDocument";
+import { loadDocTrade } from "@/lib/trades/org-trade";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
 import { prisma } from "@/lib/prisma";
@@ -82,8 +83,9 @@ export async function renderPaymentReceiptPdf(
     select: { receiptNumber: true },
   });
   const currency = normalizeCurrency(payment.currency, opts.baseCurrency);
+  const docTrade = await loadDocTrade(orgId);
   const forLabel = payment.invoice?.job?.jobNumber
-    ? `Repair job ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
+    ? `${docTrade.job} ${payment.invoice.job.jobNumber} (${payment.invoice.invoiceNumber})`
     : payment.sale?.saleNumber
       ? `Sale ${payment.sale.saleNumber}`
       : payment.invoice?.invoiceNumber
@@ -163,6 +165,7 @@ export async function renderPaymentReceiptPdf(
   }
 
   const element = createElement(PaymentReceiptDocument as never, {
+    tradeTerms: docTrade.terms,
     branding: { ...branding, companyLogoUrl: logoUrl ?? null },
     receiptNumber: receipt?.receiptNumber ?? legacyReceiptReference(payment.id),
     receivedAt: formatEATDocDateTime(payment.receivedAt),

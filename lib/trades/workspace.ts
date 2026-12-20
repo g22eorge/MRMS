@@ -48,6 +48,8 @@ export type TradeWorkspace = {
   messages: { booked: string; ready: string };
   /** What the details kept on the client are called (Measurements). */
   keptTitle?: string;
+  /** What the work is called on an invoice line and quotation ("Tailoring, Suit"). */
+  lineWord: string;
 };
 
 const NEW_QUOTE: QuickAction = { label: "New quotation", href: "/sales/quotations/new" };
@@ -56,6 +58,7 @@ const FIELD: QuickAction = { label: "Plan a site visit", href: "/field/new" };
 
 const WORKSPACES: Record<string, TradeWorkspace> = {
   appliance: {
+    lineWord: "Repair",
     today: [
       { kind: "stages", title: "Waiting for parts", stages: ["waiting_parts"] },
       { kind: "stages", title: "Ready for collection", stages: ["ready"] },
@@ -80,6 +83,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   equipment: {
+    lineWord: "Service",
     today: [
       { kind: "serviceDue", title: "Services due this month", days: 30 },
       { kind: "stages", title: "Being serviced", stages: ["repair"] },
@@ -103,6 +107,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   garage: {
+    lineWord: "Vehicle work",
     today: [
       { kind: "stages", title: "Cars in the workshop", stages: ["assessment", "waiting_parts", "panel", "paint", "quality"] },
       { kind: "stages", title: "Waiting for the insurer or owner", stages: ["approval"] },
@@ -128,6 +133,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     keptTitle: "Vehicle",
   },
   printing: {
+    lineWord: "Printing",
     today: [
       { kind: "dateWithin", title: "Due today and tomorrow", field: "neededBy", days: 1 },
       { kind: "stages", title: "Proofs waiting for the client", stages: ["proof"] },
@@ -153,6 +159,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   tailoring: {
+    lineWord: "Tailoring",
     today: [
       { kind: "stages", title: "Fittings this week", stages: ["fitting"] },
       { kind: "dateWithin", title: "Due before an occasion", field: "occasionDate", days: 7 },
@@ -179,6 +186,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     keptTitle: "Measurements",
   },
   installer: {
+    lineWord: "Installation",
     today: [
       { kind: "stages", title: "Surveys to do", stages: ["survey"] },
       { kind: "stages", title: "Installations under way", stages: ["installation", "testing"] },
@@ -206,6 +214,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   furniture: {
+    lineWord: "Furniture work",
     today: [
       { kind: "dateWithin", title: "Deliveries this week", field: "deliveryDate", days: 7 },
       { kind: "stages", title: "Designs waiting for the client", stages: ["design"] },
@@ -230,6 +239,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   signs: {
+    lineWord: "Signage",
     today: [
       { kind: "dateWithin", title: "Installs this week", field: "installDate", days: 7 },
       { kind: "answerYes", title: "Permits still needed", field: "permitNeeded", beforeStage: "installation" },
@@ -254,6 +264,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   clearing: {
+    lineWord: "Clearing services",
     today: [
       { kind: "stages", title: "Waiting on customs", stages: ["declared"] },
       { kind: "stages", title: "Released, to deliver", stages: ["released"] },
@@ -277,6 +288,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   custom: {
+    lineWord: "Work",
     today: [{ kind: "stages", title: "In progress", stages: ["working"] }],
     quickActions: [NEW_QUOTE],
     priceList: [],

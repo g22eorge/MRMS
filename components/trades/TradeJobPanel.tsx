@@ -78,7 +78,7 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
         <div className={card}>
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Waiting for the client</p>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
-            The client can approve the {p.approval.stageLabel.toLowerCase()} from their status link, and the job moves on by itself.
+            The client can approve the {p.approval.stageLabel.toLowerCase()} from their status link, and the job moves on by itself. They see the photos you mark for the client and the price of the quotation you sent.
           </p>
           <p className="mt-1 break-all text-[0.75rem] text-[var(--ink-muted)]">{p.approval.link}</p>
         </div>
