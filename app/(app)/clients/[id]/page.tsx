@@ -29,6 +29,7 @@ import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { getOrgModules } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { KEPT_ON, keptOnDate } from "@/lib/trades/intake";
 import { tradeWorkspace } from "@/lib/trades/workspace";
 import { prefillKeptAnswers } from "@/lib/trades/intake";
 import { branchLimit, branchWhere } from "@/lib/branches/scope";
@@ -194,6 +195,7 @@ export default async function ClientDetailPage({
   const keptFields = (keptTemplate.intakeFields ?? []).filter((f) => f.keepOnClient);
   const keptTitle = tradeWorkspace(org.tradeKey)?.keptTitle ?? "Details kept for the next job";
   const keptAnswers = prefillKeptAnswers(keptFields, {}, (clientData as { tradeDetails?: unknown }).tradeDetails);
+  const keptOn = keptOnDate((clientData as { tradeDetails?: unknown }).tradeDetails);
   const canEditKept = can.createJob(user);
 
   async function saveKeptDetails(formData: FormData) {
@@ -208,7 +210,8 @@ export default async function ClientDetailPage({
       const v = String(formData.get(`kept_${f.key}`) ?? "").trim().slice(0, 500);
       if (v) answers[f.key] = v;
     }
-    await prisma.client.updateMany({ where: { id, orgId: keptOrgId }, data: { tradeDetails: answers } });
+    // Dated, so staff can tell old measurements from new ones.
+    await prisma.client.updateMany({ where: { id, orgId: keptOrgId }, data: { tradeDetails: { ...answers, [KEPT_ON]: new Date().toISOString().slice(0, 10) } } });
     revalidatePath(`/clients/${shortId(id)}`);
   }
   const editing = canEdit && filters.edit === "1";
@@ -436,7 +439,10 @@ export default async function ClientDetailPage({
           vehicle): filled into the next intake and printed on the job card. */}
       {keptFields.length > 0 ? (
         <form action={saveKeptDetails} className={cardClass}>
-          <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">{keptTitle}</p>
+          <p className="border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">
+            {keptTitle}
+            {keptOn ? <span className="ml-2 font-normal text-[var(--ink-muted)]">taken on {formatEATDocDate(new Date(`${keptOn}T12:00:00Z`))}</span> : null}
+          </p>
           <div className="grid gap-2 px-4 py-3 sm:grid-cols-2 lg:grid-cols-4">
             {keptFields.map((f) => (
               <label key={f.key} className="block">

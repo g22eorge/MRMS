@@ -12,6 +12,7 @@ import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { currentStage, stageForStatus } from "@/lib/trades/stage-moves";
+import { scheduleServiceReminder } from "@/lib/trades/reminders";
 
 /**
  * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
@@ -177,6 +178,12 @@ export async function afterJobTransition(input: {
     }
   } catch (error) {
     console.error("[jobs] status change notifications failed (the move is committed)", { jobId, error });
+  }
+  // A trade that services (lib/trades) reminds the client before the next service.
+  if (to === "COMPLETED" || to === "DELIVERED") {
+    await scheduleServiceReminder(orgId, jobId, to).catch((error) => {
+      console.error("[jobs] scheduling the service reminder failed (the move is committed)", { jobId, error });
+    });
   }
   // The repair timeline the client portal and staff see.
   await writeJobStatusHistory({

@@ -21,6 +21,8 @@ export type TodayJob = {
   intakeDetails: unknown;
   /** Paid in, as deposit or any payment, on the job's invoice. */
   paid: boolean;
+  /** A booked appointment (a tailor's fitting). */
+  appointmentAt?: Date | null;
 };
 
 export type DoneJob = { id: string; jobNumber: string; clientId: string; serial: string | null; completedAt: Date; laterJob: boolean };
@@ -86,8 +88,17 @@ export function todayCardCounts(input: {
         break;
       }
       case "noDeposit":
-        hits = input.open.filter((j) => !j.paid);
+        // Only jobs just booked in: a deposit is asked at the first stage.
+        hits = input.open.filter((j) => !j.paid && (stageOf(j)?.key ?? stages[0]?.key) === stages[0]?.key);
         break;
+      case "appointments": {
+        const from = now.getTime();
+        const until = from + card.days * DAY;
+        hits = input.open
+          .filter((j) => j.appointmentAt && j.appointmentAt.getTime() >= from - DAY && j.appointmentAt.getTime() <= until)
+          .sort((a, b) => a.appointmentAt!.getTime() - b.appointmentAt!.getTime());
+        break;
+      }
       case "serviceDue": {
         if (!input.serviceMonths) break;
         const months = input.serviceMonths;
@@ -120,14 +131,14 @@ export async function loadTodayCards(
       orderBy: { receivedAt: "asc" },
       take: 1000,
       select: {
-        id: true, jobNumber: true, status: true, stageKey: true, intakeDetails: true,
+        id: true, jobNumber: true, status: true, stageKey: true, intakeDetails: true, appointmentAt: true,
         invoice: { select: { payments: { select: { id: true }, take: 1 } } },
       },
     })
     .catch(() => []);
   const open: TodayJob[] = openRows.map((j) => ({
     id: j.id, jobNumber: j.jobNumber, status: j.status as JobStatus, stageKey: j.stageKey, intakeDetails: j.intakeDetails,
-    paid: (j.invoice?.payments.length ?? 0) > 0,
+    paid: (j.invoice?.payments.length ?? 0) > 0, appointmentAt: j.appointmentAt,
   }));
 
   let done: DoneJob[] = [];

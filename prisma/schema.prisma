@@ -769,6 +769,10 @@ model Job {
   intakeDetails          Json?
   /// Ticks done at the trade's stage checklists, by stage code (lib/trades/workspace).
   stageChecks            Json?
+  /// A booked appointment (a tailor's fitting), shown on the job and the dashboard.
+  appointmentAt DateTime?
+  /// Costs paid for the client and passed on at cost, no VAT (lib/trades/pass-through).
+  passThroughCosts Json?
   workflowReason         WorkflowReason        @default(NONE)
   statusNote             String?
   diagnosisNotes         String?
@@ -1523,6 +1527,8 @@ enum OutboundMessageType {
   WARRANTY_CLAIM_UPDATE
   CAMPAIGN_MESSAGE
   COMPLAINT_UPDATE
+  SERVICE_REMINDER
+  APPOINTMENT_BOOKED
 }
 
 model Notification {

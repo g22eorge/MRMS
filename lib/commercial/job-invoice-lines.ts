@@ -3,6 +3,7 @@ import { roundMoney } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 import { printedDeviceName } from "@/lib/jobs/device-name";
 import { tradeWorkspace } from "@/lib/trades/workspace";
+import { readPassThrough, type PassThroughCost } from "@/lib/trades/pass-through";
 
 /**
  * Turn a repair job into invoice lines.
@@ -146,14 +147,33 @@ export function buildJobInvoiceLines(params: {
   parts: PartUsage[];
   /** The trade's word for the work (lib/trades/workspace); none for repair. */
   lineWord?: string | null;
+  /** Costs paid for the client and passed on at cost, with no VAT (lib/trades/pass-through). */
+  passThrough?: readonly PassThroughCost[];
 }): JobLineInput[] {
   const { job, clientBill, vatApplicable, vatRate, currency, parts } = params;
   if (!Number.isFinite(clientBill) || clientBill <= 0) return [];
 
+  // Costs passed through at cost come out of the bill first and carry no VAT.
+  // When they would leave nothing for the business's own fee they are not
+  // split out, so the total never moves.
+  const passed = (params.passThrough ?? []).filter((c) => c.amount > 0);
+  const passedTotal = roundMoney(passed.reduce((sum, c) => sum + c.amount, 0), currency);
+  const ownBill = passed.length && passedTotal < clientBill ? roundMoney(clientBill - passedTotal, currency) : clientBill;
+  const passLines: JobLineInput[] = ownBill === clientBill ? [] : passed.map((c) => ({
+    description: c.label,
+    quantity: 1,
+    unitPrice: roundMoney(c.amount, currency),
+    lineTotal: roundMoney(c.amount, currency),
+    taxAmount: 0,
+    sourceType: "Custom" as const,
+    sourceId: null,
+    saleUomFactor: null,
+  }));
+
   // Split the inclusive bill into the ex-VAT body and its tax, the same way the
   // invoice PDF already does, so the two agree.
-  const exVat = roundMoney(vatApplicable && vatRate > 0 ? clientBill / (1 + vatRate) : clientBill, currency);
-  const taxTotal = roundMoney(Math.max(clientBill - exVat, 0), currency);
+  const exVat = roundMoney(vatApplicable && vatRate > 0 ? ownBill / (1 + vatRate) : ownBill, currency);
+  const taxTotal = roundMoney(Math.max(ownBill - exVat, 0), currency);
 
   const partLines: JobLineInput[] = [];
   let partsSubtotal = 0;
@@ -193,7 +213,7 @@ export function buildJobInvoiceLines(params: {
       saleUomFactor: null,
     });
   }
-  if (!lines.length) return [];
+  if (!lines.length) return passLines;
 
   // Spread the tax across the lines by value, putting any rounding remainder on
   // the last one so the parts sum back to exactly taxTotal.
@@ -208,7 +228,7 @@ export function buildJobInvoiceLines(params: {
     });
   }
 
-  return lines;
+  return [...lines, ...passLines];
 }
 
 /**
@@ -241,7 +261,9 @@ export async function syncJobInvoiceLines(
 
   const parts = await partsUsedOnJob(tx, { orgId, jobId: job.id });
   const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } }).catch(() => null);
+  const passRow = await tx.job.findFirst({ where: { id: job.id, orgId }, select: { passThroughCosts: true } }).catch(() => null);
   const lines = buildJobInvoiceLines({
+    passThrough: readPassThrough(passRow?.passThroughCosts),
     lineWord: tradeWorkspace(org?.tradeKey)?.lineWord ?? null,
     job,
     clientBill,

@@ -23,6 +23,8 @@ import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { cancelServiceRemindersFor } from "@/lib/trades/reminders";
+import { KEPT_ON } from "@/lib/trades/intake";
 import { answersKeptOnClient, cleanIntakeAnswers, missingIntakeAnswer, type IntakeAnswers } from "@/lib/trades/intake";
 
 const deviceSchema = z
@@ -398,6 +400,10 @@ export async function createJobAction(
       }
 
     createdJobs.push(job);
+    // The client is back with this item: earlier service reminders for it are called off.
+    if (tradeIntake && serials[i]) {
+      await cancelServiceRemindersFor(orgId, clientId, serials[i], job.id).catch(() => 0);
+    }
     Object.assign(keptOnClient, answersKeptOnClient(orgTrade.template, answersByDevice[i] ?? {}));
 
     await jobHistoryWrite(prisma, {
@@ -415,7 +421,7 @@ export async function createJobAction(
       try {
         const current = await prisma.client.findFirst({ where: { id: clientId, orgId }, select: { tradeDetails: true } });
         const before = current?.tradeDetails && typeof current.tradeDetails === "object" ? (current.tradeDetails as Record<string, unknown>) : {};
-        await prisma.client.updateMany({ where: { id: clientId, orgId }, data: { tradeDetails: { ...before, ...keptOnClient } } });
+        await prisma.client.updateMany({ where: { id: clientId, orgId }, data: { tradeDetails: { ...before, ...keptOnClient, [KEPT_ON]: new Date().toISOString().slice(0, 10) } } });
       } catch (error) {
         console.error("[createJobAction] keeping intake answers on the client failed", error);
       }

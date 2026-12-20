@@ -46,6 +46,11 @@ import { approvalStepFor } from "@/lib/trades/approval-step";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { statusPathFor } from "@/lib/public-status-access";
 import { TradeJobPanel } from "@/components/trades/TradeJobPanel";
+import { readInsurerApproval } from "@/lib/trades/insurer";
+import { loadOrgZone } from "@/lib/org-zone";
+import { zonedParts } from "@/lib/zoned-time";
+import { formatMoney } from "@/lib/currency";
+import { passThroughTotal, readPassThrough } from "@/lib/trades/pass-through";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -678,6 +683,55 @@ export default async function JobDetailPage({
   // A deposit is due while the job is open and nothing has been paid on it.
   const depositDue = Boolean(workspace?.deposit) && jobOpen && can.viewFinancials(user) && !clientPayments.some((p) => p.kind !== "REFUND");
   const idField = orgTrade.template.identifierField ? orgTrade.template.intakeFields?.find((f) => f.key === orgTrade.template.identifierField) : undefined;
+  // A site visit planned from the job (Field module): linked to it, with the
+  // address the job was booked with.
+  const visitAnswers = (job.intakeDetails ?? {}) as Record<string, unknown>;
+  const visitAddress = workspace?.siteVisit?.addressField ? String(visitAnswers[workspace.siteVisit.addressField] ?? "") : "";
+  const siteVisit = workspace?.siteVisit && fieldEnabled && can.manageFieldVisits(user)
+    ? {
+        label: workspace.siteVisit.label,
+        href: `/field/new?${new URLSearchParams({ jobId: job.id, type: workspace.siteVisit.type, ...(visitAddress ? { address: visitAddress } : {}) }).toString()}`,
+        planned: jobVisits.filter((v) => v.status !== "COMPLETED" && v.status !== "CANCELLED").length,
+      }
+    : null;
+  // A booked appointment (a fitting), shown and edited in the business's zone.
+  const orgZone = workspace?.appointment ? await loadOrgZone(orgId) : null;
+  const appointment = workspace?.appointment && orgZone
+    ? {
+        label: workspace.appointment.label,
+        shown: job.appointmentAt
+          ? `${job.appointmentAt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: orgZone })} at ${job.appointmentAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: orgZone })}`
+          : null,
+        value: job.appointmentAt ? localInputValue(job.appointmentAt, orgZone) : "",
+      }
+    : null;
+  // Costs paid for the client and passed on at cost (a clearing agent's duty).
+  const passRows = workspace?.passThrough ? readPassThrough(job.passThroughCosts) : [];
+  const passThrough = workspace?.passThrough && can.viewFinancials(user)
+    ? {
+        rows: passRows,
+        canEdit: can.approveInvoices(user) && jobOpen,
+        billShown: typeof job.clientBill === "number" ? formatMoney(job.clientBill, org.baseCurrency) : null,
+        costsShown: formatMoney(passThroughTotal(passRows), org.baseCurrency),
+      }
+    : null;
+  // An insurance job (garage): the insurer's recorded answer and the claim pack.
+  const insurerRecord = workspace?.insurerApproval ? readInsurerApproval(job.intakeDetails) : null;
+  const insurerOnJob = String(visitAnswers.insurer ?? "").trim();
+  const insurer = workspace?.insurerApproval && (insurerOnJob || insurerRecord || (approvalStep && jobOpen))
+    ? {
+        waiting: Boolean(approvalStep && jobOpen),
+        canRecord: can.approveQuotations(user) || can.approveInvoices(user),
+        insurer: insurerOnJob,
+        reference: String(visitAnswers.claimNumber ?? "").trim(),
+        recorded: insurerRecord
+          ? {
+              line: `Approved by ${insurerRecord.insurer}, reference ${insurerRecord.reference}${insurerRecord.amount !== null && can.viewFinancials(user) ? `, for ${formatMoney(insurerRecord.amount, org.baseCurrency)}` : ""}, on ${formatEATDate(new Date(insurerRecord.at))}${insurerRecord.by ? `. Recorded by ${insurerRecord.by}` : ""}.`,
+            }
+          : null,
+        packHref: `/jobs/${job.id}/claim-pack`,
+      }
+    : null;
   const tradePanel = workspace ? (
     <TradeJobPanel
       jobId={job.id}
@@ -690,6 +744,10 @@ export default async function JobDetailPage({
         label: `Earlier jobs for this ${idField.label.toLowerCase()}`,
         jobs: deviceHistory.slice(0, 5).map((h) => ({ href: `/jobs/${h.id}`, jobNumber: h.jobNumber, when: formatEATDate(h.receivedAt) })),
       } : null}
+      siteVisit={siteVisit}
+      appointment={appointment}
+      passThrough={passThrough}
+      insurer={insurer}
       repeatHref={workspace.repeatOrder && can.createJob(user) ? `/jobs/new?clientId=${encodeURIComponent(job.clientId)}&repeat=${encodeURIComponent(job.id)}` : null}
     />
   ) : null;
@@ -727,4 +785,11 @@ export default async function JobDetailPage({
     />
     </>
   );
+}
+
+/** A moment as the value of a datetime-local input, in the business's zone. */
+function localInputValue(at: Date, zone: string): string {
+  const p = zonedParts(at, zone);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${p.year}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}`;
 }

@@ -35,6 +35,16 @@ export function answersKeptOnClient(template: TradeTemplate, answers: IntakeAnsw
 
 type Fields = TradeTemplate["intakeFields"];
 
+/** The day kept details were last taken (measurements), saved beside them. */
+export const KEPT_ON = "_keptOn";
+
+/** The day kept details were taken, as YYYY-MM-DD, or null. */
+export function keptOnDate(saved: unknown): string | null {
+  if (!saved || typeof saved !== "object") return null;
+  const v = (saved as Record<string, unknown>)[KEPT_ON];
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
 /** Saved answers (a JSON column) as plain strings; anything else is dropped. */
 function asAnswers(saved: unknown): IntakeAnswers {
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};

@@ -23,7 +23,9 @@ export type TodayCard =
   /** Finished work whose next service falls due within the next days. */
   | { kind: "serviceDue"; title: string; days: number }
   /** Open jobs at their first stage with no deposit taken. */
-  | { kind: "noDeposit"; title: string };
+  | { kind: "noDeposit"; title: string }
+  /** Open jobs with an appointment booked within the next days (fittings). */
+  | { kind: "appointments"; title: string; days: number };
 
 export type QuickAction = { label: string; href: string };
 
@@ -50,6 +52,21 @@ export type TradeWorkspace = {
   keptTitle?: string;
   /** What the work is called on an invoice line and quotation ("Tailoring, Suit"). */
   lineWord: string;
+  /**
+   * A visit planned from the job page, linked to the job, with the address
+   * taken from the job's own intake answer.
+   */
+  siteVisit?: { label: string; type: "ONSITE_REPAIR" | "ASSESSMENT" | "DELIVERY"; addressField?: string };
+  /** An appointment booked on the job and sent to the client (a fitting). */
+  appointment?: { label: string };
+  /** Costs paid for the client go on the invoice at cost, with no VAT (duty, taxes). */
+  passThrough?: boolean;
+  /**
+   * An insurer may approve the stage that waits for approval (a garage's
+   * insurance job): staff record the insurer's answer on the job, and the
+   * job carries a printable claim pack for the insurer.
+   */
+  insurerApproval?: boolean;
 };
 
 const NEW_QUOTE: QuickAction = { label: "New quotation", href: "/sales/quotations/new" };
@@ -83,6 +100,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   equipment: {
+    siteVisit: { label: "Plan a site visit", type: "ONSITE_REPAIR", addressField: "site" },
     lineWord: "Service",
     today: [
       { kind: "serviceDue", title: "Services due this month", days: 30 },
@@ -124,6 +142,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     checklists: { quality: ["Road tested", "Fluids topped up", "Car washed", "Items left in the car returned"] },
     deposit: false,
     clientApproves: ["approval"],
+    insurerApproval: true,
     repeatOrder: true,
     serviceMonths: 6,
     messages: {
@@ -159,9 +178,10 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   tailoring: {
+    appointment: { label: "fitting" },
     lineWord: "Tailoring",
     today: [
-      { kind: "stages", title: "Fittings this week", stages: ["fitting"] },
+      { kind: "appointments", title: "Fittings this week", days: 7 },
       { kind: "dateWithin", title: "Due before an occasion", field: "occasionDate", days: 7 },
       { kind: "noDeposit", title: "Orders with no deposit" },
     ],
@@ -186,6 +206,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     keptTitle: "Measurements",
   },
   installer: {
+    siteVisit: { label: "Plan a site visit", type: "ONSITE_REPAIR", addressField: "siteAddress" },
     lineWord: "Installation",
     today: [
       { kind: "stages", title: "Surveys to do", stages: ["survey"] },
@@ -214,6 +235,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   furniture: {
+    siteVisit: { label: "Plan the delivery", type: "DELIVERY", addressField: "deliveryAddress" },
     lineWord: "Furniture work",
     today: [
       { kind: "dateWithin", title: "Deliveries this week", field: "deliveryDate", days: 7 },
@@ -239,6 +261,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   signs: {
+    siteVisit: { label: "Plan the install visit", type: "ONSITE_REPAIR", addressField: "siteAddress" },
     lineWord: "Signage",
     today: [
       { kind: "dateWithin", title: "Installs this week", field: "installDate", days: 7 },
@@ -264,6 +287,7 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     },
   },
   clearing: {
+    passThrough: true,
     lineWord: "Clearing services",
     today: [
       { kind: "stages", title: "Waiting on customs", stages: ["declared"] },

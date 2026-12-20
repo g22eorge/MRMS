@@ -25,8 +25,21 @@ import { tradeWorkspace } from "./workspace";
 export type StatusApprovalResult = { ok: true } | { ok: false; error: string };
 
 export async function approveStageFromStatusLink(jobId: string): Promise<StatusApprovalResult> {
-  const job = await prisma.job.findUnique({
-    where: { id: jobId },
+  return approveWaitingStage(jobId, { by: "client" });
+}
+
+/**
+ * Who said yes to a stage that waits for approval: the client from their
+ * status link, or an insurer whose answer a member of staff records (a
+ * garage's insurance job). Both move the job the same way.
+ */
+export type StageApprover =
+  | { by: "client" }
+  | { by: "insurer"; orgId: string; actorUserId: string; insurer: string; reference: string; extra?: Record<string, unknown> };
+
+export async function approveWaitingStage(jobId: string, who: StageApprover): Promise<StatusApprovalResult> {
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, ...(who.by === "insurer" ? { orgId: who.orgId } : {}) },
     select: {
       id: true, orgId: true, jobNumber: true, status: true, stageKey: true, clientBill: true, completedAt: true,
       workDone: true, diagnosisNotes: true, externalDiagnosis: true,
@@ -36,28 +49,32 @@ export async function approveStageFromStatusLink(jobId: string): Promise<StatusA
   const trade = await loadOrgTrade(job.orgId);
   const ws = tradeWorkspace(trade.template.key);
   const step = trade.stages && ws ? approvalStepFor(trade.stages, ws.clientApproves, job) : null;
-  if (!step) return { ok: false, error: "This job is not waiting for your approval." };
+  if (!step) return { ok: false, error: who.by === "client" ? "This job is not waiting for your approval." : "This job is not waiting for approval." };
 
   const now = new Date();
-  const reason = `Approved by the client from the status link`;
+  const reason = who.by === "client"
+    ? `Approved by the client from the status link`
+    : `Approved by the insurer, ${who.insurer}${who.reference ? `, reference ${who.reference}` : ""}`;
+  const actorUserId = who.by === "insurer" ? who.actorUserId : null;
+  const extra = who.by === "insurer" ? who.extra ?? {} : {};
   const to = step.next.phase as JobStatus;
   if (to !== job.status) {
-    const data = { ...(await jobTransitionFields(job.orgId, job, to)), stageKey: step.next.key, clientApproved: true, approvalDate: now };
+    const data = { ...(await jobTransitionFields(job.orgId, job, to)), stageKey: step.next.key, clientApproved: true, approvalDate: now, ...extra };
     // Only from where it was read: a second tap finds it moved and stops.
     const claimed = await prisma.job.updateMany({ where: { id: job.id, status: job.status, stageKey: job.stageKey }, data });
     if (!claimed.count) return { ok: false, error: "This has already been approved." };
     await afterJobTransition({
       orgId: job.orgId, jobId: job.id, jobNumber: job.jobNumber, from: job.status, to,
-      actorUserId: null, mayNameClient: true, reason, stage: { from: step.current.key, to: step.next.key },
+      actorUserId, mayNameClient: true, reason, stage: { from: step.current.key, to: step.next.key },
     });
   } else {
     const claimed = await prisma.job.updateMany({
       where: { id: job.id, status: job.status, stageKey: job.stageKey },
-      data: { stageKey: step.next.key, clientApproved: true, approvalDate: now },
+      data: { stageKey: step.next.key, clientApproved: true, approvalDate: now, ...extra },
     });
     if (!claimed.count) return { ok: false, error: "This has already been approved." };
     await writeJobStatusHistory({
-      orgId: job.orgId, jobId: job.id, fromStatus: job.status, toStatus: job.status, changedById: null, reason,
+      orgId: job.orgId, jobId: job.id, fromStatus: job.status, toStatus: job.status, changedById: actorUserId, reason,
       metadata: { fromStage: step.current.key, toStage: step.next.key },
     }).catch(() => {});
     await notifyStageChange(job.orgId, job.id, job.jobNumber, job.status).catch(() => {});
@@ -71,17 +88,17 @@ export async function approveStageFromStatusLink(jobId: string): Promise<StatusA
 
   await alertStaff(job.orgId, {
     type: "QUOTATION_ACCEPTED",
-    title: "Approved by client",
-    message: `The client approved the ${step.current.label.toLowerCase()} for ${job.jobNumber}. It is now at ${step.next.label}.`,
+    title: who.by === "client" ? "Approved by client" : "Approved by insurer",
+    message: `${who.by === "client" ? "The client" : `The insurer, ${who.insurer},`} approved the ${step.current.label.toLowerCase()} for ${job.jobNumber}. It is now at ${step.next.label}.`,
     jobId: job.id,
   }).catch(() => {});
   await writeSystemAuditEvent({
     orgId: job.orgId,
-    actorUserId: null,
+    actorUserId,
     entityType: "Job",
     entityId: job.id,
-    action: "STAGE_APPROVED_STATUS_LINK",
-    summary: `${job.jobNumber} ${step.current.label} approved by the client from the status link; moved to ${step.next.label}`,
+    action: who.by === "client" ? "STAGE_APPROVED_STATUS_LINK" : "STAGE_APPROVED_INSURER",
+    summary: `${job.jobNumber} ${step.current.label} ${who.by === "client" ? "approved by the client from the status link" : `approved by the insurer ${who.insurer}`}; moved to ${step.next.label}`,
     after: { stageKey: step.next.key, status: to, clientApproved: true },
   }).catch(() => {});
   return { ok: true };

@@ -13,8 +13,9 @@ describe("the Today cards", () => {
     const [fittings, occasions, deposits] = todayCardCounts({
       cards: ws.today, stages: tailor.stages!, serviceMonths: null, now, done: [],
       open: [
-        job({ id: "1", stageKey: "fitting", paid: true }),
-        job({ id: "2", stageKey: "sewing", intakeDetails: { occasionDate: "2026-12-24" } }),
+        job({ id: "1", stageKey: "fitting", paid: true, appointmentAt: new Date("2026-12-22T09:00:00Z") }),
+        job({ id: "5", stageKey: "fitting", paid: true, appointmentAt: new Date("2027-01-10T09:00:00Z") }),
+        job({ id: "2", stageKey: "measured", intakeDetails: { occasionDate: "2026-12-24" } }),
         job({ id: "3", stageKey: "cutting", intakeDetails: { occasionDate: "2027-02-01" }, paid: true }),
         job({ id: "4", stageKey: "sewing", intakeDetails: { occasionDate: "2026-12-18" }, paid: true }),
       ],
