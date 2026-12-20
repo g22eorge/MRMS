@@ -28,6 +28,8 @@ import { recordAudit } from "@/lib/audit/record";
 import { flash } from "@/lib/flash";
 import { mapColumns } from "@/lib/import/csv";
 import { LEAD_COLUMNS, planLeadImport } from "@/lib/import/leads";
+import { MAX_PER_DAY, followUpMoment, spreadFollowUps } from "@/lib/leads/follow-up-dates";
+import { eatDateKey, formatEATDate } from "@/lib/date-eat";
 import { readCsvUpload } from "@/lib/import/upload";
 import type { ImportResult } from "@/app/(app)/settings/data/actions";
 import { leadScopeWhere } from "@/lib/leads/access";
@@ -758,11 +760,48 @@ export async function importLeadsAction(_state: ImportResult, formData: FormData
 
   // Whole business on purpose: a phone already on a lead of any branch is a
   // duplicate, not a new lead (ADR-012 limits reading, not this check).
-  const existing = await prisma.lead.findMany({ where: { orgId }, select: { phone: true } });
-  const { leads, skipped } = planLeadImport({ lines, col, existingPhones: existing.map((l) => l.phone) });
+  const existing = await prisma.lead.findMany({ where: { orgId }, select: { id: true, phone: true, status: true } });
+  const plan = planLeadImport({ lines, col, existingLeads: existing });
+  const { leads } = plan;
+  const skipped = [...plan.skipped];
   if (leads.length > 0) {
     const branchId = await branchForNewRecord(prisma, orgId, user);
-    await prisma.lead.createMany({ data: leads.map((lead) => ({ ...lead, orgId, branchId, createdById: user.id })) });
+    await prisma.lead.createMany({
+      data: leads.map(({ followUpDay, ...lead }) => ({
+        ...lead,
+        followUpAt: followUpDay ? followUpMoment(followUpDay) : null,
+        orgId,
+        branchId,
+        createdById: user.id,
+      })),
+    });
+  }
+
+  // A date on a line for a lead already in care is a new follow-up date for
+  // that lead, and only one the importer may change (their branch).
+  let updated = 0;
+  if (plan.followUps.length > 0) {
+    const reachable = new Set(
+      (await prisma.lead.findMany({
+        where: { orgId, id: { in: plan.followUps.map((f) => f.id) }, ...leadScopeWhere(user, false) },
+        select: { id: true },
+      })).map((l) => l.id),
+    );
+    const dated = plan.followUps.filter((f) => {
+      if (reachable.has(f.id)) return true;
+      skipped.push({ line: f.line, reason: `Phone ${f.phone} is a lead of another branch; no date set` });
+      return false;
+    });
+    await prisma.$transaction(async (tx) => {
+      for (const f of dated) {
+        await tx.lead.updateMany({ where: { id: f.id, orgId }, data: { followUpAt: followUpMoment(f.day) } });
+        await tx.leadActivity.create({
+          data: { leadId: f.id, userId: user.id, type: "NOTE", note: `Follow-up set for ${formatEATDate(followUpMoment(f.day))} from a spreadsheet` },
+        });
+      }
+    });
+    updated = dated.length;
+    skipped.sort((a, b) => a.line - b.line);
   }
   await recordAudit({
     orgId,
@@ -770,10 +809,10 @@ export async function importLeadsAction(_state: ImportResult, formData: FormData
     entityType: "Lead",
     entityId: "import",
     action: "LEADS_IMPORTED",
-    summary: `Imported ${leads.length} leads from a spreadsheet (${skipped.length} skipped)`,
+    summary: `Imported ${leads.length} leads from a spreadsheet${updated > 0 ? `, set follow-up dates on ${updated} existing leads` : ""} (${skipped.length} skipped)`,
   });
   revalidatePath("/sales");
-  return { created: leads.length, skipped };
+  return { created: leads.length, updated, skipped };
 }
 
 /**
@@ -845,6 +884,99 @@ async function patchLeadFromMenu(leadId: string, patch: { followUpAt?: string; a
     followUpAt: patch.followUpAt ?? (lead.followUpAt ? lead.followUpAt.toISOString() : undefined),
     assignedToId: patch.assignedToId ?? lead.assignedToId ?? undefined,
   });
+}
+
+export type SpreadFollowUpsResult =
+  | { error: string }
+  | { done: number; skipped: number; firstDay: string | null; lastDay: string | null };
+
+const MAX_SPREAD = 500;
+
+/**
+ * The leads list's bulk "Spread follow ups": the ticked leads get follow-up
+ * dates, `perDay` a working day from `start` (Sundays and public holidays
+ * skipped), in the order they were ticked from the list. Optionally they are
+ * all given to one person, with the same checks as the row menu's "Give to".
+ * Won and lost leads, and leads the person may not change, are left alone.
+ */
+export async function spreadLeadFollowUpsAction(input: {
+  ids: string[];
+  start: string;
+  perDay: number;
+  assignedToId?: string;
+}): Promise<SpreadFollowUpsResult> {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "SALES");
+  try {
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not allowed." };
+  }
+  if (!can.createLeads(user)) return { error: "Only someone who works leads can set follow-up dates." };
+
+  const ids = [...new Set((Array.isArray(input.ids) ? input.ids : []).map(String).filter(Boolean))];
+  if (ids.length === 0) return { error: "Tick at least one lead." };
+  if (ids.length > MAX_SPREAD) return { error: `Spread up to ${MAX_SPREAD} leads at a time.` };
+  const start = String(input.start ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(`${start}T00:00:00Z`))) return { error: "Choose a start date." };
+  if (start < eatDateKey(new Date(), await loadOrgZone(orgId))) return { error: "The start date has passed." };
+  const perDay = Math.floor(Number(input.perDay));
+  if (!Number.isFinite(perDay) || perDay < 1 || perDay > MAX_PER_DAY) return { error: `Leads a day must be 1 to ${MAX_PER_DAY}.` };
+
+  const assignedToId = String(input.assignedToId ?? "").trim() || null;
+  let assigneeName: string | null = null;
+  if (assignedToId) {
+    const assignee = await prisma.user.findFirst({ where: { id: assignedToId, ...leadAssigneeWhere(orgId) }, select: { name: true } });
+    if (!assignee) return { error: "That person cannot be given leads." };
+    assigneeName = assignee.name;
+  }
+
+  const found = await prisma.lead.findMany({
+    where: { id: { in: ids }, orgId, ...leadScopeWhere(user, !can.viewAllSales(user)), status: { notIn: ["WON", "LOST"] } },
+    select: { id: true, branchId: true, assignedToId: true },
+  });
+  const byId = new Map(found.map((l) => [l.id, l]));
+  const ordered = ids.filter((id) => byId.has(id));
+  if (ordered.length === 0) return { error: "None of the ticked leads can be given a date (won and lost leads are left alone)." };
+
+  const movedTo = assignedToId ? await assigneeBranch(prisma, orgId, assignedToId) : null;
+  const moveNote = movedTo && assignedToId ? await branchMoveNote(prisma, orgId, movedTo, assignedToId) : null;
+  const plan = spreadFollowUps(ordered, start, perDay);
+
+  await prisma.$transaction(async (tx) => {
+    for (const { id, day } of plan) {
+      const lead = byId.get(id)!;
+      const newOwner = assignedToId && assignedToId !== lead.assignedToId;
+      const branchMove = newOwner && movedTo && movedTo !== lead.branchId ? movedTo : null;
+      await tx.lead.updateMany({
+        where: { id, orgId },
+        data: {
+          followUpAt: followUpMoment(day),
+          ...(newOwner ? { assignedToId } : {}),
+          ...(branchMove ? { branchId: branchMove } : {}),
+        },
+      });
+      const note = `Follow-up set for ${formatEATDate(followUpMoment(day))}${newOwner ? `, given to ${assigneeName}` : ""}`;
+      await tx.leadActivity.create({ data: { leadId: id, userId: user.id, type: "NOTE", note } });
+      if (branchMove && moveNote) await tx.leadActivity.create({ data: { leadId: id, userId: user.id, type: "NOTE", note: moveNote } });
+    }
+    await recordAudit(
+      {
+        orgId,
+        actorUserId: user.id,
+        entityType: "Lead",
+        entityId: "spread-follow-ups",
+        action: "LEAD_FOLLOW_UPS_SPREAD",
+        summary: `Spread follow-ups for ${plan.length} lead${plan.length === 1 ? "" : "s"}, ${perDay} a day from ${start}${assigneeName ? `, given to ${assigneeName}` : ""}`,
+        before: found.map((l) => ({ id: l.id, assignedToId: l.assignedToId, branchId: l.branchId })),
+        after: plan,
+      },
+      tx,
+    );
+  });
+
+  revalidatePath("/sales");
+  return { done: plan.length, skipped: ids.length - plan.length, firstDay: plan[0]?.day ?? null, lastDay: plan.at(-1)?.day ?? null };
 }
 
 /** Back to the list as it was (same tab, filter and page), with a line saying what was done. */

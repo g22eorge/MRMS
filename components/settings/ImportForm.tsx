@@ -59,7 +59,9 @@ export function ImportForm({
         {state.created !== undefined ? (
           <div role="status" className="space-y-2 border-t border-[var(--line)] pt-3 text-[0.8125rem]">
             <p className="font-semibold text-[var(--ink)]">
-              {state.created} added{skipped.length > 0 ? `, ${skipped.length} skipped` : ""}.
+              {state.created} added
+              {state.updated ? `, ${state.updated} already there given a follow-up date` : ""}
+              {skipped.length > 0 ? `, ${skipped.length} skipped` : ""}.
             </p>
             {skipped.length > 0 ? (
               <ul className="max-h-48 space-y-0.5 overflow-y-auto text-[var(--ink-muted)] [overflow-wrap:anywhere]">

@@ -5,12 +5,13 @@
 import { expect, test } from "bun:test";
 
 import { mapColumns, parseCsv } from "@/lib/import/csv";
-import { LEAD_COLUMNS, leadSourceFrom, planLeadImport } from "@/lib/import/leads";
+import { type ExistingLead, LEAD_COLUMNS, leadSourceFrom, planLeadImport } from "@/lib/import/leads";
 import { lostReasonBreakdown, sourceBreakdown } from "@/lib/leads/breakdown";
 
-function plan(csv: string, existingPhones: string[] = []) {
+function plan(csv: string, existing: Array<string | ExistingLead> = []) {
   const [headers, ...lines] = parseCsv(csv);
-  return planLeadImport({ lines, col: mapColumns(headers, LEAD_COLUMNS), existingPhones });
+  const existingLeads = existing.map((e, i) => (typeof e === "string" ? { id: `lead_${i}`, phone: e, status: "NEW" as const } : e));
+  return planLeadImport({ lines, col: mapColumns(headers, LEAD_COLUMNS), existingLeads });
 }
 
 test("a line becomes a lead with what the file says about it", () => {
@@ -18,7 +19,7 @@ test("a line becomes a lead with what the file says about it", () => {
   expect(skipped).toEqual([]);
   expect(leads).toEqual([{
     fullName: "Jane Akello", phone: "0772123456", email: "jane@example.com", organization: "Akello Traders",
-    interest: "Laptop screen", source: "SOCIAL_MEDIA", estimatedValue: 450000, notes: "Call after 5",
+    interest: "Laptop screen", source: "SOCIAL_MEDIA", estimatedValue: 450000, notes: "Call after 5", followUpDay: null,
   }]);
 });
 
@@ -46,7 +47,35 @@ test("a line without a name, a number or a usable email is skipped; the rest sti
 
 test("only a name and a phone are needed; a missing or odd value is left empty", () => {
   const { leads } = plan("Full name;Mobile;Budget\nSam;0772000009;none\n");
-  expect(leads).toEqual([{ fullName: "Sam", phone: "0772000009", email: null, organization: null, interest: null, source: "OTHER", estimatedValue: null, notes: null }]);
+  expect(leads).toEqual([{ fullName: "Sam", phone: "0772000009", email: null, organization: null, interest: null, source: "OTHER", estimatedValue: null, notes: null, followUpDay: null }]);
+});
+
+test("a follow-up date comes in with a new lead, however the file writes it", () => {
+  const { leads, skipped } = plan(
+    "Name,Phone,Follow up on\nAnn,0772000011,2026-12-22\nBen,0772000012,22/12/2026\nCal,0772000013,22 Dec 2026\nDan,0772000014,\nEve,0772000015,next week\n",
+  );
+  expect(leads.map((l) => [l.fullName, l.followUpDay])).toEqual([
+    ["Ann", "2026-12-22"], ["Ben", "2026-12-22"], ["Cal", "2026-12-22"], ["Dan", null],
+  ]);
+  expect(skipped).toEqual([{ line: 6, reason: "Follow-up date next week is not a date" }]);
+});
+
+test("a dated line for a lead already in care sets that lead's date and adds nothing", () => {
+  const existing: ExistingLead[] = [
+    { id: "open", phone: "0772123456", status: "CONTACTED" },
+    { id: "won", phone: "0700999888", status: "WON" },
+  ];
+  const { leads, followUps, skipped } = plan(
+    "Name,Phone,Follow up date\n,+256772123456,23/12/2026\nWon One,0700999888,23/12/2026\nNo Date,0772123456,\nAgain,0772123456,24/12/2026\n",
+    existing,
+  );
+  expect(leads).toEqual([]);
+  expect(followUps).toEqual([{ id: "open", phone: "+256772123456", day: "2026-12-23", line: 2 }]);
+  expect(skipped).toEqual([
+    { line: 3, reason: "Phone 0700999888 is a won lead; no date set" },
+    { line: 4, reason: "Phone 0772123456 is already a lead" },
+    { line: 5, reason: "Phone 0772123456 is in this file twice" },
+  ]);
 });
 
 test("a source is read from the words people use for it", () => {
