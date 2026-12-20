@@ -38,9 +38,12 @@ on:
   workflow_dispatch: {}
 
 concurrency:
-  # The same group as the production deploy: both SSH into one server, and
-  # two runs must not do so at once.
-  group: deploy
+  # Its own group, not deploy.yml's `deploy`. A run that joins a group cancels
+  # the one already waiting there, so sharing it let a staging push cancel a
+  # production deploy that was waiting its turn. Running beside a production
+  # deploy is safe: staging is its own compose project and folder, and goes
+  # out through its tunnel, never the shared nginx.
+  group: deploy-staging
   cancel-in-progress: false
 
 jobs:
