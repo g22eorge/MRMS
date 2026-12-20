@@ -110,6 +110,7 @@ async function buildOrgSession(
         isActive: true,
         timezone: true,
         locale: true,
+        tradeKey: true,
         trialEndsAt: true,
         planRenewsAt: true,
         planCancelledAt: true,
@@ -139,6 +140,8 @@ async function buildOrgSession(
       timezone: orgRow?.timezone ?? "Africa/Kampala",
       /** Language of the menus. */
       locale: orgRow?.locale ?? "en",
+      /** The trade the business works in (lib/trades); repair unless it picked another. */
+      tradeKey: orgRow?.tradeKey ?? "repair",
       billingStatus: orgRow?.billingStatus ?? "TRIALING",
       trialEndsAt: orgRow?.trialEndsAt ?? null,
       planRenewsAt: orgRow?.planRenewsAt ?? null,

@@ -123,7 +123,6 @@ function splitSort(value: string): [string, "asc" | "desc"] {
   return [value.slice(0, i), value.slice(i + 1) === "asc" ? "asc" : "desc"];
 }
 
-const statusOptionLabel = staffStatusWords();
 
 export default async function JobsPage({
   searchParams,
@@ -132,6 +131,8 @@ export default async function JobsPage({
 }) {
   const { session, user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
+  // Repair's status words, or a staged trade's phase words (lib/trades).
+  const statusOptionLabel = staffStatusWords(org.tradeKey);
   const filters = await searchParams;
   const jobsError = (filters.error ?? "").trim();
   const q = (filters.q ?? "").trim();
@@ -531,8 +532,8 @@ export default async function JobsPage({
         <JobsAttentionStrip
           cards={[
             { key: "overdue", label: "Overdue", count: overdueCount, tone: "crit", href: overdueChipHref },
-            { key: "awaiting", label: "Awaiting approval", count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
-            { key: "ready", label: "Ready for pickup", count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
+            { key: "awaiting", label: statusOptionLabel.AWAITING_APPROVAL, count: uiStatusCountMap.get("AWAITING_APPROVAL") ?? 0, tone: "warn", href: statusChipHref("AWAITING_APPROVAL") },
+            { key: "ready", label: statusOptionLabel.READY_FOR_PICKUP, count: uiStatusCountMap.get("READY_FOR_PICKUP") ?? 0, tone: "good", href: statusChipHref("READY_FOR_PICKUP") },
             // Money: only for roles that can act on it. Opens the jobs it
             // counts (needFilterWhere("unpaid")), not every completed job.
             ...(can.viewFinancials(user)
@@ -629,6 +630,7 @@ export default async function JobsPage({
       ) : (
         <JobTable
           jobs={rows}
+          staged={org.tradeKey !== "repair"}
           baseCurrency={org.baseCurrency}
           role={user.role}
           permissions={user.permissions}

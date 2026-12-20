@@ -213,6 +213,7 @@ export function JobTable({
   prevPageHref,
   nextPageHref,
   sort,
+  staged = false,
 }: {
   jobs: JobRow[];
   /** Org base currency for every amount in the table. */
@@ -238,6 +239,11 @@ export function JobTable({
   nextPageHref?: string;
   /** Sortable column headers (keys: device, job_number, status, client, age). */
   sort?: TableSort;
+  /**
+   * The business moves jobs by trade stage (lib/trades). The one-click next
+   * step is a repair status move, so it is not offered; the job page moves it.
+   */
+  staged?: boolean;
 }) {
   const permissionUser = { role, permissions };
   const canSeeClient = role !== "TECHNICIAN_EXTERNAL";
@@ -477,7 +483,7 @@ export function JobTable({
             : undefined
         }
         actions={(job) => {
-          const move = quickMoveFor(job, permissionUser);
+          const move = staged ? null : quickMoveFor(job, permissionUser);
           // The next step leads the row menu. Floating beside it on hover, it
           // covered the Outside repair cost; a column of its own pushed the
           // table past the edge on laptop screens.
@@ -592,7 +598,7 @@ export function JobTable({
 
               {/* The row's one-click next step, through the job page's status change. */}
               {(() => {
-                const move = quickMoveFor(job, permissionUser);
+                const move = staged ? null : quickMoveFor(job, permissionUser);
                 return move ? (
                   <div className="-mt-1 flex px-4 pb-3 lg:hidden">
                     <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} variant="card" />

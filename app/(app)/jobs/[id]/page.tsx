@@ -37,6 +37,7 @@ import { recordId } from "@/lib/routing/record-ref";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { branchWhere } from "@/lib/branches/scope";
 import { readFailed } from "@/lib/read-failed";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -48,6 +49,8 @@ export default async function JobDetailPage({
   const { returnTo, returnLabel, tab, error: jobError } = await searchParams;
   const { session, user, orgId, org } = await requireOrgSession();
   const id = await recordId("job", ref, orgId);
+  // The business's trade stages (lib/trades); null for repair.
+  const orgTrade = await loadOrgTrade(orgId);
   const safeReturnTo =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.startsWith("/\\")
       ? returnTo
@@ -658,6 +661,7 @@ export default async function JobDetailPage({
     <JobDetailTabs
       role={user.role}
       permissions={user.permissions}
+      tradeStages={orgTrade.stages}
       orgBaseCurrency={org.baseCurrency}
       supportedCurrencies={org.supportedCurrencies}
       job={JSON.parse(JSON.stringify({ ...jobWithBilling, outboundMessages, inboundMessages, clientPayments: clientLedger, clientCredited, technicianPayouts }))}

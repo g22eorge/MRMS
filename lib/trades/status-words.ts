@@ -53,9 +53,25 @@ const REPAIR_CLIENT_WORDS: Record<JobStatus, string> = {
   CLOSED: "Closed",
 };
 
+/**
+ * What staff of a business with trade stages read for each status on lists and
+ * charts: the phase its stages sit on, in plain words (lib/trades/templates.ts,
+ * PHASE_LABEL). A job's own page names its stage.
+ */
+const PHASE_STAFF_WORDS: Record<UiJobStatus, string> = {
+  RECEIVED: "Booked in",
+  DIAGNOSING: "Checking",
+  REFERRED: "With an outside partner",
+  AWAITING_APPROVAL: "Waiting for client OK",
+  IN_REPAIR: "Working",
+  READY_FOR_PICKUP: "Ready",
+  COMPLETED: "Handed over",
+  CLOSED: "Cancelled",
+};
+
 /** The staff words for every simplified status, for filters and charts. */
-export function staffStatusWords(_trade: Trade = DEFAULT_TRADE): Record<UiJobStatus, string> {
-  return REPAIR_STAFF_WORDS;
+export function staffStatusWords(trade: Trade = DEFAULT_TRADE): Record<UiJobStatus, string> {
+  return trade === DEFAULT_TRADE ? REPAIR_STAFF_WORDS : PHASE_STAFF_WORDS;
 }
 
 /** The staff word for a stored status; legacy statuses read as their simplified stage. */

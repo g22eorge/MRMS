@@ -26,6 +26,8 @@ import { resolveTechCost } from "@/lib/billing";
 import { formatEATDateTime, formatEATMediumDate, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
 import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/lib/documents";
 import { JobStatus, normalizeJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
+import type { TradeStage } from "@/lib/trades/templates";
+import { currentStage, mayCancel, nextStages, primaryNextStage } from "@/lib/trades/stage-moves";
 import { nextJobStatuses } from "@/lib/jobs/lifecycle";
 import { shouldOpenJobCompletionFlow } from "@/lib/jobs/completion-flow";
 import type { JobDocumentTimelineEntry } from "@/lib/jobs/job-document-timeline-shared";
@@ -485,6 +487,8 @@ function MessagesTab({
 type Props = {
   role: Role;
   permissions?: string[];
+  /** The business's trade stages (lib/trades); null or absent for repair. */
+  tradeStages?: readonly TradeStage[] | null;
   orgBaseCurrency: string;
   supportedCurrencies: string[];
   returnTo?: string;
@@ -509,6 +513,8 @@ type Props = {
     clientId?: string | null;
     jobNumber: string;
     status: JobStatus;
+    /** The trade stage the job is in; null for repair. */
+    stageKey?: string | null;
     deviceType: string;
     brand: string;
     model: string;
@@ -665,7 +671,7 @@ type Props = {
   canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
+export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -794,14 +800,29 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   const statusKey = normalizeJobStatus(job.status);
   // Offer only what the server will accept for this role: the same lifecycle
   // module decides both, so every button shown is a move the server takes.
-  const statusActions = nextJobStatuses(job.status, permissionUser);
+  // A business with trade stages moves by stage (lib/trades/stage-moves.ts):
+  // the main move is the next stage, and the status it sits on stands in for
+  // it wherever this page reasons by status. Repair keeps its status table.
+  const staged = Boolean(tradeStages && tradeStages.length > 0);
+  const stageJob = { stageKey: job.stageKey ?? null, status: job.status };
+  const hereStage = staged ? currentStage(tradeStages!, stageJob) : undefined;
+  const primaryStage = staged ? primaryNextStage(tradeStages!, stageJob, permissionUser) : null;
+  const backStages = staged
+    ? nextStages(tradeStages!, stageJob, permissionUser).filter((s) => s.key !== primaryStage?.key)
+    : [];
+  const statusActions: JobStatus[] = staged
+    ? [
+        ...(primaryStage ? [primaryStage.phase as JobStatus] : []),
+        ...(mayCancel(stageJob, permissionUser) ? (["CLOSED"] as JobStatus[]) : []),
+      ]
+    : nextJobStatuses(job.status, permissionUser);
   // The big button follows the happy path (IN_REPAIR → READY_FOR_PICKUP, not
   // the WAITING_FOR_PARTS side branch that leads the raw list), so repeated
   // presses walk the job to completion. Alternates still list everything.
-  const primaryStatusAction = primaryNextStatus(job.status, statusActions);
+  const primaryStatusAction = staged ? ((primaryStage?.phase as JobStatus | undefined) ?? null) : primaryNextStatus(job.status, statusActions);
   // The diagnosis card advances only during the diagnosis phase; later the
   // card is Save-only and moves happen from the progress bar.
-  const diagnosisAdvanceTo = ["RECEIVED", "DIAGNOSING", "REFERRED"].includes(job.status)
+  const diagnosisAdvanceTo = !staged && ["RECEIVED", "DIAGNOSING", "REFERRED"].includes(job.status)
     ? primaryStatusAction
     : null;
   const isTerminal = job.status === "COMPLETED" || job.status === "CLOSED";
@@ -889,6 +910,21 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       amount?.focus({ preventScroll: true });
     }, 80);
   }
+  /** Adds the stage a move goes to, for a business with trade stages. */
+  function withStage(fd: FormData, stage: TradeStage | null | undefined) {
+    if (staged && stage) fd.set("nextStage", stage.key);
+  }
+  function moveStage(stage: TradeStage) {
+    const fd = new FormData();
+    fd.set("jobId", job.id);
+    fd.set("nextStatus", stage.phase);
+    withStage(fd, stage);
+    fd.set("expectedUpdatedAt", expectedUpdatedAt);
+    startStatusTransition(async () => {
+      const res = await updateJobAction(fd);
+      handleStatusUpdateResult(res, stage.phase as JobStatus);
+    });
+  }
   function moveStatus(next: JobStatus) {
     const fd = new FormData();
     fd.set("jobId", job.id);
@@ -903,6 +939,14 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   // More (design review AA3c).
   const otherMoves = isTerminal || isIntake ? [] : statusActions.filter((st) => st !== primaryStatusAction);
   const runMove = (st: JobStatus) => (st === "CLOSED" ? setConfirmClose(true) : moveStatus(st));
+  // The moves under More, as buttons: earlier stages and Close for a staged
+  // trade, every other status move for repair.
+  const otherMoveItems: Array<{ key: string; label: string; run: () => void }> = staged
+    ? [
+        ...(isTerminal || isIntake ? [] : backStages).map((s) => ({ key: s.key, label: `Back to ${s.label.toLowerCase()}`, run: () => moveStage(s) })),
+        ...otherMoves.filter((st) => st === "CLOSED").map((st) => ({ key: st, label: "Close job", run: () => runMove(st) })),
+      ]
+    : otherMoves.map((st) => ({ key: st, label: `Move to ${prettyEnum(st).toLowerCase()}`, run: () => runMove(st) }));
   const scrollToHandover = () => document.getElementById("job-handover")?.scrollIntoView({ behavior: "smooth", block: "center" });
   const mobilePrimaryAction = paymentDue
     ? { type: "pay" as const, label: "Take payment" }
@@ -974,8 +1018,15 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
   // A ready job has left repair: the last step reads "Ready" until the device
   // is handed over, then "Complete".
   const isReady = job.status === "READY_FOR_PICKUP";
-  const stageLabels = ["Intake", "Diagnosis", "Approval", "Repair", job.status === "CLOSED" ? "Closed" : isReady ? "Ready" : "Complete"];
-  const currentStageIndex = isReady ? 4 : jobStageIndex(job.status);
+  // A staged trade shows its own stages on the rail; a closed job keeps the
+  // repair rail, which has a Closed end.
+  const railStaged = staged && job.status !== "CLOSED";
+  const stageLabels = railStaged
+    ? tradeStages!.map((s) => s.label)
+    : ["Intake", "Diagnosis", "Approval", "Repair", job.status === "CLOSED" ? "Closed" : isReady ? "Ready" : "Complete"];
+  const currentStageIndex = railStaged
+    ? Math.max(0, hereStage ? tradeStages!.indexOf(hereStage) : 0)
+    : isReady ? 4 : jobStageIndex(job.status);
   const nextActionByStatus: Record<ReturnType<typeof normalizeJobStatus>, string> = {
     RECEIVED: "Start diagnosis",
     DIAGNOSING: "Record what is wrong",
@@ -986,6 +1037,11 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
     COMPLETED: "Archive and invoice follow-up only",
     CLOSED: "No further workflow action",
   };
+  const primaryActionLabel = staged
+    ? primaryStage
+      ? `Move to ${primaryStage.label.toLowerCase()}`
+      : job.status === "CLOSED" ? "No further workflow action" : "No further step"
+    : nextActionByStatus[statusKey];
   const statusAgeHours = hoursSince(job.updatedAt);
   const watchLabel = statusWatchLabel(job.status, statusAgeHours);
   const etaValue = job.repairTimeline
@@ -1026,7 +1082,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
       title: "Job Status",
       rows: [
         ["Current status", prettyEnum(job.status)],
-        ["Next action", nextActionByStatus[statusKey]],
+        ["Next action", primaryActionLabel],
         ["ETA", etaValue],
       ],
     },
@@ -1087,7 +1143,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
         <RecordActionBar
           backHref={returnTo}
           title={`Repair Job ${job.jobNumber}`}
-          status={{ label: prettyEnum(normalizeJobStatus(job.status)), tone: JOB_BAR_TONE[normalizeJobStatus(job.status)] }}
+          status={{ label: hereStage && job.status !== "CLOSED" ? hereStage.label : prettyEnum(normalizeJobStatus(job.status)), tone: JOB_BAR_TONE[normalizeJobStatus(job.status)] }}
           primary={
             paymentDue ? (
               <button type="button" onClick={openPayment} className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold">
@@ -1095,18 +1151,18 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               </button>
             ) : null
           }
-          overflow={otherMoves.length > 0 ? (
+          overflow={otherMoveItems.length > 0 ? (
             <RowActionsMenu label="More actions">
               <div className="py-1 text-left">
-                {otherMoves.map((st) => (
+                {otherMoveItems.map((move) => (
                   <button
-                    key={st}
+                    key={move.key}
                     type="button"
                     disabled={isStatusPending}
-                    onClick={() => { closeRowMenus(); runMove(st); }}
+                    onClick={() => { closeRowMenus(); move.run(); }}
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--panel-strong)] disabled:opacity-60"
                   >
-                    Move to {prettyEnum(st).toLowerCase()}
+                    {move.label}
                   </button>
                 ))}
               </div>
@@ -1158,6 +1214,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 const fd = new FormData();
                 fd.set("jobId", job.id);
                 fd.set("nextStatus", primaryStatusAction);
+                withStage(fd, primaryStage);
                 fd.set("expectedUpdatedAt", expectedUpdatedAt);
                 startStatusTransition(async () => {
                   const res = await updateJobAction(fd);
@@ -1169,7 +1226,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
                 {isStatusPending ? "Updating…" : (
                   <>
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
-                    {nextActionByStatus[statusKey]}
+                    {primaryActionLabel}
                   </>
                 )}
               </SubmitButton>
@@ -1265,6 +1322,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             const fd = new FormData();
             fd.set("jobId", job.id);
             fd.set("nextStatus", primaryStatusAction);
+            withStage(fd, primaryStage);
             fd.set("expectedUpdatedAt", expectedUpdatedAt);
             startStatusTransition(async () => {
               const res = await updateJobAction(fd);
@@ -1278,7 +1336,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               ) : (
                 <>
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
-                  {nextActionByStatus[statusKey]}
+                  {primaryActionLabel}
                 </>
               )}
             </SubmitButton>
@@ -2658,6 +2716,7 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
             const submitName = submitter?.getAttribute("name");
             const submitValue = submitter?.getAttribute("value");
             if (submitName && submitValue) formData.set(submitName, submitValue);
+            if (submitName === "nextStatus") withStage(formData, primaryStage);
             formData.set("jobId", job.id);
             formData.set("expectedUpdatedAt", expectedUpdatedAt);
             startStatusTransition(async () => {
@@ -2771,12 +2830,12 @@ export function JobDetailTabs({ role, permissions = [], orgBaseCurrency, job, te
               <>
               <div className="fixed inset-0 z-40" onClick={() => setMobileMoreOpen(false)} aria-hidden="true" />
               <div className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-[0_8px_40px_rgba(0,0,0,0.18)]">
-                {otherMoves.map((st) => (
-                  <button key={st} type="button" disabled={isStatusPending} onClick={() => { setMobileMoreOpen(false); runMove(st); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)] disabled:opacity-60">
-                    Move to {prettyEnum(st).toLowerCase()}
+                {otherMoveItems.map((move) => (
+                  <button key={move.key} type="button" disabled={isStatusPending} onClick={() => { setMobileMoreOpen(false); move.run(); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)] disabled:opacity-60">
+                    {move.label}
                   </button>
                 ))}
-                {otherMoves.length > 0 ? <div className="mx-3 my-1 border-t border-[var(--line)]" /> : null}
+                {otherMoveItems.length > 0 ? <div className="mx-3 my-1 border-t border-[var(--line)]" /> : null}
                 {role !== "TECHNICIAN_EXTERNAL" ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); router.push(`/jobs/${linkRef(job.jobNumber, job.id)}/edit`); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>

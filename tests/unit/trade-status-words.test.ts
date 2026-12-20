@@ -47,3 +47,13 @@ describe("client status words for a repair business", () => {
     expect(portalStatusLabel("PARTIALLY_PAID")).toBe("Partially paid");
   });
 });
+
+describe("staff status words for a business with trade stages", () => {
+  it("are the plain phase words, not repair's", () => {
+    const words = staffStatusWords("tailoring");
+    expect(words.IN_REPAIR).toBe("Working");
+    expect(words.READY_FOR_PICKUP).toBe("Ready");
+    expect(words.DIAGNOSING).toBe("Checking");
+    expect(staffStatusLabel("IN_REPAIR", "printing")).toBe("Working");
+  });
+});
