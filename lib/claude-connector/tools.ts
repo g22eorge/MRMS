@@ -1,6 +1,7 @@
 import type { JobStatus, LeadActivityType, LeadStatus, QuotationStatus } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
+import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { CONDITION_LABELS, SOURCE_LABELS, daysPriceHolds, isPriceFresh, parseCondition, parseSource, priceAgeDays } from "@/lib/inventory/supplier-price-facts";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
@@ -240,19 +241,32 @@ const listUnpaidInvoices: ToolDef = {
   },
   readOnly: true,
   async run(args, { orgId, db, now = new Date() }) {
-    const invoices = await db.invoice.findMany({
-      where: { orgId, status: "ISSUED", ...(args.overdue_only ? { dueDate: { lt: now } } : {}) },
-      orderBy: [{ dueDate: "asc" }, { issuedAt: "asc" }],
-      take: 500,
-      select: {
-        invoiceNumber: true, customerName: true, totalAmount: true, paidAmount: true, currency: true, dueDate: true,
-        issuedAt: true, client: { select: { fullName: true, phone: true } },
-      },
-    });
+    // Due and overdue by the one rule (lib/finance/invoice-due.ts): an invoice
+    // with no due date is due the business's days to pay after issue, and is
+    // overdue a full day after that, as on the dashboard and the invoices list.
+    // Reading only typed-in due dates left most overdue invoices out.
+    const [invoices, termsDays] = await Promise.all([
+      db.invoice.findMany({
+        where: { orgId, status: "ISSUED" },
+        orderBy: { issuedAt: "asc" },
+        take: 500,
+        select: {
+          invoiceNumber: true, customerName: true, totalAmount: true, paidAmount: true, currency: true, dueDate: true,
+          issuedAt: true, client: { select: { fullName: true, phone: true } },
+        },
+      }),
+      paymentTermsDaysFor(orgId),
+    ]);
     return invoices
       .filter((i) => (i.totalAmount ?? 0) - (i.paidAmount ?? 0) > 0.005)
+      .map((i) => {
+        const due = invoiceDueDate(i, termsDays);
+        return { i, due, daysOverdue: Math.max(0, Math.floor((now.getTime() - due.getTime()) / DAY_MS)) };
+      })
+      .filter(({ daysOverdue }) => !args.overdue_only || daysOverdue >= 1)
+      .sort((a, b) => a.due.getTime() - b.due.getTime())
       .slice(0, limitOf(args))
-      .map((i) => ({
+      .map(({ i, due, daysOverdue }) => ({
         invoiceNumber: i.invoiceNumber,
         customer: i.customerName ?? i.client?.fullName ?? null,
         phone: i.client?.phone ?? null,
@@ -261,8 +275,8 @@ const listUnpaidInvoices: ToolDef = {
         balance: Math.round(((i.totalAmount ?? 0) - (i.paidAmount ?? 0)) * 100) / 100,
         currency: i.currency,
         issuedOn: day(i.issuedAt),
-        dueOn: day(i.dueDate),
-        daysOverdue: i.dueDate && i.dueDate < now ? Math.floor((now.getTime() - i.dueDate.getTime()) / DAY_MS) : 0,
+        dueOn: day(due),
+        daysOverdue,
       }));
   },
 };

@@ -456,39 +456,47 @@ export default async function InvoicesPage({
 
   let invoices: InvoiceRow[] = [];
 
-  const raw = await db.invoice.findMany({
-    where,
-    orderBy: { issuedAt: "desc" },
-    take: 150,
-    select: {
-      id: true,
-      invoiceNumber: true,
-      customerName: true,
-      invoiceType: true,
-      subject: true,
-      issuedAt: true,
-      dueDate: true,
-      currency: true,
-      exchangeRateToBase: true,
-      totalAmount: true,
-      paidAmount: true,
-      creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
-      status: true,
-      notes: true,
-      job: {
-        select: {
-          id: true,
-          jobNumber: true,
-          status: true,
-          client: { select: { fullName: true, organization: true, phone: true, email: true } },
-        },
+  const invoiceSelect = {
+    id: true,
+    invoiceNumber: true,
+    customerName: true,
+    invoiceType: true,
+    subject: true,
+    issuedAt: true,
+    dueDate: true,
+    currency: true,
+    exchangeRateToBase: true,
+    totalAmount: true,
+    paidAmount: true,
+    creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+    status: true,
+    notes: true,
+    job: {
+      select: {
+        id: true,
+        jobNumber: true,
+        status: true,
+        client: { select: { fullName: true, organization: true, phone: true, email: true } },
       },
-      client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
-      payments: { select: { id: true }, take: 1 },
-      deliveryNotes: { select: { id: true }, take: 1 },
     },
-  });
+    client: { select: { id: true, fullName: true, organization: true, phone: true, email: true } },
+    payments: { select: { id: true }, take: 1 },
+    deliveryNotes: { select: { id: true }, take: 1 },
+  } satisfies Prisma.InvoiceSelect;
+  // Tab counts and owed figures ignore the status tab, as the tabs do.
+  const countWhere: Prisma.InvoiceWhereInput = { ...where };
+  delete countWhere.status;
+  // The list shows the newest 150. Owed and overdue are read from every issued
+  // invoice instead: an older unpaid invoice fell outside the 150, so this
+  // page said 11 overdue while the dashboard, which counts them all, said 16.
+  // Issued invoices are the unpaid ones, so this stays a short list.
+  const [raw, issuedRaw, collectedSum] = await Promise.all([
+    db.invoice.findMany({ where, orderBy: { issuedAt: "desc" }, take: 150, select: invoiceSelect }),
+    db.invoice.findMany({ where: { ...countWhere, status: "ISSUED" as InvoiceStatus }, orderBy: { issuedAt: "desc" }, select: invoiceSelect }),
+    db.invoice.aggregate({ where: { AND: [where, { status: { not: "VOID" as InvoiceStatus } }] }, _sum: { paidAmount: true } }),
+  ]);
   invoices = raw.map((inv) => ({ ...inv, invoiceType: inv.invoiceType ?? "REPAIR" }));
+  const issuedInvoices: InvoiceRow[] = issuedRaw.map((inv) => ({ ...inv, invoiceType: inv.invoiceType ?? "REPAIR" }));
   // A missing table is not an empty list: the schema reaches the database only
   // through prisma migrate deploy, so failing here means the deployment is
   // broken and the page's error boundary should say so.
@@ -496,7 +504,7 @@ export default async function InvoicesPage({
   const now = new Date();
   const paymentTermsDays = await paymentTermsDaysFor(user.orgId);
   // Compute aging for each outstanding invoice
-  const withAging = invoices.map((inv) => {
+  const ageOf = (inv: InvoiceRow) => {
     // After credit notes (lib/commercial/amount-owed).
     const owed = documentOwed(inv, orgCurrency);
     // Per-row cells show the invoice's own currency; the KPI sums base.
@@ -522,31 +530,34 @@ export default async function InvoicesPage({
     // rule every page uses (lib/finance/invoice-due.ts, AK2a).
     const isOverdue = inv.status === "ISSUED" && !isPaid && !isVoid && daysOverdue >= 1;
     return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue };
-  });
+  };
+  const withAging = invoices.map(ageOf);
+  // Every issued invoice under the current status tab (none under Paid, Draft
+  // or Void): what the owed figures, the aging views and the Overdue tab read.
+  const owedScope = statusFilter === "all" || statusFilter === "ISSUED" || statusFilter === "OVERDUE";
+  const issuedAging = issuedInvoices.map(ageOf);
 
   // Tab counts for the current search/type, whatever status tab is open.
-  // Overdue reuses the isOverdue rule above on issued invoices past a due date.
-  const countWhere: Prisma.InvoiceWhereInput = { ...where };
-  delete countWhere.status;
-  const [statusCounts, overdueCandidates] = await Promise.all([
-    db.invoice.groupBy({ by: ["status"], where: countWhere, _count: { _all: true } }),
-    db.invoice.findMany({
-      where: { ...countWhere, status: "ISSUED" as InvoiceStatus, dueDate: { lte: new Date(now.getTime() - 86400000) } },
-      select: { totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
-    }),
-  ]);
+  // Overdue is the isOverdue rule above, due date or days to pay, on every
+  // issued invoice. It counted only invoices with a due date typed in, so it
+  // said 6 where the list below it showed 11.
+  const statusCounts = await db.invoice.groupBy({ by: ["status"], where: countWhere, _count: { _all: true } });
   const countByStatus = new Map(statusCounts.map((r) => [r.status as string, r._count._all]));
   const tabCounts: Record<string, number> = {
     all: statusCounts.reduce((s, r) => s + r._count._all, 0),
     ISSUED: countByStatus.get("ISSUED") ?? 0,
     PAID: countByStatus.get("PAID") ?? 0,
-    OVERDUE: overdueCandidates.filter((inv) => !(inv.totalAmount > 0 && documentOwed(inv, orgCurrency).doc.owed <= 0)).length,
+    OVERDUE: issuedAging.filter((i) => i.isOverdue).length,
   };
 
   // Apply aging filter
   const filtered = (() => {
     // Text search is applied in the DB query above (where.OR); only aging is JS.
-    const base = statusFilter === "OVERDUE" ? withAging.filter((i) => i.isOverdue) : withAging;
+    // An aging view, the Issued tab and the Overdue tab read every issued
+    // invoice; the other views read the newest 150.
+    const owedView = agingFilter !== "all" || statusFilter === "OVERDUE" || statusFilter === "ISSUED";
+    const rows = owedView ? (owedScope ? issuedAging : []) : withAging;
+    const base = statusFilter === "OVERDUE" ? rows.filter((i) => i.isOverdue) : rows;
     // Every invoice past its due date and still owed: what the dashboard's
     // "Overdue invoices" row counts and opens.
     if (agingFilter === "overdue") return base.filter((i) => i.isOverdue);
@@ -627,9 +638,9 @@ export default async function InvoicesPage({
     .catch(readFailed("(app)/documents/invoices/page.tsx", []));
 
   // ── Aging analysis ────────────────────────────────────────────────────────
-  const outstanding = withAging.filter((i) => i.isOwed);
+  const outstanding = owedScope ? issuedAging.filter((i) => i.isOwed) : withAging.filter((i) => i.isOwed);
 
-  const totalCollected = invoices.filter((i) => i.status !== "VOID").reduce((s, i) => s + i.paidAmount, 0);
+  const totalCollected = collectedSum._sum.paidAmount ?? 0;
   // In base currency, as the KPI is labelled: summing each invoice's own-currency
   // balance mixed currencies.
   const totalOutstanding = outstanding.reduce((s, i) => s + i.balanceBase, 0);

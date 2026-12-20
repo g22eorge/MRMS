@@ -162,6 +162,12 @@ export async function MyProgress({
                 <p className="mt-1.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
                   {show(t.metric, actual)} of {show(t.metric, t.targetValue)}
                 </p>
+                {/* A person's revenue is their share of money in (lib/finance/staff-revenue.ts),
+                    not the business's: without this it sat on the dashboard as a second,
+                    smaller "revenue" for the month beside the business's own. */}
+                {t.metric === "REVENUE" && t.entityType !== "BRANCH" && t.entityType !== "DEPARTMENT" ? (
+                  <p className="mt-1 text-[0.75rem] leading-snug text-[var(--ink-muted)]">Yours: money in on jobs you booked, sales you rang up and invoices in your name.</p>
+                ) : null}
                 {tip ? <p className="mt-1.5 text-[0.75rem] leading-snug text-[var(--ink-muted)]">{tip}</p> : null}
               </li>
             );
