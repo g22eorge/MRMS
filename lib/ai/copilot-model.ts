@@ -156,6 +156,8 @@ export async function askCopilot(params: {
   /** Earlier questions and answers in this sitting, oldest first. */
   history?: CopilotTurn[];
   orgKnowledge?: string;
+  /** What the business does, when it is not repair (lib/trades/copilot-brief). */
+  tradeBrief?: string;
 }): Promise<{ text: string; usage: { cacheRead: number; cacheWrite: number; input: number; output: number } } | null> {
   const apiKey = await getAnthropicApiKey();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not configured.");
@@ -192,6 +194,7 @@ export async function askCopilot(params: {
         content: [
           `Question: ${params.question}`,
           "",
+          ...(params.tradeBrief?.trim() ? [params.tradeBrief.trim(), ""] : []),
           "Figures and records for this business:",
           compactFacts(params.dataPack),
           ...(params.orgKnowledge?.trim()

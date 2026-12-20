@@ -7,6 +7,9 @@ import { senderIdProblem } from "@/lib/notifications/sms-format";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { revalidatePlatformSettings } from "@/lib/platform/revalidate";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
+import { redirect } from "next/navigation";
+import { flash, flashError } from "@/lib/flash";
+import { isTradeRelease, setTradeRelease, tradeReleases } from "@/lib/trades/release";
 
 /**
  * Platform settings are the payment, SMS and AI credentials for every
@@ -200,3 +203,28 @@ export async function clearAnthropicKeyAction(
     return { ok: false, error: err instanceof Error ? err.message : "Delete failed" };
   }
 }
+
+/**
+ * Move a trade to Hidden, Pilot or Live (lib/trades/release). Live offers it
+ * to everyone at sign up; Pilot lets only this console give it to a business.
+ */
+export async function setTradeReleaseAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const tradeKey = String(formData.get("trade") ?? "");
+  const release = String(formData.get("release") ?? "");
+  const current = (await tradeReleases()).find((t) => t.template.key === tradeKey);
+  if (!current || !isTradeRelease(release)) redirect(flashError(`${PLATFORM_SETTINGS_PATH}#trades`, "That trade or setting is not known."));
+  if (current.release === release) redirect(`${PLATFORM_SETTINGS_PATH}#trades`);
+  await setTradeRelease(tradeKey, release);
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "PlatformSetting",
+    entityId: `trade-release:${tradeKey}`,
+    action: "PLATFORM_SETTINGS_SAVED",
+    summary: `${current.template.name}: ${current.release} to ${release}`,
+  });
+  revalidatePlatformSettings();
+  redirect(flash(`${PLATFORM_SETTINGS_PATH}#trades`, `${current.template.name} is now ${release}`));
+}
+
+const PLATFORM_SETTINGS_PATH = "/platform/settings";

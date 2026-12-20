@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ChoiceForm, type Choice } from "@/components/platform/ChoiceForm";
+import { consoleMayAssign, tradeReleases } from "@/lib/trades/release";
 import { ConfirmForm } from "@/components/platform/ConfirmForm";
 import { ModuleAccessForm } from "@/components/platform/ModuleAccessForm";
 import { Fact, Panel, platformLabelClass, platformSelectClass } from "@/components/platform/Panel";
@@ -54,6 +55,7 @@ import {
   setOrgModulesAction,
   setOrgSmsSenderAction,
   setOrgTimezoneAction,
+  setOrgTradeAction,
   setPlanAction,
   startImpersonationAction,
   toggleOrgActive,
@@ -74,7 +76,7 @@ function readOrg(ref: string) {
     where: { OR: [{ slug: ref }, { id: ref }] },
     select: {
       id: true, name: true, slug: true, plan: true, billingStatus: true, isActive: true,
-      deletionRequestedAt: true, timezone: true, baseCurrency: true,
+      deletionRequestedAt: true, timezone: true, baseCurrency: true, tradeKey: true,
       trialEndsAt: true, planRenewsAt: true, planCancelledAt: true,
       flwSubscriptionId: true, createdAt: true, heardFrom: true,
       _count: { select: { users: true, jobs: true } },
@@ -342,6 +344,14 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
   const zones = COMMON_ZONES.some((option) => option.zone === org.timezone)
     ? COMMON_ZONES
     : [{ zone: org.timezone, label: org.timezone }, ...COMMON_ZONES];
+  // Trades the console may give: Pilot and Live, and the business's own.
+  const trades: Choice[] = (await tradeReleases().catch(() => []))
+    .filter((t) => consoleMayAssign(t.release) || t.template.key === org.tradeKey)
+    .map((t) => ({
+      value: t.template.key,
+      label: t.release === "pilot" ? `${t.template.name} (pilot)` : t.template.name,
+      confirm: `${org.name}'s jobs will move through the stages of ${t.template.name}, in its words. Any stages they edited are removed. This is refused while they have an open job.`,
+    }));
   const { deletionRequestedAt } = org;
 
   return (
@@ -356,6 +366,9 @@ async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; 
             </div>
             <SubmitButton variant="secondary">Save</SubmitButton>
           </form>
+        </Panel>
+        <Panel title="Trade" description="What the business does. It decides the stages of every job, so it changes only when no job is open.">
+          <ChoiceForm key={`trade-${org.tradeKey}`} action={setOrgTradeAction} orgId={org.id} name="trade" label="Trade" choices={trades} current={org.tradeKey} submitLabel="Change trade" />
         </Panel>
         <Panel title="Time zone" description="When their day starts on the dashboard.">
           <ChoiceForm key={org.timezone} action={setOrgTimezoneAction} orgId={org.id} name="timezone" label="Time zone" choices={zones.map((option) => ({ value: option.zone, label: option.label }))} current={org.timezone} submitLabel="Save" />

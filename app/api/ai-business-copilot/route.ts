@@ -6,6 +6,8 @@ import { loadBusinessDetail } from "@/lib/ai/business-detail";
 import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
 import { branchWhere } from "@/lib/branches/scope";
 import { assistantDownNote, fallbackAnswer } from "@/lib/ai/copilot-fallback";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { copilotTradeBrief } from "@/lib/trades/copilot-brief";
 import { askCopilot, type CopilotTurn, copilotConfigured, copilotModel, copilotTrouble } from "@/lib/ai/copilot-model";
 import { getAiSettings, logAiPrompt, redactPii } from "@/lib/ai-governance";
 import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
@@ -109,7 +111,10 @@ export async function POST(request: NextRequest) {
       model: await copilotModel(), question, contextSummary: knowledgeContext, mode: "anthropic",
     });
 
-    const result = await askCopilot({ question, dataPack, history: earlierTurns(body.history), orgKnowledge: knowledgeContext });
+    // A business with a trade is described in its own words (lib/trades).
+    const orgTrade = await loadOrgTrade(user.orgId).catch(() => null);
+    const tradeBrief = orgTrade ? copilotTradeBrief(orgTrade.template, orgTrade.stages) : "";
+    const result = await askCopilot({ question, dataPack, history: earlierTurns(body.history), orgKnowledge: knowledgeContext, tradeBrief });
     if (!result) {
       // No usable answer — the rules know the same numbers.
       await recordNoAnswer("it replied with nothing");

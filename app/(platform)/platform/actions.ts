@@ -27,6 +27,8 @@ import {
 } from "@/lib/platform/impersonation";
 import { revalidatePlatformHome, revalidatePlatformOrg, revalidatePlatformOrgAndHome } from "@/lib/platform/revalidate";
 import { changeHomeCurrency } from "@/lib/currency/home-currency-change";
+import { consoleMayAssign, tradeReleases } from "@/lib/trades/release";
+import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 
 export type PlatformResetState = { error?: string; success?: string };
 
@@ -457,4 +459,45 @@ export async function deleteLeftoverFilesAction(formData: FormData) {
   redirect(done.unconfirmed > 0
     ? flashError(back, `${done.deleted} files deleted. ${done.unconfirmed} could not be confirmed.`)
     : flash(back, `${done.deleted} files deleted`));
+}
+
+/**
+ * Give a business another trade. Only here, never in its own Settings: its
+ * stages decide what every open job means. So it is refused while the
+ * business has a job that is not finished, and the business's own edited
+ * stages (which belonged to the old trade) are removed.
+ */
+export async function setOrgTradeAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const orgId = String(formData.get("orgId") ?? "");
+  const tradeKey = String(formData.get("trade") ?? "");
+  const back = PLATFORM_ROUTES.org(orgId, "settings");
+  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, tradeKey: true } });
+  if (!before || before.tradeKey === tradeKey) return;
+  const trade = (await tradeReleases()).find((t) => t.template.key === tradeKey);
+  if (!trade || !consoleMayAssign(trade.release)) {
+    redirect(flashError(back, "That trade is hidden. Move it to Pilot or Live in Platform settings first."));
+  }
+  const openJobs = await prisma.job.count({
+    where: { orgId, status: { notIn: [...FINISHED_JOB_STATUSES] } },
+  });
+  if (openJobs > 0) {
+    redirect(flashError(back, `${before.name} has ${openJobs} open ${openJobs === 1 ? "job" : "jobs"}. Its trade can change once every job is finished.`));
+  }
+  await prisma.$transaction([
+    prisma.orgJobStage.deleteMany({ where: { orgId } }),
+    prisma.organization.update({ where: { id: orgId }, data: { tradeKey } }),
+  ]);
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: admin.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "ORG_TRADE_CHANGED",
+    summary: `${before.name}: trade ${before.tradeKey} to ${tradeKey}`,
+    before: { tradeKey: before.tradeKey },
+    after: { tradeKey },
+  });
+  revalidatePlatformOrg(orgId);
+  redirect(flash(back, `Trade changed to ${trade.template.name}`));
 }

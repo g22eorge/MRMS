@@ -7,7 +7,10 @@ import { getStoredIpnId, ipnSettingKey } from "@/lib/pesapal";
 import { getEffectivePlanPrices, priceForCycle } from "@/lib/plan-prices";
 import { Suspense } from "react";
 import { LeftoverFiles } from "@/components/platform/LeftoverFiles";
-import { Panel } from "@/components/platform/Panel";
+import { Panel, platformSelectClass } from "@/components/platform/Panel";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { tradeReleases } from "@/lib/trades/release";
+import { setTradeReleaseAction } from "./actions";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { planLabel } from "@/lib/plan-labels";
@@ -19,6 +22,7 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
   await requirePlatformAdmin();
   const { files } = await searchParams;
   const planPrices = await getEffectivePlanPrices();
+  const trades = await tradeReleases();
 
   // The IPN id is read through getStoredIpnId so the page shows the one that
   // applies to the current environment, not a sandbox id while running live.
@@ -95,6 +99,36 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
       <ATSmsPlatformSettingsForm configured={atConfigured} />
 
       <AnthropicSettingsForm configured={aiFormConfigured} />
+
+      <Panel id="trades" title="Trades" description="Hidden: nobody can pick it. Pilot: only this console gives it to a business. Live: offered to everyone at sign up." flush>
+        <DataTable
+          frameless
+          rows={trades}
+          getRowKey={(t) => t.template.key}
+          columns={[
+            { key: "trade", header: "Trade", className: "font-semibold text-[var(--ink)]", cell: (t) => t.template.name },
+            {
+              key: "release",
+              header: "Setting",
+              align: "right",
+              cell: (t) =>
+                t.template.key === "repair" ? (
+                  <span className="text-[0.8125rem] text-[var(--ink-muted)]">Always live</span>
+                ) : (
+                  <form action={setTradeReleaseAction} className="flex items-center justify-end gap-2">
+                    <input type="hidden" name="trade" value={t.template.key} />
+                    <select name="release" defaultValue={t.release} aria-label={`Setting for ${t.template.name}`} className={platformSelectClass}>
+                      <option value="hidden">Hidden</option>
+                      <option value="pilot">Pilot</option>
+                      <option value="live">Live</option>
+                    </select>
+                    <SubmitButton variant="secondary">Save</SubmitButton>
+                  </form>
+                ),
+            },
+          ]}
+        />
+      </Panel>
 
       <Panel title="Plan prices" description="Changed only by a release." flush>
         <DataTable
