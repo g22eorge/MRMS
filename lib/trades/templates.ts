@@ -89,6 +89,8 @@ export type TradeTemplate = {
   stages: readonly TradeStage[] | null;
   /** Questions asked at intake, beyond the client. Null: the repair device form. */
   intakeFields: readonly IntakeField[] | null;
+  /** The intake field that identifies the item (a plate number), kept as its serial. */
+  identifierField?: string;
   /** Whether a job carries an item at all (a clearing agent's does not). */
   hasItem: boolean;
   /** Whether finished work carries a warranty. */
@@ -142,6 +144,7 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
       { key: "serial", label: "Serial number", type: "text" },
       { key: "accessories", label: "Accessories left with it", type: "text" },
     ],
+    identifierField: "serial",
     hasItem: true,
     warranty: true,
   },
@@ -159,6 +162,7 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
       { key: "site", label: "Site", type: "text" },
       { key: "serviceContract", label: "Under a service contract", type: YES_NO },
     ],
+    identifierField: "serial",
     hasItem: true,
     warranty: true,
   },
@@ -189,6 +193,7 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
       { key: "claimNumber", label: "Claim number", type: "text" },
       { key: "itemsLeft", label: "Items left in the vehicle", type: "text" },
     ],
+    identifierField: "plate",
     hasItem: true,
     warranty: true,
   },

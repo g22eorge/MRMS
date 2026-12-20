@@ -14,6 +14,7 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 import { ISSUE_TOO_SHORT, MAX_DEVICES, SAME_SERIAL, clientProblems, issueTooShort, receivedDateProblem, repeatsSerial, wouldRename } from "@/lib/jobs/intake-rules";
 import { MAX_BYTES } from "@/lib/upload-limits";
 import { shrinkPhoto } from "@/lib/photos/shrink";
+import type { IntakeField } from "@/lib/trades/templates";
 
 const steps = ["Client", "Device", "Issue", "Review"] as const;
 
@@ -42,7 +43,83 @@ type DeviceDraft = {
     | "OTHER";
   softwareInstallerSourceNote: string;
   issueDescription: string;
+  /** Answers to the trade's intake questions (lib/trades); empty for repair. */
+  details: Record<string, string>;
 };
+
+/**
+ * A business with a trade other than repair books in its own kind of item
+ * (lib/trades): its intake questions take the device fields' place. The
+ * answers are sent as intakeDetails, and the device fields are filled from
+ * them so the job keeps a name and, where the trade has one, an identifier.
+ */
+export type IntakeTrade = {
+  item: string;
+  items: string;
+  fields: readonly IntakeField[];
+  /** The field that identifies the item, saved as its serial (a plate number). */
+  identifierField?: string;
+};
+
+const capitalise = (word: string) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : word);
+
+function TradeItemFields({
+  trade,
+  details,
+  errors,
+  onChange,
+  onBlur,
+}: {
+  trade: IntakeTrade;
+  details: Record<string, string>;
+  errors: Record<string, string | undefined>;
+  onChange: (key: string, value: string) => void;
+  onBlur: (key: string) => void;
+}) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {trade.fields.map((field) => {
+        const value = details[field.key] ?? "";
+        const error = errors[field.key];
+        const cls = error ? inputErrCls : inputCls;
+        const label = (
+          <span className={labelCls}>
+            {field.label} {field.required ? <span aria-hidden="true">*</span> : null}
+          </span>
+        );
+        if (field.type === "select" || field.type === "yesno") {
+          const options = field.type === "yesno" ? ["Yes", "No"] : field.options ?? [];
+          return (
+            <label key={field.key} className="block">
+              {label}
+              <select aria-label={field.label} value={value} onChange={(e) => onChange(field.key, e.target.value)} onBlur={() => onBlur(field.key)} aria-invalid={Boolean(error)} className={cls}>
+                <option value="">Choose</option>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+              <FieldError msg={error} />
+            </label>
+          );
+        }
+        return (
+          <label key={field.key} className="block">
+            {label}
+            <input
+              aria-label={field.label}
+              type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+              inputMode={field.type === "number" ? "decimal" : undefined}
+              value={value}
+              onChange={(e) => onChange(field.key, e.target.value)}
+              onBlur={() => onBlur(field.key)}
+              aria-invalid={Boolean(error)}
+              className={cls}
+            />
+            <FieldError msg={error} />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 function blankDevice(): DeviceDraft {
   return {
@@ -64,6 +141,7 @@ function blankDevice(): DeviceDraft {
     softwareInstallerSource: "",
     softwareInstallerSourceNote: "",
     issueDescription: "",
+    details: {},
   };
 }
 
@@ -105,10 +183,15 @@ export type PresetClient = {
 export function NewJobStepper({
   receivedByName,
   presetClient = null,
+  trade = null,
 }: {
   receivedByName: string;
   presetClient?: PresetClient | null;
+  /** The business's trade intake (lib/trades); null for repair. */
+  trade?: IntakeTrade | null;
 }) {
+  const itemWord = trade ? capitalise(trade.item) : "Device";
+  const stepNames = trade ? steps.map((s) => (s === "Device" ? itemWord : s)) : steps;
   const [step, setStep] = useState(presetClient ? 1 : 0);
   const [clientPreselected, setClientPreselected] = useState(Boolean(presetClient));
   const [form, setForm] = useState({
@@ -179,6 +262,17 @@ export function NewJobStepper({
     setClientPreselected(false);
   }
 
+  /** A trade's required intake questions left empty, by field. */
+  function tradeErrors(device: DeviceDraft, idx: number): Record<string, string | undefined> {
+    if (!trade) return {};
+    return Object.fromEntries(
+      trade.fields.map((f) => [
+        f.key,
+        f.required && isTouched(`d${idx}_f_${f.key}`) && !(device.details[f.key] ?? "").trim() ? `${f.label} is required` : undefined,
+      ]),
+    );
+  }
+
   function deviceErrors(device: DeviceDraft, idx: number) {
     return {
       deviceType: isTouched(`d${idx}_deviceType`) && !device.deviceType ? "Device type is required" : undefined,
@@ -218,6 +312,7 @@ export function NewJobStepper({
   async function stepIsReady(which: number): Promise<boolean> {
     const keys: string[] =
       which === 0 ? ["fullName", "phone", "email"]
+      : which === 1 && trade ? devices.flatMap((_, idx) => trade.fields.filter((f) => f.required).map((f) => `d${idx}_f_${f.key}`))
       : which === 1 ? devices.flatMap((_, idx) => [`d${idx}_deviceType`, `d${idx}_brand`, `d${idx}_model`, `d${idx}_license`])
       : devices.map((_, idx) => `d${idx}_issue`);
     setTouched((prev) => ({ ...prev, ...Object.fromEntries(keys.map((key) => [key, true])) }));
@@ -227,6 +322,11 @@ export function NewJobStepper({
       const onRecord = found && renameClientId !== found.id && !wouldRename(found, form);
       if (Object.keys(clientProblems(onRecord ? { ...form, email: "" } : form, Boolean(found))).length > 0) return false;
       return !(found && renameClientId !== found.id && wouldRename(found, form));
+    }
+    if (which === 1 && trade) {
+      return devices.every((d, idx) =>
+        !repeatsSerial(devices.map((each) => each.serialOrImei), idx) &&
+        trade.fields.every((f) => !f.required || (d.details[f.key] ?? "").trim()));
     }
     if (which === 1) {
       return devices.every((d, idx) =>
@@ -333,6 +433,29 @@ export function NewJobStepper({
     setPhotos((prev) => devices.map((_, i) => (i === index ? [...(prev[i] ?? []), ...fits] : prev[i] ?? [])));
   }
 
+  /**
+   * A trade intake answer. The device fields follow from the answers: the
+   * item's kind as the brand, the first required answer as its model, and the
+   * identifying answer (a plate number) as its serial.
+   */
+  const onDetailInput = (index: number, key: string, value: string) => {
+    if (!trade) return;
+    setDevices((prev) => {
+      const next = [...prev];
+      const details = { ...next[index].details, [key]: value };
+      const first = trade.fields.find((f) => f.required);
+      next[index] = {
+        ...next[index],
+        details,
+        deviceType: "OTHER",
+        brand: itemWord,
+        model: (first ? details[first.key] ?? "" : "").trim() || itemWord,
+        serialOrImei: trade.identifierField ? (details[trade.identifierField] ?? "").trim() : "",
+      };
+      return next;
+    });
+  };
+
   const onDeviceInput = (index: number, field: keyof DeviceDraft, value: string) => {
     setDevices((prev) => {
       const next = [...prev];
@@ -435,7 +558,7 @@ export function NewJobStepper({
     <form ref={formRef} onSubmit={onSubmit} noValidate className="scroll-mt-20 space-y-4">
       {/* Mobile: slim progress dots strip */}
       <div className="lg:hidden flex items-start px-1">
-        {steps.map((label, idx) => (
+        {stepNames.map((label, idx) => (
           <div key={label} className={`flex items-start ${idx < steps.length - 1 ? "flex-1" : ""}`}>
             <button type="button" onClick={() => { if (idx < step) setStep(idx); }} className="flex flex-col items-center" style={{ minWidth: 52 }}>
               <div className={`h-2.5 w-2.5 rounded-full ring-2 ring-offset-1 ring-offset-[var(--bg)] transition-colors ${
@@ -456,7 +579,7 @@ export function NewJobStepper({
 
       {/* Desktop: pill tabs */}
       <div className="hidden lg:flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-        {steps.map((label, idx) => (
+        {stepNames.map((label, idx) => (
           <button
             key={label}
             type="button"
@@ -598,14 +721,14 @@ export function NewJobStepper({
       {step === 1 ? (
         <section className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-[var(--ink)]">Devices</p>
+            <p className="text-sm font-semibold text-[var(--ink)]">{trade ? capitalise(trade.items) : "Devices"}</p>
             <button
               type="button"
               disabled={devices.length >= MAX_DEVICES}
               onClick={() => { setDevices((prev) => [...prev, blankDevice()]); setPhotos((prev) => [...prev, []]); }}
               className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]"
             >
-              Add another device
+              Add another {trade ? trade.item : "device"}
             </button>
           </div>
 
@@ -615,7 +738,7 @@ export function NewJobStepper({
               return (
                 <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
+                    <p className="text-xs font-medium text-[var(--ink-muted)]">{itemWord} {idx + 1}</p>
                     <button
                       type="button"
                       disabled={devices.length === 1}
@@ -626,6 +749,9 @@ export function NewJobStepper({
                     </button>
                   </div>
 
+                  {trade ? (
+                    <TradeItemFields trade={trade} details={device.details} errors={tradeErrors(device, idx)} onChange={(key, value) => onDetailInput(idx, key, value)} onBlur={(key) => touch(`d${idx}_f_${key}`)} />
+                  ) : (
                   <div className="grid gap-3 md:grid-cols-2">
                     <label className="block">
                       <span className={labelCls}>Device type <span aria-hidden="true">*</span></span>
@@ -768,6 +894,7 @@ export function NewJobStepper({
                       ) : null}
                     </div>
                   </div>
+                  )}
                 </div>
               );
             })}

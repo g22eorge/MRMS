@@ -10,6 +10,7 @@ import { NewJobStepper } from "@/components/jobs/NewJobStepper";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { readFailed } from "@/lib/read-failed";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 
 export default async function NewJobPage({
   searchParams,
@@ -37,9 +38,21 @@ export default async function NewJobPage({
           .catch(readFailed("(app)/jobs/new/page.tsx", null))
       : null;
 
+  // A trade other than repair books in its own kind of item (lib/trades).
+  const template = user.orgId ? (await loadOrgTrade(user.orgId)).template : null;
+  const trade =
+    template?.intakeFields
+      ? {
+          item: template.words.item,
+          items: template.words.items,
+          fields: template.intakeFields,
+          identifierField: template.identifierField,
+        }
+      : null;
+
   return (
     <div className="space-y-4">
-      <NewJobStepper receivedByName={user.name} presetClient={presetClient} />
+      <NewJobStepper receivedByName={user.name} presetClient={presetClient} trade={trade} />
     </div>
   );
 }

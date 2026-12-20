@@ -22,7 +22,8 @@ import { notifyClientJobCreated, notifyJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { shownDeviceName } from "@/lib/jobs/device-name";
-import { firstStageKeyFor } from "@/lib/trades/org-trade";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { answersKeptOnClient, cleanIntakeAnswers, missingIntakeAnswer, type IntakeAnswers } from "@/lib/trades/intake";
 
 const deviceSchema = z
   .object({
@@ -60,6 +61,8 @@ const deviceSchema = z
     .or(z.literal("")),
   softwareInstallerSourceNote: z.string().optional(),
   issueDescription: z.string().refine((v) => !issueTooShort(v), ISSUE_TOO_SHORT),
+  /** Answers to the trade's intake questions (lib/trades); absent for repair. */
+  details: z.record(z.string(), z.string().max(500)).optional(),
   })
   .superRefine((value, ctx) => {
     const serviceType = value.serviceType ?? "HARDWARE";
@@ -260,6 +263,18 @@ export async function createJobAction(
     const createdJobs: Array<{ id: string; jobNumber: string }> = [];
     // A job belongs to the branch of whoever books it in (ADR-012).
     const branchId = await branchForNewRecord(prisma, orgId, user);
+    // The business's trade (lib/trades): its first stage, and its own intake
+    // questions in place of the device form. Repair has neither.
+    const orgTrade = await loadOrgTrade(orgId);
+    const tradeIntake = orgTrade.template.intakeFields !== null;
+    const answersByDevice: IntakeAnswers[] = devices.map((d) => (tradeIntake ? cleanIntakeAnswers(orgTrade.template, d.details) : {}));
+    if (tradeIntake) {
+      for (const answers of answersByDevice) {
+        const missing = missingIntakeAnswer(orgTrade.template, answers);
+        if (missing) return { error: missing };
+      }
+    }
+    const keptOnClient: IntakeAnswers = {};
 
     for (let i = 0; i < devices.length; i += 1) {
       const device = devices[i];
@@ -349,7 +364,8 @@ export async function createJobAction(
             branchId,
             jobNumber,
             // The first stage of the business's trade; null for repair.
-            stageKey: await firstStageKeyFor(orgId),
+            stageKey: orgTrade.stages?.[0]?.key ?? null,
+            ...(tradeIntake ? { intakeDetails: answersByDevice[i] } : {}),
             clientId: clientId,
             createdById: session.user.id,
             ...(deviceId ? { deviceId } : {}),
@@ -382,6 +398,7 @@ export async function createJobAction(
       }
 
     createdJobs.push(job);
+    Object.assign(keptOnClient, answersKeptOnClient(orgTrade.template, answersByDevice[i] ?? {}));
 
     await jobHistoryWrite(prisma, {
         orgId,
@@ -390,6 +407,18 @@ export async function createJobAction(
         action: "JOB_CREATED",
         detail: JSON.stringify({ status: "RECEIVED" }),
       });
+    }
+
+    // Answers the next job can start from (a tailor's measurements, a
+    // garage's vehicle), kept on the client. Best effort: the jobs stand.
+    if (Object.keys(keptOnClient).length > 0 && clientId) {
+      try {
+        const current = await prisma.client.findFirst({ where: { id: clientId, orgId }, select: { tradeDetails: true } });
+        const before = current?.tradeDetails && typeof current.tradeDetails === "object" ? (current.tradeDetails as Record<string, unknown>) : {};
+        await prisma.client.updateMany({ where: { id: clientId, orgId }, data: { tradeDetails: { ...before, ...keptOnClient } } });
+      } catch (error) {
+        console.error("[createJobAction] keeping intake answers on the client failed", error);
+      }
     }
 
     const parsedDevicesForNotify = parseDevices(parsed.data.devicesJson);
