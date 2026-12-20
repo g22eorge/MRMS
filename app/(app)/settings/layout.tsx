@@ -12,7 +12,7 @@ import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin"
 import { pageAdmits } from "@/lib/nav/page-guards";
 
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
-  const { user } = await requireOrgSession();
+  const { user, org } = await requireOrgSession();
 
   const permUser = { role: user.role, permissions: user.permissions };
   const isAdmin = user.role === "ADMIN";
@@ -115,6 +115,15 @@ export default async function SettingsLayout({ children }: { children: ReactNode
         </svg>
       ),
     } satisfies SettingsNavItem,
+    stages: {
+      href: "/settings/stages",
+      label: "Job stages",
+      icon: (
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+          <path fillRule="evenodd" d="M3 4.75A.75.75 0 0 1 3.75 4h12.5a.75.75 0 0 1 0 1.5H3.75A.75.75 0 0 1 3 4.75Zm0 5A.75.75 0 0 1 3.75 9h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 3 9.75Zm0 5a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Z" clipRule="evenodd" />
+        </svg>
+      ),
+    } satisfies SettingsNavItem,
     currencies: {
       href: "/settings/currencies",
       label: "Currencies",
@@ -198,6 +207,8 @@ export default async function SettingsLayout({ children }: { children: ReactNode
         can.viewBilling(permUser) ? items.billing : null,
         isAdmin ? items.branding : null,
         isAdmin ? items.currencies : null,
+        // A business with a trade sets its own job stages (lib/trades).
+        isAdmin && org.tradeKey !== "repair" ? items.stages : null,
         isAdmin ? items.data : null,
       ].filter(Boolean) as SettingsNavItem[],
     },

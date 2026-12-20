@@ -50,6 +50,7 @@ function pageMeta(pathname: string) {
   if (pathname === "/documents/quotations") return { title: "Quotations" };
   if (pathname === "/settings/branding") return { title: "Branding" };
   if (pathname === "/settings/currencies") return { title: "Currencies" };
+  if (pathname === "/settings/stages") return { title: "Job stages" };
   if (pathname === "/settings/profile") return { title: "Profile" };
   const settingsTitle = SETTINGS_TITLES[pathname];
   if (settingsTitle) return { title: settingsTitle };
