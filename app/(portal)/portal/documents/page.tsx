@@ -1,4 +1,5 @@
 import { plainStatus } from "@/lib/portal/status-label";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { requirePortalSection } from "@/lib/portal/sections";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
@@ -104,9 +105,11 @@ export default async function PortalDocumentsPage() {
   const emptyClass = "px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]";
   const rowClass = "flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)]/60 px-4 py-2.5 text-[0.8125rem] last:border-0";
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs.
+  const portalWords = await loadPortalWords(org.id);
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="documents" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="documents" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
       <div>
         <h1 className="text-xl font-black text-[var(--ink)]">Documents</h1>
       </div>

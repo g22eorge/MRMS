@@ -626,7 +626,7 @@ export function NewJobStepper({
       {clientPreselected && step !== 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 py-2">
           <p className="text-[0.8125rem] text-[var(--ink)]">
-            New repair for <span className="font-bold">{form.fullName}</span>
+            {trade ? "New job for" : "New repair for"} <span className="font-bold">{form.fullName}</span>
             {form.phone ? <span className="text-[var(--ink-muted)]"> · {form.phone}</span> : null}
           </p>
           <button
@@ -726,7 +726,7 @@ export function NewJobStepper({
           </label>
           {existingClient && nameClash ? (
             <div role="alert" data-intake-gap className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-[0.8125rem] text-[var(--ink)] md:col-span-2">
-              <p>This number belongs to <strong>{clientDisplayName(existingClient)}</strong>. Who is this repair for?</p>
+              <p>This number belongs to <strong>{clientDisplayName(existingClient)}</strong>. {trade ? "Who is this job for?" : "Who is this repair for?"}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => selectClient(existingClient)} className="btn-premium rounded-lg px-3 py-1.5 text-[0.8125rem]">
                   {existingClient.fullName}
@@ -1010,7 +1010,7 @@ export function NewJobStepper({
                   <>
                     <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
                     <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
-                    {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial or IMEI:</span> {d.serialOrImei}</p> : null}
+                    {d.serialOrImei && !trade ? <p className="text-sm"><span className="font-medium">Serial or IMEI:</span> {d.serialOrImei}</p> : null}
                     <p className="text-sm"><span className="font-medium">Service:</span> {SERVICE_LABEL[d.serviceType] ?? d.serviceType}</p>
                   </>
                 )}

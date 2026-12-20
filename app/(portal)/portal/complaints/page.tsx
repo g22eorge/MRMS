@@ -1,4 +1,5 @@
 import { complaintOpened } from "@/lib/complaint-loop";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import Link from "next/link";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { redirect } from "next/navigation";
@@ -123,9 +124,11 @@ export default async function PortalComplaintsPage({
     "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
   const labelCls = "mb-1 block text-[0.75rem] font-semibold text-[var(--ink-muted)]";
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs.
+  const portalWords = await loadPortalWords(org.id);
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="complaints" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="complaints" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="mb-3">
         <h1 className="text-lg font-black text-[var(--ink)]">Complaints</h1>
@@ -145,9 +148,9 @@ export default async function PortalComplaintsPage({
         <p className="mb-3 text-[0.6875rem] font-bold text-[var(--ink-muted)]">Raise a complaint</p>
         <form action={submitPortalComplaintAction} className="space-y-3">
           <div>
-            <label className={labelCls} htmlFor="jobId">Which repair? <span className="font-normal">(optional)</span></label>
+            <label className={labelCls} htmlFor="jobId">Which {portalWords.work}? <span className="font-normal">(optional)</span></label>
             <select id="jobId" name="jobId" defaultValue={preselectJobId} className={fieldCls}>
-              <option value="">General — not about a specific repair</option>
+              <option value="">General, not about a specific {portalWords.work}</option>
               {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
                   {j.jobNumber}{shownDeviceName(j.brand, j.model) ? ` — ${shownDeviceName(j.brand, j.model)}` : ""}

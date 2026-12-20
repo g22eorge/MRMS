@@ -5,6 +5,7 @@
  * (staff-alerts.ts), the client through WhatsApp or email (client-messages.ts),
  * or both. The two halves live in those modules; this file only routes.
  */
+import { loadOrgTrade, loadStatusWords } from "@/lib/trades/org-trade";
 import { prisma } from "@/lib/prisma";
 import { JobStatus, NotificationType } from "@prisma/client";
 
@@ -53,7 +54,11 @@ export async function notifyStatusChange(
   }
 
   const title = "Status Changed";
-  const message = `Job ${jobNumber} (${clientName}) status changed from ${oldStatus.replaceAll("_", " ")} to ${newStatus.replaceAll("_", " ")}`;
+  // A trade (lib/trades) names its stages in its own words; repair keeps its codes.
+  const trade = await loadOrgTrade(orgId).catch(() => null);
+  const words = trade?.stages ? await loadStatusWords(orgId).catch(() => null) : null;
+  const name = (s: JobStatus) => (words ? (words as Partial<Record<string, string>>)[s] : null) ?? s.replaceAll("_", " ");
+  const message = `Job ${jobNumber} (${clientName}) status changed from ${name(oldStatus)} to ${name(newStatus)}`;
 
   const policy = await getCommunicationPolicyForStatus(orgId, newStatus);
   const dashboardEnabled = policy?.dashboardEnabled ?? true;

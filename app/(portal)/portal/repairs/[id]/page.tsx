@@ -1,4 +1,5 @@
 import { portalStatusLabel } from "@/lib/portal/status-label";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { clientStageSteps, clientStatusLabel, clientWordsFor } from "@/lib/trades/client-words";
 import { RecordAddress } from "@/components/routing/RecordAddress";
@@ -156,10 +157,12 @@ export default async function PortalRepairDetail({
   // invoice's total it is converted back to the invoice's (finding 100).
   const paidInInvoiceCurrency = owed ? owed.netPaid : 0;
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs.
+  const portalWords = await loadPortalWords(org.id);
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
       <RecordAddress kind="job" id={id} orgId={org.id} />
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="flex items-center justify-between gap-2">
         <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
@@ -234,11 +237,11 @@ export default async function PortalRepairDetail({
       {/* Repair photos shared by the shop */}
       {job.photos.length > 0 ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair Photos ({job.photos.length})</p>
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">{staged ? "Photos" : "Repair Photos"} ({job.photos.length})</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {job.photos.map((ph) => (
               <a key={ph.id} href={`/api/photos/${ph.id}`} target="_blank" rel="noopener" className="group relative block overflow-hidden rounded-lg border border-[var(--line)]">
-                <Image src={`/api/photos/${ph.id}`} alt={ph.label ?? "Repair photo"} width={300} height={200} unoptimized className="h-28 w-full object-cover transition group-hover:opacity-90" />
+                <Image src={`/api/photos/${ph.id}`} alt={ph.label ?? "Photo"} width={300} height={200} unoptimized className="h-28 w-full object-cover transition group-hover:opacity-90" />
                 {ph.label ? <span className="absolute bottom-1 left-1 rounded bg-black/55 px-1.5 py-0.5 text-[0.625rem] font-semibold capitalize text-white">{ph.label}</span> : null}
               </a>
             ))}
@@ -249,7 +252,7 @@ export default async function PortalRepairDetail({
       {/* Repair quotation: approving it starts the repair (finding 60) */}
       {repairQuote ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">Repair quotation</p>
+          <p className="mb-2 text-[0.75rem] font-bold text-[var(--ink-muted)]">{staged ? "Quotation" : "Repair quotation"}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem]">
             <div>
               <span className="mono font-semibold text-[var(--ink)]">{repairQuote.number}</span>
@@ -271,7 +274,7 @@ export default async function PortalRepairDetail({
                 <form action={approveRepairAction}>
                   <input type="hidden" name="jobId" value={job.id} />
                   <SubmitButton bare className="rounded-lg bg-emerald-600 px-3 py-1 text-[0.75rem] font-semibold text-white transition hover:bg-emerald-700">
-                    Approve and start the repair
+                    {staged ? "Approve and go ahead" : "Approve and start the repair"}
                   </SubmitButton>
                 </form>
               ) : null}
@@ -393,7 +396,7 @@ export default async function PortalRepairDetail({
                   {active ? "Active" : "Expired"}
                 </span>
                 <span className="text-[var(--ink)]">
-                  {job.warrantyMonths}-month warranty {active ? "covering this repair until" : "expired on"} {fmtDate(job.warrantyExpiresAt)}.
+                  {job.warrantyMonths}-month warranty {active ? (staged ? "covering this work until" : "covering this repair until") : "expired on"} {fmtDate(job.warrantyExpiresAt)}.
                 </span>
               </p>
             </div>

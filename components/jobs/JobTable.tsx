@@ -220,7 +220,12 @@ export function JobTable({
   sort,
   staged = false,
   stages = null,
+  itemLabel = "Item",
+  workerLabel = "Staff",
 }: {
+  /** A trade's words for the item and the person doing the work (lib/trades). */
+  itemLabel?: string;
+  workerLabel?: string;
   jobs: JobRow[];
   /** Org base currency for every amount in the table. */
   baseCurrency: string;
@@ -340,7 +345,7 @@ export function JobTable({
   const columns: DataTableColumn<JobRow>[] = [
     {
       key: "device",
-      header: "Device",
+      header: staged ? itemLabel : "Device",
       sortKey: "device",
       cell: (job) => (
         <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3">
@@ -397,7 +402,7 @@ export function JobTable({
     ...(canSeeAssignment
       ? [{
           key: "assigned",
-          header: "Technician",
+          header: staged ? workerLabel : "Technician",
           headerClassName: "hidden 2xl:table-cell",
           className: "hidden 2xl:table-cell",
           cell: (job: JobRow) =>

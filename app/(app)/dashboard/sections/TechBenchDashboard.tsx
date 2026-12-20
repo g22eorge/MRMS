@@ -6,7 +6,7 @@ import { isJobOverdue } from "@/lib/jobs/overdue";
 
 import type { BranchScope } from "./data";
 import { DashboardHero, type PermissionUser } from "./shared";
-import { loadStatusWords } from "@/lib/trades/org-trade";
+import { loadOrgTrade, loadStatusWords } from "@/lib/trades/org-trade";
 import { HomeTiles, WorkList, daysSince, deviceName, type WorkRow } from "./WorkList";
 import { readFailed } from "@/lib/read-failed";
 
@@ -49,6 +49,8 @@ export async function TechBenchDashboard({
   branch?: BranchScope;
 }) {
   const statusLabel = await loadStatusWords(orgId);
+  // A trade (lib/trades) speaks of its work, not of repairs.
+  const tradeJobs = orgId ? (await loadOrgTrade(orgId)).stages !== null : false;
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
   const canPrice = can.approveInvoices(permissionUser);
@@ -120,8 +122,8 @@ export async function TechBenchDashboard({
 
       <HomeTiles
         tiles={[
-          { label: "To diagnose", value: diagnose.length, href: "/jobs?status=RECEIVED,DIAGNOSING", tone: diagnose.some(late) ? "crit" : null },
-          { label: "To repair", value: repair.length, href: "/jobs?status=IN_REPAIR", tone: repair.some(late) ? "crit" : null },
+          { label: tradeJobs ? "To check" : "To diagnose", value: diagnose.length, href: "/jobs?status=RECEIVED,DIAGNOSING", tone: diagnose.some(late) ? "crit" : null },
+          { label: tradeJobs ? "Under way" : "To repair", value: repair.length, href: "/jobs?status=IN_REPAIR", tone: repair.some(late) ? "crit" : null },
           { label: "Waiting", value: waiting.length, href: "/jobs?status=WAITING_FOR_PARTS,AWAITING_APPROVAL", sub: "parts or approval" },
           canPrice
             ? { label: "Needs a price", value: needsPricing, href: "/jobs?pricing=needs&status=AWAITING_APPROVAL,IN_REPAIR,READY_FOR_PICKUP", tone: needsPricing > 0 ? "warn" : null }

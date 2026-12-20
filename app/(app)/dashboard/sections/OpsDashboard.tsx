@@ -1,4 +1,5 @@
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
@@ -28,6 +29,8 @@ export async function OpsDashboard({
   branch?: BranchScope;
   pickedBranch?: string | null;
 }) {
+  // A trade (lib/trades) speaks of its jobs, not of repairs.
+  const tradeJobs = (await loadOrgTrade(orgId)).stages !== null;
   const currency = await loadOrgBaseCurrency(orgId);
   const tz = await loadOrgZone(orgId);
   const today = calendarDateIn(new Date(), tz);
@@ -123,7 +126,7 @@ export async function OpsDashboard({
           <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Cash Exposure</p>
           <div className="mt-3 space-y-2">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm">
-              <span>Repair value ({selectedPeriodLabel})</span>
+              <span>{tradeJobs ? "Job value" : "Repair value"} ({selectedPeriodLabel})</span>
               <span className="font-semibold">{formatMoneyCompact(monthRevenue, currency)}</span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm">
@@ -135,7 +138,7 @@ export async function OpsDashboard({
         </section>
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label="Repair value & margin (repairs finished)" emptyMessage="No completed repair jobs yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} />
 
     </div>
   );

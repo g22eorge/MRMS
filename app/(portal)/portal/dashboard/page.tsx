@@ -1,4 +1,5 @@
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { clientStatusLabel } from "@/lib/trades/client-words";
 import type { JobStatus } from "@prisma/client";
 import { ACTIVE_JOB_STATUSES } from "@/lib/job-status";
@@ -46,9 +47,11 @@ export default async function PortalDashboardPage() {
 
   const companyName = client.organization || client.fullName;
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs.
+  const portalWords = await loadPortalWords(org.id);
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="dashboard" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="dashboard" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
       <div>
         <h1 className="text-xl font-black text-[var(--ink)]">Welcome, {portalUser.name.split(" ")[0]}</h1>
       </div>
@@ -57,7 +60,7 @@ export default async function PortalDashboardPage() {
       {sections.has("repairs") ? (
       <div className="grid grid-cols-3 gap-3">
         {[
-          { label: "Total repairs", value: total },
+          { label: `Total ${portalWords.works}`, value: total },
           { label: "In progress", value: active },
           { label: "Ready for collection", value: ready },
         ].map((s) => (
@@ -93,10 +96,10 @@ export default async function PortalDashboardPage() {
       {sections.has("repairs") ? (
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Recent repairs</p>
+          <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Recent {portalWords.works}</p>
         </div>
         {recent.length === 0 ? (
-          <p className="px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No repairs on record yet.</p>
+          <p className="px-4 py-8 text-center text-[0.8125rem] text-[var(--ink-muted)]">No {portalWords.works} on record yet.</p>
         ) : (
           <ul>
             {recent.map((job) => (
@@ -119,7 +122,7 @@ export default async function PortalDashboardPage() {
 
       {/* Said only where the login switches between accounts. */}
       {accessibleClients.length > 1 ? (
-        <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">Repairs for {companyName}.</p>
+        <p className="text-center text-[0.6875rem] text-[var(--ink-muted)]">{portalWords.Works} for {companyName}.</p>
       ) : null}
     </div>
   );

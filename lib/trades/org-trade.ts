@@ -115,3 +115,14 @@ export async function loadDocTrade(orgId: string): Promise<{
     ? { repair, quote: "Repair quote", job: "Repair job", handover: "Repair handover", terms: null }
     : { repair, quote: "Quote", job: "Job", handover: "Handover", terms: { warranty: trade.template.warranty } };
 }
+
+/**
+ * What the client portal calls the business's jobs: "repairs" for repair,
+ * "jobs" for every other trade. Capitalised forms for headings and menus.
+ */
+export async function loadPortalWords(orgId: string): Promise<{ work: string; works: string; Works: string; item: string }> {
+  const trade = await loadOrgTrade(orgId).catch(() => resolveOrgTrade(null, []));
+  const { work, item } = clientWordsFor(trade.template);
+  const works = `${work}s`;
+  return { work, works, Works: works.charAt(0).toUpperCase() + works.slice(1), item };
+}

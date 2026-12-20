@@ -469,13 +469,16 @@ export default async function JobsPage({
   });
   const dateChoices = jobDateChoices();
   const activeDate = activeJobDateChoice(dateChoices, filters.from ?? "", filters.to ?? "");
+  // A trade's jobs carry no device type (every one is Other), so the device
+  // filter is repair's alone.
+  const tradeJobs = org.tradeKey !== "repair";
   const listFilters: DocListFilter[] = isExternalTech ? [] : [
-    dropdown("Device", "deviceType", filters.deviceType ?? "", [
+    ...(tradeJobs ? [] : [dropdown("Device", "deviceType", filters.deviceType ?? "", [
       ["", "All devices"], ["PHONE_ANDROID", "Android phone"], ["PHONE_IPHONE", "iPhone"], ["TABLET", "Tablet"],
       ["WINDOWS_PC", "Windows PC"], ["MAC", "Mac"], ["OTHER", "Other"],
-    ]),
-    dropdown("Repaired by", "repairPath", filters.repairPath ?? "", [
-      ["", "Any repairer"], ["IN_HOUSE", "Our workshop"], ["EXTERNAL", "Outside technician"],
+    ])]),
+    dropdown(tradeJobs ? "Done by" : "Repaired by", "repairPath", filters.repairPath ?? "", [
+      ["", tradeJobs ? "Anyone" : "Any repairer"], ["IN_HOUSE", "Our workshop"], ["EXTERNAL", tradeJobs ? `Outside ${orgTrade.template.words.worker}` : "Outside technician"],
     ]),
     ...(canFilterByPrice
       ? [dropdown("Price", "pricing", pricingFilter ?? "", [["", "Any price"], ["needs", "No price yet"], ["priced", "Has a price"]])]
@@ -638,6 +641,8 @@ export default async function JobsPage({
           jobs={rows}
           staged={org.tradeKey !== "repair"}
           stages={orgTrade.stages}
+          itemLabel={orgTrade.template.words.item.charAt(0).toUpperCase() + orgTrade.template.words.item.slice(1)}
+          workerLabel={orgTrade.template.words.worker.charAt(0).toUpperCase() + orgTrade.template.words.worker.slice(1)}
           baseCurrency={org.baseCurrency}
           role={user.role}
           permissions={user.permissions}

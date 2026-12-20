@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { redirect } from "next/navigation";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { requirePortalSection } from "@/lib/portal/sections";
 import { PortalHeader } from "@/components/portal/PortalHeader";
@@ -12,9 +14,13 @@ export default async function NewPortalRepairPage() {
   const sections = await requirePortalSection(org.id, "repairs");
   const companyName = client.organization || client.fullName;
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs. The
+  // request form books a device, so only a repair business offers it.
+  const portalWords = await loadPortalWords(org.id);
+  if (portalWords.work !== "repair") redirect("/portal/repairs");
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
 

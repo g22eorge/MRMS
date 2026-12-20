@@ -1,4 +1,5 @@
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { clientStatusLabel } from "@/lib/trades/client-words";
 import Link from "next/link";
 
@@ -53,15 +54,20 @@ export default async function PortalRepairsPage({
 
   const companyName = client.organization || client.fullName;
 
+  // The business's word for its jobs (lib/trades): repairs, or jobs.
+  const portalWords = await loadPortalWords(org.id);
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <PortalHeader orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
+      <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-black text-[var(--ink)]">Repairs</h1>
-        <Link href="/portal/repairs/new" className="btn-premium inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] text-white">
-          Submit a repair
-        </Link>
+        <h1 className="text-lg font-black text-[var(--ink)]">{portalWords.Works}</h1>
+        {/* The repair request form books a device; other trades book with the business. */}
+        {portalWords.work === "repair" ? (
+          <Link href="/portal/repairs/new" className="btn-premium inline-flex min-h-10 items-center rounded-lg px-3 text-[0.8125rem] text-white">
+            Submit a repair
+          </Link>
+        ) : null}
       </div>
 
       {submitted ? (
@@ -90,9 +96,9 @@ export default async function PortalRepairsPage({
       <form method="GET" className="mb-3">
         <input
           name="q"
-          aria-label="Search your repairs"
+          aria-label={`Search your ${portalWords.works}`}
           defaultValue={query}
-          placeholder="Search by job number, device, or serial…"
+          placeholder={portalWords.work === "repair" ? "Search by job number, device, or serial…" : "Search by job number"}
           className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] outline-none focus:border-[var(--accent)]/50"
         />
       </form>
@@ -100,7 +106,7 @@ export default async function PortalRepairsPage({
       <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         {jobs.length === 0 ? (
           <p className="px-4 py-10 text-center text-[0.8125rem] text-[var(--ink-muted)]">
-            {query ? "No repairs match your search." : "No repairs on record yet."}
+            {query ? `No ${portalWords.works} match your search.` : `No ${portalWords.works} on record yet.`}
           </p>
         ) : (
           <ul>
@@ -110,7 +116,7 @@ export default async function PortalRepairsPage({
                   <div className="min-w-0">
                     <span className="mono block whitespace-nowrap text-[0.8125rem] font-semibold text-[var(--ink)]">{job.jobNumber}</span>
                     <span className="block text-[0.8125rem] text-[var(--ink-muted)]">
-                      {shownDeviceName(job.brand, job.model) || "Device"}
+                      {portalWords.work === "repair" ? shownDeviceName(job.brand, job.model) || "Device" : job.model || portalWords.item}
                       {job.serialOrImei ? <span className="text-[0.6875rem]"> · {job.serialOrImei}</span> : null}
                     </span>
                   </div>

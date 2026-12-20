@@ -1,4 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { formatPhoneDisplay } from "@/lib/phone";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn } from "@/lib/date-ranges";
@@ -50,6 +51,8 @@ export async function FrontDeskDashboard({
   // FRONT_DESK takes payments and sees what a collecting client owes; the
   // INTAKE role shares this home without the money.
   const showMoney = can.viewFinancials(permissionUser);
+  // A trade (lib/trades) books in its own kind of job, not a device.
+  const tradeJobs = (await loadOrgTrade(orgId)).stages !== null;
   const now = new Date();
   const tz = await loadOrgZone(orgId);
   const todayStart = startOfDayIn(now, tz);
@@ -224,7 +227,7 @@ export async function FrontDeskDashboard({
         title={`Front desk · ${firstName}`}
         summary={`Today: ${bookedCount} booked in${showMoney ? ` · ${payments.length} payment${payments.length === 1 ? "" : "s"}` : ""} · ${readyCount} waiting to collect`}
         primaryHref="/jobs/new"
-        primaryLabel="Book in a device"
+        primaryLabel={tradeJobs ? "Book in a job" : "Book in a device"}
         secondaryHref={showMoney ? "/documents/receipts" : "/intake"}
         secondaryLabel={showMoney ? "Take payment" : "Open intake"}
         extraActions={posEnabled ? [{ href: "/pos", label: "New sale" }] : undefined}

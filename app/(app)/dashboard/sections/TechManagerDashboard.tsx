@@ -1,4 +1,5 @@
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -16,6 +17,8 @@ import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 import { docNo } from "@/lib/document-number-display";
 
 export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
+  // A trade (lib/trades) speaks of its jobs, not of repairs.
+  const tradeJobs = orgId ? (await loadOrgTrade(orgId)).stages !== null : false;
   const today = new Date();
   const tz = await loadOrgZone(orgId);
   const mtdStart = startOfMonthIn(today, tz);
@@ -219,7 +222,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
         </section>
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label="Repair value & margin (repairs finished)" emptyMessage="No completed repair jobs yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} />
     </div>
   );
 }

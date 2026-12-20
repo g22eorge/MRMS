@@ -17,6 +17,7 @@
  * job number and device, never the client's name or a price, so an outside
  * technician learns nothing they could not already see.
  */
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { orgsWithModule } from "@/lib/module-where";
 import type { NotificationType, Prisma } from "@prisma/client";
 
@@ -81,7 +82,11 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
     const limit = branchLimit(user);
     return limit ? rows.filter((r) => r.branchId === limit) : rows;
   };
-  const jobLine = (j: (typeof jobs)[number]) => `${j.jobNumber} (${shownDeviceName(j.brand, j.model) || "Device"})`;
+  // A trade (lib/trades) names its jobs and their item in its own words.
+  const tradeJobs = (await loadOrgTrade(orgId).catch(() => null))?.stages != null;
+  const w = tradeJobs ? { Works: "Jobs", works: "jobs", work: "job" } : { Works: "Repairs", works: "repairs", work: "repair" };
+  const jobLine = (j: (typeof jobs)[number]) =>
+    tradeJobs ? `${j.jobNumber}${j.model ? ` (${j.model})` : ""}` : `${j.jobNumber} (${shownDeviceName(j.brand, j.model) || "Device"})`;
   const orderLine = (o: (typeof orders)[number]) =>
     `${o.reference ?? "an order"} from ${o.supplier?.name ?? "a supplier"}`;
   const stockLine = (p: (typeof lowStock)[number]) =>
@@ -94,7 +99,7 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
 
   for (const manager of managers) {
     const mine = inReach(manager, jobs);
-    if (mine.length) add(manager.id, "JOB_OVERDUE", "Repairs overdue", digest(mine.map(jobLine), "repair past its promised time", "repairs past their promised time"));
+    if (mine.length) add(manager.id, "JOB_OVERDUE", `${w.Works} overdue`, digest(mine.map(jobLine), `${w.work} past its promised time`, `${w.works} past their promised time`));
     const late = inReach(manager, orders);
     if (late.length) add(manager.id, "PO_OVERDUE", "Orders not delivered", digest(late.map(orderLine), "order past its expected date", "orders past their expected date"));
     if (lowStock.length && manager.notificationPreferences?.notifyStockAlert !== false) {
@@ -113,7 +118,7 @@ export async function runOverdueChecksForOrg(orgId: string, now = new Date()): P
       select: { id: true },
     });
     for (const { id } of active) {
-      add(id, "JOB_OVERDUE", "Your repairs are overdue", digest((byTechnician.get(id) ?? []).map(jobLine), "of your repairs is past its promised time", "of your repairs are past their promised time"));
+      add(id, "JOB_OVERDUE", `Your ${w.works} are overdue`, digest((byTechnician.get(id) ?? []).map(jobLine), `of your ${w.works} is past its promised time`, `of your ${w.works} are past their promised time`));
     }
   }
 

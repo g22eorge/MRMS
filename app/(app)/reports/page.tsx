@@ -196,6 +196,8 @@ export default async function ReportsPage({
   await requireModule(OrgModule.REPORTS);
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  // A trade (lib/trades) reports on its jobs; device types are repair's alone.
+  const tradeJobs = org.tradeKey !== "repair";
   const statusLabel = staffStatusWords(org.tradeKey);
   if (!pageAdmits("/reports", user)) redirect("/dashboard");
   // ADR-012: a person limited to a branch gets that branch's figures; anyone
@@ -595,9 +597,9 @@ export default async function ReportsPage({
   ];
   const operationsExports = [
     { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: `/api/reports/export?type=pipeline-aging${keepBranch}` },
-    { title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}${keepBranch}` },
+    ...(tradeJobs ? [] : [{ title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}${keepBranch}` }]),
     ...(can.runFinancialReports(user) ? [{ title: "Money left on repairs", caption: "What each job was billed and what the technician cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}${keepBranch}` }] : []),
-    ...(can.reviewExternalBills(user) ? [{ title: "Outside technician pay", caption: "What outside technicians are owed and have been paid", href: `/api/reports/export?type=external-payouts${keepBranch}` }] : []),
+    ...(can.reviewExternalBills(user) ? [{ title: tradeJobs ? "Outside partner pay" : "Outside technician pay", caption: tradeJobs ? "What outside partners are owed and have been paid" : "What outside technicians are owed and have been paid", href: `/api/reports/export?type=external-payouts${keepBranch}` }] : []),
     ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: `/api/reports/export?type=inventory-stock` }] : []),
   ];
   const commercialExports = [
@@ -623,7 +625,7 @@ export default async function ReportsPage({
 
   const TABS = [
     { key: "business",    label: "Money" },
-    { key: "operations",  label: "Repairs" },
+    { key: "operations",  label: tradeJobs ? "Jobs" : "Repairs" },
     { key: "commercial",  label: "Sales" },
     { key: "team",        label: "Team" },
   ] as const;
@@ -934,7 +936,7 @@ export default async function ReportsPage({
                 sub: completedPrev.length > 0 ? `${Math.abs(completedSelected.length - completedPrev.length)} ${completedSelected.length >= completedPrev.length ? "more" : "fewer"} than the period before` : "In this period",
               },
               {
-                label: "Money from repairs",
+                label: tradeJobs ? "Money from jobs" : "Money from repairs",
                 value: formatMoneyCompact(revenueSelected, currency),
                 sub: avgJobValue > 0 ? `About ${formatMoneyCompact(avgJobValue, currency)} a job` : "No finished jobs yet",
               },
@@ -1017,6 +1019,8 @@ export default async function ReportsPage({
                 ]}
               />
             </section>
+            {/* Device types are repair's alone: a trade's jobs are all Other. */}
+            {tradeJobs ? null : (
             <section className={cardClass}>
               <CardHead>Device types</CardHead>
               <DataTable
@@ -1045,6 +1049,7 @@ export default async function ReportsPage({
                 ]}
               />
             </section>
+            )}
           </MoreDetail>
         </>
       )}
@@ -1116,7 +1121,7 @@ export default async function ReportsPage({
                   )}
                   columns={[
                     { key: "name", header: "Name", className: "font-medium text-[var(--ink)]", cell: (row) => row.name },
-                    { key: "repairs", header: "Repairs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.repairRev, currency) },
+                    { key: "repairs", header: tradeJobs ? "Jobs" : "Repairs", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.repairRev, currency) },
                     { key: "pos", header: "Shop sales", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.posRev, currency) },
                     { key: "invoices", header: "Invoices", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (row) => formatMoneyCompact(row.invoiceRev, currency) },
                     { key: "total", header: "Total", align: "right", className: "whitespace-nowrap tabular-nums font-semibold text-[var(--ink)]", cell: (row) => formatMoneyCompact(row.total, currency) },

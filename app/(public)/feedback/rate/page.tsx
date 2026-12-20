@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { loadPortalWords } from "@/lib/trades/org-trade";
 import { clientTabTitle } from "@/lib/client-tab-title";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -105,7 +106,9 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
     redirect(back);
   }
 
-  const device = shownDeviceName(job.brand, job.model);
+  // A trade's job names its item by its main answer (lib/trades).
+  const words = await loadPortalWords(job.orgId ?? "");
+  const device = words.work === "repair" ? shownDeviceName(job.brand, job.model) : job.model;
   return (
     <FeedbackShell shopName={shopName} title="How did we do?">
       <p className="text-center text-sm text-[var(--ink-muted)]">
@@ -135,7 +138,7 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
         </SubmitButton>
       </form>
       <p className="text-center text-[0.75rem] text-[var(--ink-muted)]">
-        Something went wrong with the repair? <a href={`/feedback?ref=${encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/")}`} className="inline-flex min-h-10 items-center font-semibold text-[var(--accent)] underline-offset-2 hover:underline">Tell us the details</a>
+        Something went wrong with the {words.work}? <a href={`/feedback?ref=${encodeURIComponent(job.jobNumber).replace(/%2F/gi, "/")}`} className="inline-flex min-h-10 items-center font-semibold text-[var(--accent)] underline-offset-2 hover:underline">Tell us the details</a>
       </p>
     </FeedbackShell>
   );

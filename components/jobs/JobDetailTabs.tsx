@@ -1022,16 +1022,20 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
     : liveDiagnosisMode !== "internal";
   // Server persists diagnosis for ADMIN/OPS, so the button matches it.
   const canSaveDiagnosis = can.editDiagnosis(permissionUser) || role === "OPS" || role === "ADMIN";
+  // A trade's own word for the person doing the work (mechanic, tailor).
+  const outsideWord = staged ? `Outside ${workerWord}` : "Outside technician";
+  // Shown when nobody has the job yet; read back to show "Unassigned".
+  const NO_ONE_ASSIGNED = staged ? `No ${workerWord} assigned yet.` : "No technician assigned yet.";
   const derivedRepairPath = assignedRole
     ? diagnosisMode === "external"
-      ? "Outside technician"
+      ? outsideWord
       : "Our workshop"
     : job.repairPath === "EXTERNAL"
-      ? "Outside technician, none assigned yet"
+      ? `${outsideWord}, none assigned yet`
       : job.repairPath === "IN_HOUSE"
         ? "Our workshop, none assigned yet"
         : "Not set";
-  const repairCostLabel = "Tech cost";
+  const repairCostLabel = staged ? "Work cost" : "Tech cost";
   // A ready job has left repair: the last step reads "Ready" until the device
   // is handed over, then "Complete".
   const isReady = job.status === "READY_FOR_PICKUP";
@@ -1070,7 +1074,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
     ? job.assignedTo.name
     : job.oneTimeExternalAssignment?.technicianName
       ? `One-time external: ${job.oneTimeExternalAssignment.technicianName}`
-      : "No technician assigned yet.";
+      : NO_ONE_ASSIGNED;
   // Delivery record (shown once captured at handover) — display only.
   const deliveryMethodLabel =
     job.deliveryMethod === "PICKUP" ? "Client pickup"
@@ -1124,7 +1128,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
     {
       title: staged ? "Handling" : "Repair Handling",
       rows: [
-        ["Repair path", derivedRepairPath],
+        [staged ? "Who does the work" : "Repair path", derivedRepairPath],
         ["Recommendation", recommendation],
         ["Attention", attentionItems.length ? `${attentionItems.length} item(s)` : "None"],
       ],
@@ -1279,7 +1283,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               <span className="inline-flex items-center gap-1">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                 <strong className="text-[var(--ink)]">{
-                  assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel
+                  assignedLabel === NO_ONE_ASSIGNED ? "Unassigned" : assignedLabel
                 }</strong>
               </span>
             </div>
@@ -1414,7 +1418,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           <div className="min-w-0">
             <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{Worker}</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{
-              assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel
+              assignedLabel === NO_ONE_ASSIGNED ? "Unassigned" : assignedLabel
             }</dd>
           </div>
           {canViewFinancials ? (
@@ -1506,7 +1510,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           </div>
           <div className="hidden items-center justify-between gap-2 pt-2 lg:flex">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">{Worker}</span>
-            <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel}</span>
+            <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{assignedLabel === NO_ONE_ASSIGNED ? "Unassigned" : assignedLabel}</span>
           </div>
           {job.client?.phone ? (
             <div className="mt-3 flex gap-2">
@@ -1746,7 +1750,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                       </select>
                     </div>
                     <div className="min-w-0">
-                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Repair path</p>
+                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Who does the work" : "Repair path"}</p>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
                         <span className="font-medium">{derivedRepairPath}</span>
                       </div>
@@ -1782,7 +1786,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                       </select>
                     </div>
                     <div className="min-w-0">
-                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Repair path</p>
+                      <p className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Who does the work" : "Repair path"}</p>
                       <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)]">
                         <span className="font-medium">{derivedRepairPath}</span>
                       </div>
@@ -1873,7 +1877,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           </FoldSection>
 
           {showOneTimeExternalPanel ? (
-            <FoldSection always title="Outside technician" open={showOneTimeForm || openSections.includes("external")}>
+            <FoldSection always title={outsideWord} open={showOneTimeForm || openSections.includes("external")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -2012,7 +2016,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
       ) : null}
 
       {segment === "work" ? (
-        <FoldSection always title="Repair log" open={openSections.includes("repair")}>
+        <FoldSection always title={staged ? "Work log" : "Repair log"} open={openSections.includes("repair")}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -2026,7 +2030,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 toast.error(res.error);
                 return;
               }
-              toast.success("Repair log updated");
+              toast.success(staged ? "Work log updated" : "Repair log updated");
               acceptFreshTimestamp(res);
               setSavedSection("repair");
               router.refresh();
@@ -2039,13 +2043,13 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             <textarea id="f-workDone" name="workDone" readOnly={!canEditRepairLog || (isTerminal && !canAssignJobs)} defaultValue={job.workDone ?? ""} className={areaClass} />
           </div>
           <div>
-            <label htmlFor="partsReplaced" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">Parts replaced (notes only)</label>
+            <label htmlFor="partsReplaced" className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">{staged ? "Materials used (notes only)" : "Parts replaced (notes only)"}</label>
             <textarea id="partsReplaced" name="partsReplaced" readOnly={!canEditRepairLog || (isTerminal && !canAssignJobs)} defaultValue={job.partsReplaced ?? ""} className={areaClass} />
           </div>
           {canEditRepairLog ? (
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button disabled={(isTerminal && !canAssignJobs) || isRepairPending} className="btn-premium-secondary rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-60">
-              {isRepairPending ? "Saving…" : "Save repair log"}
+              {isRepairPending ? "Saving…" : staged ? "Save work log" : "Save repair log"}
             </button>
             <button type="button" onClick={() => setActive("overview")} disabled={isRepairPending}
               className="px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition active:opacity-60">
@@ -2087,7 +2091,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               { label: "Client bill",  value: formatMoney(clientBillValue, orgBaseCurrency),  tone: "text-[var(--accent-fg)]" },
               { label: "Amount paid",  value: formatMoney(totalClientPaid, orgBaseCurrency),  tone: "text-emerald-600" },
               { label: "Balance due",  value: formatMoney(clientBalanceDue, orgBaseCurrency), tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
-              { label: "Tech cost",    value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
+              { label: repairCostLabel, value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
               { label: "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
               { label: "Margin",       value: formatMoney(clientBillValue - technicianCost, orgBaseCurrency), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
             ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
@@ -2614,9 +2618,9 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 <label htmlFor="f-recommendationOption" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Recommendation</label>
                 <select id="f-recommendationOption" name="recommendationOption" defaultValue={job.recommendationOption ?? ""} className={fieldClass}>
                   <option value="">Not set</option>
-                  <option value="PROCEED_REPAIR">Proceed with repair</option>
-                  <option value="REPLACE_DEVICE">Replace device</option>
-                  <option value="RETURN_UNREPAIRED">Return unrepaired</option>
+                  <option value="PROCEED_REPAIR">{staged ? "Go ahead with the work" : "Proceed with repair"}</option>
+                  {staged ? null : <option value="REPLACE_DEVICE">Replace device</option>}
+                  <option value="RETURN_UNREPAIRED">{staged ? "Return without the work" : "Return unrepaired"}</option>
                 </select>
               </div>
 
@@ -2638,9 +2642,9 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   <label htmlFor="f-workflowReason" className="mb-1.5 block text-xs font-medium text-[var(--ink-muted)]">Workflow reason</label>
                   <select id="f-workflowReason" name="workflowReason" defaultValue={job.workflowReason ?? "NONE"} className={fieldClass}>
                     <option value="NONE">No specific reason</option>
-                    <option value="CLIENT_APPROVED">Client approved — repair proceeding</option>
+                    <option value="CLIENT_APPROVED">{staged ? "Client approved, work going ahead" : "Client approved — repair proceeding"}</option>
                     <option value="CLIENT_APPROVED_PARTS_PENDING">Client approved — parts pending</option>
-                    <option value="CLIENT_APPROVED_AWAITING_DEVICE">Client approved — awaiting device hand-in</option>
+                    <option value="CLIENT_APPROVED_AWAITING_DEVICE">{staged ? `Client approved, waiting for the ${tradeWords?.item ?? "item"}` : "Client approved — awaiting device hand-in"}</option>
                     <option value="PARTS_PENDING">Parts pending</option>
                     <option value="SPECIALIST_ESCALATION">Specialist escalation</option>
                     <option value="CLIENT_DECLINED">Client declined</option>
@@ -2715,7 +2719,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
         <ConfirmDialog
           open={confirmClose}
           title="Close this job?"
-          description="This will mark the job as non-repairable or client-declined. This action cannot be undone."
+          description={staged ? "This will close the job as not going ahead. This action cannot be undone." : "This will mark the job as non-repairable or client-declined. This action cannot be undone."}
           confirmLabel="Close job"
           variant="danger"
           onCancel={() => setConfirmClose(false)}

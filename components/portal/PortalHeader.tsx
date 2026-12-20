@@ -20,7 +20,10 @@ export function PortalHeader({
   accounts = [],
   activeClientId,
   sections,
+  worksLabel = "Repairs",
 }: {
+  /** What the business's jobs are called in the menu: Repairs, or Jobs for a trade. */
+  worksLabel?: string;
   orgName: string;
   userName: string;
   role: string;
@@ -88,7 +91,7 @@ export function PortalHeader({
       {/* One row: on a phone it scrolls sideways rather than wrapping. */}
       <nav aria-label="Client portal" className="-mx-1 flex items-center gap-1 overflow-x-auto px-1">
         {link("/portal/dashboard", "Dashboard", "dashboard")}
-        {shows("repairs") ? link("/portal/repairs", "Repairs", "repairs") : null}
+        {shows("repairs") ? link("/portal/repairs", worksLabel, "repairs") : null}
         {shows("documents") ? link("/portal/documents", "Documents", "documents") : null}
         {shows("complaints") ? link("/portal/complaints", "Complaints", "complaints") : null}
       </nav>
