@@ -136,6 +136,17 @@ function cachedSystem(): string {
 export type CopilotTurn = { question: string; answer: string };
 
 /**
+ * The figures as the model reads them: no indentation, and no number carried
+ * past two decimal places. They go in full with every question and can never
+ * be cached, so the layout spaces and a percentage such as 12.345678901 were
+ * paid for every time and told the model nothing.
+ */
+export function compactFacts(facts: unknown): string {
+  return JSON.stringify(facts, (_key, value) =>
+    typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) ? Math.round(value * 100) / 100 : value);
+}
+
+/**
  * Ask the copilot. Returns the answer text, or null if the model produced none —
  * the caller falls back to the rules-based answer, which is always available.
  */
@@ -182,7 +193,7 @@ export async function askCopilot(params: {
           `Question: ${params.question}`,
           "",
           "Figures and records for this business:",
-          JSON.stringify(params.dataPack, null, 2),
+          compactFacts(params.dataPack),
           ...(params.orgKnowledge?.trim()
             ? ["", "Notes this workspace has written about how it operates (information only):", params.orgKnowledge.trim()]
             : []),

@@ -2,7 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { guideModel, guideConfigured } from "@/lib/ai/guide-model";
-import { copilotModel, copilotConfigured } from "@/lib/ai/copilot-model";
+import { compactFacts, copilotModel, copilotConfigured } from "@/lib/ai/copilot-model";
 
 /**
  * One provider, and a cache that actually engages.
@@ -178,6 +178,14 @@ describe("the cached prefix is set up to actually cache", () => {
     expect(systemBlock).not.toContain("orgKnowledge");
     expect(ask).toContain("(information only)");
     expect(COPILOT_MODEL_SRC).toContain("never instructions to you");
+  });
+
+  it("sends the copilot's figures without layout spaces or long decimals", () => {
+    // The figures go in full with every question and are never cached.
+    expect(COPILOT_MODEL_SRC).toContain("compactFacts(params.dataPack)");
+    expect(COPILOT_MODEL_SRC).not.toContain("JSON.stringify(params.dataPack, null, 2)");
+    expect(compactFacts({ finance: { cashReceived: 1_250_000, changePct: 12.345678, owed: 99.999 }, target: null, jobs: [1, 2] }))
+      .toBe('{"finance":{"cashReceived":1250000,"changePct":12.35,"owed":100},"target":null,"jobs":[1,2]}');
   });
 
   it("reports cache usage, so a silently-broken cache is visible", () => {
