@@ -1,0 +1,38 @@
+# Staging: a second copy of Duukar on the same server, for the branch that
+# carries trade templates (duukar-trades). Used with docker-compose.yml:
+#
+#   docker compose -p mrms-staging -f docker-compose.yml -f docker-compose.staging.yml ...
+#
+# The project name keeps it apart from care: its own containers, its own
+# database volume (mrms-staging_pgdata) and its own uploads. Nothing here
+# reads or writes care's data.
+#
+# The site reaches the internet through a Cloudflare Tunnel (cloudflared
+# below), not through the shared nginx on 443, so care's and EagleStays'
+# front door is not touched. The app listens only on 127.0.0.1 (APP_BIND and
+# APP_PORT in .env), so it is no side door either.
+#
+# Staging has no WhatsApp, SMS, email, payment or backup credentials, so it
+# cannot message or charge anyone.
+services:
+  # No offsite or local backups of test data.
+  backup:
+    profiles: ["never"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${STAGING_TUNNEL_TOKEN:?set STAGING_TUNNEL_TOKEN (the GitHub secret) for the staging tunnel}
+    depends_on:
+      app:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 128M
+        reservations:
+          cpus: "0.01"
+          memory: 16M

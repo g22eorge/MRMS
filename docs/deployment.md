@@ -524,3 +524,20 @@ bun run dev:up     # app on http://localhost:3000, with live reload
 
 It is a separate compose project (`mrms-dev`) from the production stack
 (`mrms`), so the two can run side by side without colliding.
+
+## Staging (duukar-trades)
+
+A second copy of Duukar runs beside care for the `duukar-trades` branch:
+`.github/workflows/deploy-staging.yml` deploys every push to that branch into
+`/var/www/mrms-staging` as the compose project `mrms-staging`
+(`docker-compose.yml` plus `docker-compose.staging.yml`). It has its own
+database volume, listens on `127.0.0.1:3021` only, and reaches the internet
+through a Cloudflare Tunnel, so the shared nginx on 443 and care's stack are not
+touched. It holds no messaging, payment or backup credentials. Its database,
+auth and cron secrets are made on the server on the first deploy
+(`/var/www/mrms-staging/secrets.env`). The one-time setup is at the top of the
+workflow file; nothing runs until the repository variable `STAGING_ENABLED` is
+`true`.
+
+To stop it: `sudo docker compose -p mrms-staging -f docker-compose.yml -f docker-compose.staging.yml down`
+in `/var/www/mrms-staging` (add `-v` to delete its test data too).
