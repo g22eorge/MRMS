@@ -145,6 +145,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # This runner's public address, so a dropped connection can be matched
+      # against the server and its host's network afterwards.
+      - name: Record this runner's address
+        id: runner
+        run: |
+          ip="$(curl -fsS --max-time 10 https://api.ipify.org || echo unknown)"
+          echo "This runner's public address: $ip"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+
       - name: Check the tunnel token is set
         env:
           TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
@@ -225,6 +234,16 @@ jobs:
           source: "docker-compose.yml,docker-compose.staging.yml,public.env"
           target: ${{ env.DEPLOY_PATH }}
           overwrite: true
+
+      - name: Name the runner the server did not answer
+        if: ${{ always() && (steps.copy1.outcome == 'failure' || steps.copy2.outcome == 'failure' || steps.copy3.outcome == 'failure') }}
+        env:
+          IP: ${{ steps.runner.outputs.ip }}
+          TRY1: ${{ steps.copy1.outcome }}
+          TRY2: ${{ steps.copy2.outcome }}
+          TRY3: ${{ steps.copy3.outcome }}
+        run: |
+          echo "::warning title=Server did not answer::Runner $IP (copy try 1: $TRY1, try 2: ${TRY2:-skipped}, try 3: ${TRY3:-skipped}) at $(date -u +%FT%TZ)."
 
       - name: Pull and restart staging
         timeout-minutes: 20
@@ -296,6 +315,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # This runner's public address, so a dropped connection can be matched
+      # against the server and its host's network afterwards.
+      - name: Record this runner's address
+        id: runner
+        run: |
+          ip="$(curl -fsS --max-time 10 https://api.ipify.org || echo unknown)"
+          echo "This runner's public address: $ip"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+
       - name: Check the tunnel token is set
         env:
           TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
@@ -376,6 +404,16 @@ jobs:
           source: "docker-compose.yml,docker-compose.staging.yml,public.env"
           target: ${{ env.DEPLOY_PATH }}
           overwrite: true
+
+      - name: Name the runner the server did not answer
+        if: ${{ always() && (steps.copy1.outcome == 'failure' || steps.copy2.outcome == 'failure' || steps.copy3.outcome == 'failure') }}
+        env:
+          IP: ${{ steps.runner.outputs.ip }}
+          TRY1: ${{ steps.copy1.outcome }}
+          TRY2: ${{ steps.copy2.outcome }}
+          TRY3: ${{ steps.copy3.outcome }}
+        run: |
+          echo "::warning title=Server did not answer::Runner $IP (copy try 1: $TRY1, try 2: ${TRY2:-skipped}, try 3: ${TRY3:-skipped}) at $(date -u +%FT%TZ)."
 
       - name: Pull and restart staging
         timeout-minutes: 20
@@ -446,6 +484,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # This runner's public address, so a dropped connection can be matched
+      # against the server and its host's network afterwards.
+      - name: Record this runner's address
+        id: runner
+        run: |
+          ip="$(curl -fsS --max-time 10 https://api.ipify.org || echo unknown)"
+          echo "This runner's public address: $ip"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+
       - name: Check the tunnel token is set
         env:
           TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
@@ -526,6 +573,16 @@ jobs:
           source: "docker-compose.yml,docker-compose.staging.yml,public.env"
           target: ${{ env.DEPLOY_PATH }}
           overwrite: true
+
+      - name: Name the runner the server did not answer
+        if: ${{ always() && (steps.copy1.outcome == 'failure' || steps.copy2.outcome == 'failure' || steps.copy3.outcome == 'failure') }}
+        env:
+          IP: ${{ steps.runner.outputs.ip }}
+          TRY1: ${{ steps.copy1.outcome }}
+          TRY2: ${{ steps.copy2.outcome }}
+          TRY3: ${{ steps.copy3.outcome }}
+        run: |
+          echo "::warning title=Server did not answer::Runner $IP (copy try 1: $TRY1, try 2: ${TRY2:-skipped}, try 3: ${TRY3:-skipped}) at $(date -u +%FT%TZ)."
 
       - name: Pull and restart staging
         timeout-minutes: 20
