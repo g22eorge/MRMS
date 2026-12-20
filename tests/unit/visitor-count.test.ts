@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import { COUNTED_HOST, COUNT_ORIGIN, countBody, countedPage, referringSite } from "../../lib/visitor-count";
+import {
+  COUNTED_HOST, COUNTING_HOSTS, COUNT_ORIGIN, DUUKAR_HOST, campaignTags, countBody, countedPage, duukarPage, referringSite,
+} from "../../lib/visitor-count";
 
 const visit = {
   hostname: COUNTED_HOST,
@@ -23,8 +25,8 @@ describe("which pages are counted", () => {
     ]) expect(countedPage(path)).toBeNull();
   });
 
-  it("counts on the repair shop's address only", () => {
-    for (const hostname of ["app.eagleinfosolutions.com", "duukar.com", "www.duukar.com", "localhost", "care.example.com"]) {
+  it("counts on the repair shop's address and duukar.com only", () => {
+    for (const hostname of ["app.eagleinfosolutions.com", "shop.example.com", "localhost", "care.example.com", "duukar.com.evil.example"]) {
       expect(countBody({ ...visit, hostname })).toBeNull();
     }
     expect(countBody(visit)).not.toBeNull();
@@ -55,8 +57,50 @@ describe("what is sent", () => {
   });
 });
 
+describe("Duukar's own pages", () => {
+  const duukar = { ...visit, hostname: DUUKAR_HOST };
+
+  it("counts the public Duukar pages, under duukar.com", () => {
+    for (const path of ["/", "/for/repair-shops", "/for/wholesalers/", "/privacy", "/terms"]) expect(duukarPage(path)).not.toBeNull();
+    for (const hostname of [DUUKAR_HOST, `www.${DUUKAR_HOST}`]) {
+      expect(countBody({ ...duukar, hostname })!.payload.hostname).toBe(DUUKAR_HOST);
+    }
+  });
+
+  it("never counts Duukar's sign-in, sign-up or business pages", () => {
+    for (const path of ["/login", "/register", "/dashboard", "/jobs/abc", "/invite/secret-token", "/for/a/b", "/status/EIS-0005"]) {
+      expect(duukarPage(path)).toBeNull();
+      expect(countBody({ ...duukar, pathname: path })).toBeNull();
+    }
+  });
+
+  it("keeps the campaign tags and nothing else from the address", () => {
+    const search = "?utm_source=partner&utm_medium=banner&utm_campaign=linkback&email=jane%40example.com&token=abc";
+    expect(campaignTags(search)).toBe("?utm_source=partner&utm_medium=banner&utm_campaign=linkback");
+    const body = countBody({ ...duukar, search });
+    expect(body!.payload.url).toBe("/?utm_source=partner&utm_medium=banner&utm_campaign=linkback");
+    expect(JSON.stringify(body)).not.toContain("jane");
+    expect(JSON.stringify(body)).not.toContain("token");
+    expect(campaignTags("?q=jane")).toBe("");
+    expect(countBody({ ...duukar, pathname: "/for/retail-shops", search: "" })!.payload.url).toBe("/for/retail-shops");
+  });
+
+  it("sends no campaign tags from the repair shop's address", () => {
+    expect(countBody({ ...visit, search: "?utm_source=partner" })!.payload.url).toBe("/");
+  });
+
+  it("sends no events from duukar.com", () => {
+    expect(countBody(duukar, "Repair request sent")).toBeNull();
+  });
+
+  it("does not name its own sites as the one that sent the visitor", () => {
+    expect(referringSite("https://duukar.com/for/retail-shops")).toBe("");
+    expect(referringSite("https://partner.example.com/tools?id=4")).toBe("https://partner.example.com/");
+  });
+});
+
 describe("the security policy", () => {
-  it("lets only the repair shop's address reach the counter, and runs no outside script", async () => {
+  it("lets only the counting addresses reach the counter, and runs no outside script", async () => {
     // The policy is sent only in production, which the config reads as it loads.
     Object.assign(process.env, { NODE_ENV: "production" });
     const { default: nextConfig } = await import("../../next.config");
@@ -65,13 +109,14 @@ describe("the security policy", () => {
         .filter((h) => h.key === "Content-Security-Policy")
         .map((h) => ({ has: rule.has, directives: h.value.split("; ") })),
     );
-    expect(policies).toHaveLength(2);
-    const [shared, care] = policies;
+    expect(policies).toHaveLength(1 + COUNTING_HOSTS.length);
+    const [shared, ...counting] = policies;
     expect(shared.has).toBeUndefined();
     expect(shared.directives).toContain("connect-src 'self'");
-    // Later rules win, so the shop's address must come second.
-    expect(care.has).toEqual([{ type: "host", value: COUNTED_HOST }]);
-    expect(care.directives).toContain(`connect-src 'self' ${COUNT_ORIGIN}`);
+    // Later rules win, so the counting addresses must come after the shared policy.
+    expect(counting.map((p) => p.has)).toEqual(COUNTING_HOSTS.map((value) => [{ type: "host", value }]));
+    expect(COUNTING_HOSTS).toEqual([COUNTED_HOST, "duukar.com", "www.duukar.com"]);
+    for (const p of counting) expect(p.directives).toContain(`connect-src 'self' ${COUNT_ORIGIN}`);
     for (const policy of policies) expect(policy.directives).toContain("script-src 'self' 'unsafe-inline'");
   });
 });

@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-import { COUNTED_HOST, COUNT_ORIGIN } from "./lib/visitor-count";
+import { COUNTING_HOSTS, COUNT_ORIGIN } from "./lib/visitor-count";
 
 /**
  * Content-Security-Policy
@@ -32,9 +32,9 @@ import { COUNTED_HOST, COUNT_ORIGIN } from "./lib/visitor-count";
  * browser uploads to /api/upload on this origin and the server forwards. Add the
  * blob host back here only if an upload ever moves to @vercel/blob/client.
  *
- * One exception, CARE_CSP: the repair shop's own address may also send visitor
- * counts to Umami (lib/visitor-count.ts). No outside script is allowed there
- * either, and every other address keeps connect-src 'self'.
+ * One exception, COUNTING_CSP: the repair shop's address and duukar.com may also
+ * send visitor counts to Umami (lib/visitor-count.ts). No outside script is
+ * allowed there either, and every other address keeps connect-src 'self'.
  */
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -58,7 +58,7 @@ const CSP = [
   // HTTPS and NEXT_PUBLIC_APP_URL is https://.
 ].join("; ");
 
-const CARE_CSP = CSP.replace("connect-src 'self'", `connect-src 'self' ${COUNT_ORIGIN}`);
+const COUNTING_CSP = CSP.replace("connect-src 'self'", `connect-src 'self' ${COUNT_ORIGIN}`);
 
 const nextConfig: NextConfig = {
   // Don't advertise the framework in a response header. It tells an attacker
@@ -141,13 +141,13 @@ const nextConfig: NextConfig = {
 
     return [
       { source: "/(.*)", headers: commonHeaders },
-      // Later rules win, so this replaces the policy above on that one address.
+      // Later rules win, so these replace the policy above on the counting addresses.
       ...(isProduction
-        ? [{
+        ? COUNTING_HOSTS.map((host) => ({
             source: "/(.*)",
-            has: [{ type: "host" as const, value: COUNTED_HOST }],
-            headers: [{ key: "Content-Security-Policy", value: CARE_CSP }],
-          }]
+            has: [{ type: "host" as const, value: host }],
+            headers: [{ key: "Content-Security-Policy", value: COUNTING_CSP }],
+          }))
         : []),
       // App pages must never be framed (clickjacking protection).
       { source: "/((?!api/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },

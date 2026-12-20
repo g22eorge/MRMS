@@ -3,8 +3,9 @@ import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
 import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
-import { isCareDomain } from "@/lib/org";
+import { isCareDomain, normalizeHost } from "@/lib/org";
 import { visitorHost } from "@/lib/site-url";
+import { DUUKAR_HOSTS } from "@/lib/visitor-count";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Duukar",
@@ -13,14 +14,16 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "1 May 2025";
-const LAST_UPDATED = "14 December 2026";
+const LAST_UPDATED = "20 December 2026";
 const COMPANY = "Duukar";
 const CONTACT_EMAIL = DUUKAR_CONTACT_EMAIL;
 
 export default async function PrivacyPage() {
-  // Visits are counted on the repair shop's address only (lib/visitor-count.ts),
-  // so only its copy of this page says so.
-  const countsVisits = isCareDomain(await visitorHost());
+  // Visits are counted on the repair shop's address and on duukar.com only
+  // (lib/visitor-count.ts), so only those copies of this page say so.
+  const host = await visitorHost();
+  const isCare = isCareDomain(host);
+  const countsVisits = isCare || DUUKAR_HOSTS.includes(normalizeHost(host));
 
   return (
     <div className="min-h-screen bg-[#050505] text-white">
@@ -83,11 +86,22 @@ export default async function PrivacyPage() {
                 <h3 className="mb-2 mt-4 text-sm font-semibold text-white/80">1.4 Visitor numbers</h3>
                 <p>
                   On the public pages of this website we use a service called Umami to count visits.
-                  It records the page opened, the website that sent you here, your type of device and browser,
-                  its language and screen size, your approximate location (country, region and city), and when
-                  a repair request is sent or a repair status is seen.
-                  It does not use cookies, and we do not send it your name, contact details, job number or
-                  anything you type.
+                  {isCare ? (
+                    <>
+                      It records the page opened, the website that sent you here, your type of device and browser,
+                      its language and screen size, your approximate location (country, region and city), and when
+                      a repair request is sent or a repair status is seen.
+                      It does not use cookies, and we do not send it your name, contact details, job number or
+                      anything you type.
+                    </>
+                  ) : (
+                    <>
+                      It records the page opened, the website that sent you here and any campaign tag in the link
+                      you followed (such as utm_source), your type of device and browser, its language and screen
+                      size, and your approximate location (country, region and city).
+                      It does not use cookies, and we do not send it your name, contact details or anything you type.
+                    </>
+                  )}
                 </p>
               </>
             ) : null}
