@@ -58,6 +58,10 @@ model Organization {
   /// How they heard about Duukar, asked at sign-up (lib/heard-from.ts). Null
   /// when not answered, or from before the question was asked.
   heardFrom            String?
+  /// The trade the business works in (lib/trades/templates.ts): it names the
+  /// stages a job walks through, the words on screen and the intake questions.
+  /// Every business from before trades existed is a repair business.
+  tradeKey             String                @default("repair")
 
   // Flutterwave subscription tracking
   billingStatus     OrgBillingStatus @default(TRIALING)
@@ -158,6 +162,7 @@ model Organization {
   receipts                Receipt[]
   invoiceLines            InvoiceLine[]
   partLocationStocks      PartLocationStock[]
+  jobStages               OrgJobStage[]
 
   @@index([slug])
   @@index([isActive])
@@ -174,6 +179,29 @@ enum OrgModule {
   SALES
   FIELD
   TARGETS
+}
+
+/// A business's own stage list, when it has edited its trade's stages or built
+/// its own (lib/trades). No rows: the trade template's stages apply. Each stage
+/// sits on a phase, one of the job statuses the system acts on.
+model OrgJobStage {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// Stable code saved on jobs (Job.stageKey).
+  key         String
+  /// What staff read.
+  label       String
+  /// What the client reads.
+  clientLabel String
+  /// The job status this stage sits on.
+  phase       JobStatus
+  position    Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, key])
+  @@index([orgId, position])
 }
 
 model OrgModuleGrant {
@@ -604,6 +632,9 @@ model Client {
   notes            String?
   /// Set when the client replies STOP to a campaign. Blocks campaigns only.
   campaignOptOutAt DateTime?
+  /// Intake answers kept for the next job, by the trade's field keys (a
+  /// tailor's measurements, a garage's vehicle). lib/trades, keepOnClient.
+  tradeDetails     Json?
   orgId            String
   org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdAt        DateTime     @default(now())
@@ -704,6 +735,12 @@ model Job {
   softwareInstallerSourceNote String?
 
   issueDescription       String
+  /// The trade stage the job is in (OrgJobStage.key or the trade template's).
+  /// Null for repair jobs, whose status is their stage.
+  stageKey               String?
+  /// Answers to the trade's intake questions (plate number, measurements,
+  /// print quantity). Null for repair jobs, which use the device fields.
+  intakeDetails          Json?
   workflowReason         WorkflowReason        @default(NONE)
   statusNote             String?
   diagnosisNotes         String?

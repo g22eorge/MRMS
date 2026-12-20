@@ -13,8 +13,11 @@ import { normalizeJobStatus, type JobStatus, type UiJobStatus } from "@/lib/job-
  * ("Ready for pickup"), clients read their own ("Ready for collection").
  */
 
-/** A business's trade. Only repair exists until trade templates are built. */
-export type Trade = "repair";
+/**
+ * A business's trade key (lib/trades/templates.ts). Only repair reads status
+ * words from here: other trades read their stage names, which come later.
+ */
+export type Trade = string;
 export const DEFAULT_TRADE: Trade = "repair";
 
 /** What staff read for each status on the job list, dashboard, reports and client page. */

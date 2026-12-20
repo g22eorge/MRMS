@@ -1,0 +1,50 @@
+/**
+ * A business's trade and its stage list, read from the database.
+ *
+ * The stage list is the business's own (OrgJobStage rows) when it has edited
+ * its stages, and its trade template's otherwise. Repair has no stage list: its
+ * jobs walk the job statuses themselves (stages is null).
+ *
+ * Server only.
+ */
+import { prisma } from "@/lib/prisma";
+import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } from "./templates";
+
+export type OrgTrade = {
+  template: TradeTemplate;
+  /** Null for repair. */
+  stages: readonly TradeStage[] | null;
+  /** Whether the stages are the business's own edit rather than the template's. */
+  ownStages: boolean;
+};
+
+/** Turns stored stage rows into stages, in their order. */
+export function stagesFromRows(
+  rows: ReadonlyArray<{ key: string; label: string; clientLabel: string; phase: string; position: number }>,
+): TradeStage[] {
+  return [...rows]
+    .sort((a, b) => a.position - b.position)
+    .map((r) => ({ key: r.key, label: r.label, clientLabel: r.clientLabel, phase: r.phase as StagePhase }));
+}
+
+/** The trade and stages for a business, given its stored trade key and stage rows. */
+export function resolveOrgTrade(
+  tradeKey: string | null | undefined,
+  rows: Parameters<typeof stagesFromRows>[0],
+): OrgTrade {
+  const template = tradeTemplate(tradeKey);
+  if (template.stages === null) return { template, stages: null, ownStages: false };
+  if (rows.length > 0) return { template, stages: stagesFromRows(rows), ownStages: true };
+  return { template, stages: template.stages, ownStages: false };
+}
+
+export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
+  const org = await prisma.organization.findUnique({
+    where: { id: orgId },
+    select: {
+      tradeKey: true,
+      jobStages: { select: { key: true, label: true, clientLabel: true, phase: true, position: true } },
+    },
+  });
+  return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? []);
+}

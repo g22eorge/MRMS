@@ -50,6 +50,7 @@ export const ORG_SCOPED_MODELS = new Set([
   "Lead",
   "Notification",
   "OrgFeatureEntitlement",
+  "OrgJobStage",
   "OrgModuleGrant",
   "OrgSubscriptionEvent",
   "OrgUsageSnapshot",
