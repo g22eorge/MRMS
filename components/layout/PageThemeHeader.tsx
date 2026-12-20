@@ -5,6 +5,9 @@ import { usePathname } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { PLATFORM_ROUTES } from "@/lib/platform/routes";
+import { tradeLook } from "@/lib/trades/look";
+import { tradeNavLabel } from "@/lib/trades/words";
+import { TradeIcon } from "@/components/trades/TradeIcon";
 
 // Settings pages are headed with their name in the settings menu.
 const SETTINGS_TITLES: Record<string, string> = {
@@ -127,9 +130,12 @@ function isMobileRootPage(pathname: string, role: Role, permissions: string[]) {
   return isPrimaryMobileTab(pathname, role, permissions);
 }
 
-export function PageThemeHeader({ role, permissions = [] }: { role: Role; permissions?: string[] }) {
+export function PageThemeHeader({ role, permissions = [], tradeKey }: { role: Role; permissions?: string[]; tradeKey?: string | null }) {
   const pathname = usePathname();
-  const meta = pageMeta(pathname);
+  const base = pageMeta(pathname);
+  // The trade's own words (a garage's Mechanics) and, on its job pages, its icon.
+  const meta = pathname === "/technicians" ? { ...base, title: tradeNavLabel("/technicians", base.title, tradeKey) } : base;
+  const look = pathname === "/jobs" || pathname.startsWith("/jobs/") ? tradeLook(tradeKey) : null;
   const hideMobile = isMobileRootPage(pathname, role, permissions); // primary-tab pages have own native headers
 
   // Communications and Documents routes render their own section header
@@ -150,7 +156,11 @@ export function PageThemeHeader({ role, permissions = [] }: { role: Role; permis
 
       {/* sm+: flat title bar with a single accent tick — matches the calm shell */}
       <section className="hidden items-center gap-3 rounded-2xl bg-[var(--dc-panel)] px-4 py-2.5 shadow-[var(--dc-shadow)] sm:flex">
-        <div className="h-5 w-[3px] shrink-0 rounded-full bg-[var(--dc-accent)]" />
+        {look ? (
+          <span className="shrink-0 text-[var(--dc-accent)]"><TradeIcon shapes={look.icon} size={18} /></span>
+        ) : (
+          <div className="h-5 w-[3px] shrink-0 rounded-full bg-[var(--dc-accent)]" />
+        )}
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
           <h1 className="text-[0.8125rem] font-bold tracking-tight text-[var(--dc-ink)]">{meta.title}</h1>
           {meta.description ? (

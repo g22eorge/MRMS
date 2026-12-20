@@ -2,6 +2,9 @@
 
 import { tradeNavLabel } from "@/lib/trades/words";
 import { tradeHidesRoute } from "@/lib/trades/modules";
+import { tradeLook } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
+import { tradeTemplate } from "@/lib/trades/templates";
 import Link from "next/link";
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
@@ -249,6 +252,10 @@ export function AppSidebar({
     [countBadge, newBadge],
   );
 
+  // The trade's own look (lib/trades/look): its icon on Jobs and its name under the business's.
+  const look = tradeLook(tradeKey);
+  const tradeName = look && tradeKey !== "custom" ? tradeTemplate(tradeKey).name : null;
+
   const renderRow = (navItem: NavItem) => {
     // The trade's own words: a tailor's menu says Tailors (lib/trades/words).
     const item = { ...navItem, label: tradeNavLabel(navItem.href, navItem.label, tradeKey) };
@@ -271,7 +278,7 @@ export function AppSidebar({
             active ? "text-[var(--dc-accent-2)]" : "text-[var(--dc-ink-3)] group-hover:text-[var(--dc-ink-2)]"
           }`}
         >
-          {navIcon(item.href)}
+          {item.href === "/jobs" && look ? <TradeIcon shapes={look.icon} size={18} /> : navIcon(item.href)}
         </span>
         <span className="flex-1 truncate">{translate(item.label, locale)}</span>
         <span className="flex items-center gap-1">
@@ -348,6 +355,12 @@ export function AppSidebar({
         {orgName && (
           <p className="truncate text-[0.8125rem] font-semibold text-[var(--dc-ink)]" title={orgName}>{orgName}</p>
         )}
+        {look && tradeName ? (
+          <p className="mt-0.5 flex items-center gap-1.5 truncate text-[0.75rem] font-medium text-[var(--dc-accent-2)]">
+            <TradeIcon shapes={look.icon} size={14} className="shrink-0" />
+            <span className="truncate">{tradeName}</span>
+          </p>
+        ) : null}
         <p className="mt-0.5 text-[0.75rem] font-medium tracking-[0.08em] text-[var(--dc-accent-2)]" aria-hidden="true"><SiteCredit /></p>
       </div>
     </aside>

@@ -35,6 +35,8 @@ import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { readFailed } from "@/lib/read-failed";
 import { staffStatusWords } from "@/lib/trades/status-words";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { tradeLook } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
 import { currentStage } from "@/lib/trades/stage-moves";
 type SearchParams = {
   branch?: string;
@@ -624,7 +626,20 @@ export default async function JobsPage({
       ) : null}
 
       {/* ── Results ── */}
-      {rows.length === 0 ? (
+      {rows.length === 0 && !hasAnyFilter && tradeLook(org.tradeKey) ? (
+        // A trade's first look at an empty list (lib/trades/look): its icon,
+        // what to book first, and the button to book it.
+        <div className={`${cardClass} flex flex-col items-center gap-2 px-4 py-14 text-center`}>
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-muted)] text-[var(--accent-fg)]">
+            <TradeIcon shapes={tradeLook(org.tradeKey)!.icon} size={26} />
+          </span>
+          <p className="text-[0.875rem] font-semibold text-[var(--ink)]">{tradeLook(org.tradeKey)!.emptyJobs.title}</p>
+          <p className="max-w-sm text-[0.8125rem] text-[var(--ink-muted)]">{tradeLook(org.tradeKey)!.emptyJobs.body}</p>
+          {can.createJob(user) ? (
+            <Link href="/jobs/new" className="btn-premium mt-1 rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New job</Link>
+          ) : null}
+        </div>
+      ) : rows.length === 0 ? (
         <div className={`${cardClass} flex flex-col items-center gap-2 px-4 py-14 text-center`}>
           <p className="text-[0.875rem] font-semibold text-[var(--ink)]">No jobs found</p>
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">

@@ -26,6 +26,7 @@ import { EIS_ORG_ID } from "@/lib/org";
 import type { OrgSession } from "@/lib/org-context";
 import type { ReactNode } from "react";
 import { ConnectionGuard } from "@/components/layout/ConnectionGuard";
+import { TradeSkin } from "@/components/trades/TradeIcon";
 import { PageTranslator } from "@/components/layout/PageTranslator";
 import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { branchWhere } from "@/lib/branches/scope";
@@ -155,6 +156,8 @@ export async function AppFrame({
     // The banner sits ABOVE the flex row, not inside it. Inside, it became a
     // flex item beside the sidebar and painted a full-height column.
     <SiteBrandProvider site={orgId === EIS_ORG_ID ? "care" : "app"}>
+      {/* The trade's accent (lib/trades/look); none for repair. */}
+      <TradeSkin tradeKey={org?.tradeKey} />
       {viewingBanner !== undefined ? viewingBanner : impersonating ? (
         <ImpersonationBanner
           orgName={org.name}
@@ -184,7 +187,7 @@ export async function AppFrame({
         }}
       />
       <div className="relative flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip md:h-full md:min-h-0">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,rgba(201, 162, 39,0.06),transparent_50%),radial-gradient(ellipse_at_bottom_left,rgba(201, 162, 39,0.04),transparent_40%)]" />
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--accent)_6%,transparent),transparent_50%),radial-gradient(ellipse_at_bottom_left,color-mix(in_srgb,var(--accent)_4%,transparent),transparent_40%)]" />
         <Header userName={user.name} userEmail={user.email} role={user.role} permissions={user.permissions} isPlatformAdmin={isPlatformAdmin} orgName={org?.name ?? null} />
         <main className="fade-in flex-1 overflow-x-hidden px-4 pb-[var(--mobile-shell-bottom)] pt-[var(--mobile-shell-top)] md:min-h-0 md:overflow-y-auto md:px-6 md:pb-8">
           <div className="calm-scope mobile-page-shell mx-auto w-full max-w-lg md:max-w-[1240px] md:space-y-5 xl:max-w-[1360px]">
@@ -195,7 +198,7 @@ export async function AppFrame({
                   shows back arrow + page title
                 • Desktop: always shows the full card with role badge
             */}
-            <PageThemeHeader role={user.role} permissions={user.permissions} />
+            <PageThemeHeader role={user.role} permissions={user.permissions} tradeKey={org?.tradeKey} />
             {isSuspended ? (
               <div className="panel-shadow rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
                 <div className="flex flex-wrap items-center justify-between gap-2">

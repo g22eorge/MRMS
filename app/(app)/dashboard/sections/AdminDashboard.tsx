@@ -1,4 +1,6 @@
-import { TradeTodayCards } from "@/components/trades/TradeTodayCards";
+import { TradeHeadline, TradeTodayCards } from "@/components/trades/TradeTodayCards";
+import { TradeIcon } from "@/components/trades/TradeIcon";
+import { tradeLook } from "@/lib/trades/look";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { loadTodayCards } from "@/lib/trades/today";
 import { tradeWorkspace } from "@/lib/trades/workspace";
@@ -176,6 +178,9 @@ export async function AdminDashboard({
     ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch).catch(readFailed("dashboard/AdminDashboard.tsx", []))
     : [];
   const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={workspace.quickActions} /> : null;
+  // The trade's own look (lib/trades/look): its icon and its place by the greeting.
+  const look = orgTrade ? tradeLook(orgTrade.template.key) : null;
+  const tradeLine = look && orgTrade && orgTrade.template.key !== "custom" ? `${orgTrade.template.name}. Your ${look.place} today` : null;
 
   return (
     <div className="space-y-5">
@@ -201,7 +206,7 @@ export async function AdminDashboard({
         recentJobs={recentJobs}
         showRepairs={hasJobs}
         repairsLabel={staged ? "Jobs" : undefined}
-        belowGreeting={<>{tradeToday}<MyProgressSlot /></>}
+        belowGreeting={<>{look ? <TradeHeadline icon={look.icon} line={tradeLine} /> : null}{tradeToday}<MyProgressSlot /></>}
       />
 
       {/* ════════ Desktop dashboard — calm layout (hidden on mobile) ════════ */}
@@ -209,9 +214,14 @@ export async function AdminDashboard({
 
         {/* Greeting */}
         <div className="flex items-center gap-4">
+          {look ? (
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-muted)] text-[var(--dc-accent-2)]">
+              <TradeIcon shapes={look.icon} size={24} />
+            </span>
+          ) : null}
           <div>
             <h2 className="text-[1.25rem] font-bold tracking-[-0.02em] text-[var(--dc-ink)]">{greeting}, {userName}</h2>
-            <p className="mt-0.5 text-[0.8125rem] text-[var(--dc-ink-2)]">{dateLine}</p>
+            <p className="mt-0.5 text-[0.8125rem] text-[var(--dc-ink-2)]">{tradeLine ? `${tradeLine} · ${dateLine}` : dateLine}</p>
           </div>
           {canCreateJob ? (
             <Link href="/jobs/new" className="dc-btn ml-auto inline-flex items-center gap-1.5 rounded-[10px] px-[15px] py-[9px] text-[0.8125rem] font-semibold">

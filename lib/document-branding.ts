@@ -1,3 +1,4 @@
+import { tradeLook } from "@/lib/trades/look";
 import { defaultDocumentCodeForSlug } from "@/lib/commercial/org-number";
 import { recordAudit } from "@/lib/audit/record";
 import { prisma, type Db, type TxClient } from "@/lib/prisma";
@@ -133,6 +134,7 @@ export async function getDocumentBrandingSettings(orgId?: string): Promise<Brand
     ? await prisma.documentBrandingSettings.findFirst({ where: { OR: [{ orgId }, { id: orgId }] } })
     : await prisma.documentBrandingSettings.findUnique({ where: { id: SINGLETON_ID } });
   const settings = row ? coerceRow(row as unknown as Record<string, unknown>) : { ...defaultBranding };
+  if (orgId) await applyTradeAccent(orgId, settings);
   if (!orgId || (row && settings.companyName.trim())) return settings;
 
   // Nothing saved yet: the account's own name and document code, so its
@@ -143,6 +145,25 @@ export async function getDocumentBrandingSettings(orgId?: string): Promise<Brand
   if (name && settings.signatureCompanyLabel === defaultBranding.signatureCompanyLabel) settings.signatureCompanyLabel = `Signed by: ${name}`;
   if (!row && org?.slug) settings.quotePrefix = defaultDocumentCodeForSlug(org.slug);
   return settings;
+}
+
+/**
+ * A trade's documents print in its own accent (lib/trades/look) until the
+ * business picks colours of its own: only the gold that every business starts
+ * with is replaced, never a colour someone chose. Repair keeps the gold.
+ */
+async function applyTradeAccent(orgId: string, settings: BrandingSettings): Promise<void> {
+  if (settings.accentColor !== defaultBranding.accentColor && settings.secondaryColor !== defaultBranding.secondaryColor) return;
+  let tradeKey: string | null | undefined = null;
+  try {
+    tradeKey = (await prisma.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } }))?.tradeKey;
+  } catch {
+    return; // the accent is a nicety; a failed read keeps the gold
+  }
+  const look = tradeLook(tradeKey);
+  if (!look) return;
+  if (settings.accentColor === defaultBranding.accentColor) settings.accentColor = look.documentAccent;
+  if (settings.secondaryColor === defaultBranding.secondaryColor) settings.secondaryColor = look.documentAccent;
 }
 
 /** A change to branding: any of the settings, plus the stored logo. */

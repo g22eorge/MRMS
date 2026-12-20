@@ -1,6 +1,8 @@
 "use client";
 
 import { tradeNavLabel } from "@/lib/trades/words";
+import { tradeLook } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
 import { tradeHidesRoute } from "@/lib/trades/modules";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -247,7 +249,13 @@ export function BottomNav({
           style={{ paddingBottom: "max(env(safe-area-inset-bottom), 6px)", paddingTop: "6px" }}
         >
           {primaryItems.map((navItem) => {
-            const item = { ...navItem, label: tradeNavLabel(navItem.href, navItem.label, tradeKey) };
+            // The trade's own words and, for its jobs, its own icon (lib/trades).
+            const look = navItem.href === "/jobs" ? tradeLook(tradeKey) : null;
+            const item = {
+              ...navItem,
+              label: tradeNavLabel(navItem.href, navItem.label, tradeKey),
+              icon: look ? <TradeIcon shapes={look.icon} size={22} /> : navItem.icon,
+            };
             const active = isActive(item.href);
             const badge  = getBadge(item.href);
             return (

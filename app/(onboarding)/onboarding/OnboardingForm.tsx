@@ -13,6 +13,11 @@ import {
   signUpPlanForModules,
 } from "@/lib/module-catalog";
 import { signUpModulesFor, tradeOffersModule } from "@/lib/trades/modules";
+import { tradeLook, type IconShape } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
+
+// Repair keeps Duukar's gold; its icon on the trade choice is a wrench.
+const REPAIR_ICON: readonly IconShape[] = [{ el: "path", d: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z" }];
 import { ModuleIcon } from "@/components/shared/ModuleIcon";
 import { createOrganization, type CreateOrgState } from "./actions";
 import { TRIAL_DAYS } from "@/lib/billing-access";
@@ -206,6 +211,18 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                         onChange={() => chooseTrade(t.key)}
                         className="mt-1 accent-[var(--accent)]"
                       />
+                      {(() => {
+                        // Each trade in its own colour and icon, as its workspace will look.
+                        const look = tradeLook(t.key);
+                        return (
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                            style={{ backgroundColor: `${look?.accent ?? "#C9A227"}26`, color: look?.accent ?? "#C9A227" }}
+                          >
+                            <TradeIcon shapes={look?.icon ?? REPAIR_ICON} size={20} />
+                          </span>
+                        );
+                      })()}
                       <span className="min-w-0">
                         <span className="block text-sm font-semibold text-[var(--ink)]">{t.name}</span>
                         <span className="mt-0.5 block text-[0.8125rem] leading-snug text-[var(--ink-muted)]">{t.description}</span>

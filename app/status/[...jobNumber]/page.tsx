@@ -1,3 +1,5 @@
+import { tradeLook } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -101,12 +103,14 @@ async function approveStageAction(formData: FormData) {
   redirect(result.ok ? `${path}?approved=1` : `${path}?approval=${encodeURIComponent(result.error)}`);
 }
 
+// The lock says nothing about the job, not even its trade: the same words
+// show for every number, so a stranger cannot tell which numbers exist.
 function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) {
   return (
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
       <div className="mx-auto max-w-md space-y-5">
         <div>
-          <p className="text-xs font-bold text-amber-600">Repair status</p>
+          <p className="text-xs font-bold text-amber-600">Job status</p>
           <p className="mt-1 text-2xl font-bold tracking-tight text-gray-900">{jobNumber}</p>
         </div>
         <form action={unlockStatusAction} className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -115,7 +119,7 @@ function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) 
             <label htmlFor="digits" className="block text-sm font-semibold text-gray-800">
               Last 4 digits of your phone number
             </label>
-            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when you brought the device in.</p>
+            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when you brought it in.</p>
             <input
               id="digits"
               name="digits"
@@ -138,7 +142,7 @@ function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) 
             </p>
           ) : null}
           <button type="submit" className="w-full rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">
-            Show repair status
+            Show the status
           </button>
         </form>
       </div>
@@ -196,6 +200,8 @@ export default async function PublicStatusPage({
   // (lib/trades); repair keeps the steps below.
   const trade = await loadOrgTrade(job.orgId).catch(() => null);
   const tradeStages = trade?.stages ?? null;
+  // The trade's own colour and icon on its client's page (lib/trades/look); repair keeps amber.
+  const look = trade ? tradeLook(trade.template.key) : null;
   const staged = tradeStages ? clientStageSteps(tradeStages, job) : null;
   // A stage the client approves from here (a proof, a design, a quote).
   const workspace = trade ? tradeWorkspace(trade.template.key) : null;
@@ -253,7 +259,8 @@ export default async function PublicStatusPage({
         {/* Brand bar */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold text-amber-600">
+            <p className={`flex items-center gap-1.5 text-xs font-bold ${look ? "" : "text-amber-600"}`} style={look ? { color: look.ink } : undefined}>
+              {look ? <TradeIcon shapes={look.icon} size={14} /> : null}
               {job.org?.name ?? "Repair Shop"}
             </p>
             <p className="text-[0.8125rem] text-gray-400">{pageName}</p>
@@ -266,8 +273,11 @@ export default async function PublicStatusPage({
         {/* Job card */}
         <div className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
           {/* Header */}
-          <div className="bg-amber-50 border-b border-amber-100 px-5 py-4">
-            <p className="text-[0.75rem] font-bold text-amber-600">Job number</p>
+          <div
+            className={`border-b px-5 py-4 ${look ? "" : "bg-amber-50 border-amber-100"}`}
+            style={look ? { backgroundColor: `${look.accent}1F`, borderColor: `${look.accent}4D` } : undefined}
+          >
+            <p className={`text-[0.75rem] font-bold ${look ? "" : "text-amber-600"}`} style={look ? { color: look.ink } : undefined}>Job number</p>
             <p className="mt-0.5 text-2xl font-bold text-gray-900 tracking-tight">{job.jobNumber}</p>
           </div>
 
