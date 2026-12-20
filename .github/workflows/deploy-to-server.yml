@@ -35,8 +35,26 @@ jobs:
       name: mrms-staging
     outputs:
       copied: ${{ steps.copied.outputs.copied }}
+    # Where to reach the server. With the repository variable
+    # SERVER_TAILSCALE_HOST set (the server's Tailscale address, 100.x.y.z),
+    # every connection goes over the private Tailscale link joined below, which
+    # no firewall or ban list on the server's public address can drop. Without
+    # it, the public SERVER_HOST as before. See docs/deployment.md, "Deploying
+    # over Tailscale".
+    env:
+      DEPLOY_HOST: ${{ vars.SERVER_TAILSCALE_HOST || secrets.SERVER_HOST }}
     steps:
       - uses: actions/checkout@v4
+
+      # Joins this runner to the tailnet as a short-lived device tagged
+      # tag:ci; it leaves when the job ends.
+      - name: Join the private link
+        if: ${{ vars.SERVER_TAILSCALE_HOST != '' }}
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
 
       - id: names
         env:
@@ -147,7 +165,7 @@ jobs:
       - name: Check the server answers
         id: reach
         env:
-          HOST: ${{ secrets.SERVER_HOST }}
+          HOST: ${{ env.DEPLOY_HOST }}
           PORT: ${{ secrets.SERVER_PORT }}
           ATTEMPT: ${{ inputs.attempt }}
         run: |
@@ -174,7 +192,7 @@ jobs:
         continue-on-error: true
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.SERVER_HOST }}
+          host: ${{ env.DEPLOY_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
@@ -212,7 +230,7 @@ jobs:
           GH_USER: ${{ github.actor }}
           DEPLOY_PATH: ${{ steps.names.outputs.path }}
         with:
-          host: ${{ secrets.SERVER_HOST }}
+          host: ${{ env.DEPLOY_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
@@ -273,7 +291,7 @@ jobs:
         env:
           DEPLOY_PATH: ${{ steps.names.outputs.path }}
         with:
-          host: ${{ secrets.SERVER_HOST }}
+          host: ${{ env.DEPLOY_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}

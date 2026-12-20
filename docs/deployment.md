@@ -341,6 +341,38 @@ or 3.42.x failed that day, while 4.x, 20.x, 52.x, 128.x, 134.x and most 172.x
 runners answered at once. That points at a block by address range, not at the
 server being down: care answered on HTTPS throughout.
 
+### Deploying over Tailscale
+
+Trying more runners only makes a blocked deploy rarer. The lasting fix is to
+reach the server by a route its public firewall never sees: a private
+Tailscale network (tailnet) that both the server and each deploy runner join.
+The deploy switches to it when the repository variable `SERVER_TAILSCALE_HOST`
+is set; until then nothing changes.
+
+One-time setup:
+
+1. Make a free Tailscale account at tailscale.com (sign in with Google or
+   GitHub).
+2. On the server: `curl -fsSL https://tailscale.com/install.sh | sh`, then
+   `sudo tailscale up` and open the link it prints to add the server. Note its
+   address from `tailscale ip -4` (100.x.y.z).
+3. In the Tailscale admin console, Machines: on the server's row, choose
+   "Disable key expiry", or it leaves the tailnet after 180 days.
+4. Access controls: add `"tagOwners": { "tag:ci": ["autogroup:admin"] }` to
+   the policy file. The default policy lets every device reach every other;
+   if the policy was narrowed, also allow `tag:ci` to the server on the SSH
+   port.
+5. Settings, OAuth clients: generate a client with write access to auth keys
+   and the tag `tag:ci`. Copy its client ID and secret.
+6. GitHub, this repository, Settings, Secrets and variables, Actions:
+   secrets `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET`, then the variable
+   `SERVER_TAILSCALE_HOST` set to the server's 100.x.y.z address. Setting the
+   variable is the switch; deleting it goes back to the public address.
+7. If `ufw` is on: `sudo ufw allow in on tailscale0`.
+
+The next deploy's log then shows "Join the private link" and the server
+answering on its Tailscale address.
+
 `feat/postgres-docker-migration` is still in the trigger alongside
 `main`; deploys from every branch share one concurrency group, so two never
 run against the server at once. `workflow_dispatch` re-runs it by hand. The
