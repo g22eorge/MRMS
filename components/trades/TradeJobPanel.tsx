@@ -19,7 +19,7 @@ export type TradeJobPanelProps = {
   checklist: { stageKey: string; items: { label: string; done: boolean }[] } | null;
   canTick: boolean;
   deposit: { due: boolean; href: string } | null;
-  approval: { stageLabel: string; link: string | null } | null;
+  approval: { stageLabel: string; link: string } | null;
   repeatHref: string | null;
   /** Earlier jobs for the same plate or serial, whoever brought them in. */
   history: { label: string; jobs: { href: string; jobNumber: string; when: string }[] } | null;
@@ -80,11 +80,7 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
           <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
             The client can approve the {p.approval.stageLabel.toLowerCase()} from their status link, and the job moves on by itself.
           </p>
-          {p.approval.link ? (
-            <p className="mt-1 break-all text-[0.75rem] text-[var(--ink-muted)]">{p.approval.link}</p>
-          ) : (
-            <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Tracking links are switched off for this business, so the client approves through you.</p>
-          )}
+          <p className="mt-1 break-all text-[0.75rem] text-[var(--ink-muted)]">{p.approval.link}</p>
         </div>
       ) : null}
 
