@@ -3,6 +3,8 @@ import type { Role } from "@prisma/client";
 import type { JobStatus } from "@/lib/job-status";
 import { checkJobMove } from "@/lib/jobs/lifecycle";
 import { can } from "@/lib/permissions";
+import { primaryNextStage } from "@/lib/trades/stage-moves";
+import type { TradeStage } from "@/lib/trades/templates";
 
 /**
  * The one-click "next step" offered on a row of the job list.
@@ -56,4 +58,28 @@ export function quickMoveFor(
   // Collecting with money still owed is a payment first: open the job.
   if (move.to === "COMPLETED" && !nothingOwed(job)) return null;
   return move;
+}
+
+/**
+ * The same one-click next step for a business with trade stages: the next
+ * stage, offered only where the repair list would offer a move between the
+ * same statuses, or where the status stays the same (cutting to sewing).
+ * Anything else (a quote, an approval) still happens on the job page.
+ */
+export function quickStageMoveFor(
+  stages: readonly TradeStage[],
+  job: QuickMoveJob & { stageKey?: string | null },
+  user: { role: Role; permissions?: string[] },
+): (QuickMove & { toStage: string }) | null {
+  if (user.role === "TECHNICIAN_EXTERNAL") return null;
+  const next = primaryNextStage(stages, { stageKey: job.stageKey ?? null, status: job.status }, user);
+  if (!next) return null;
+  const from = job.status;
+  const to = next.phase as JobStatus;
+  const sameStatus = from === to;
+  if (!sameStatus && !MOVES.some((m) => m.from === from && m.to === to)) return null;
+  if (!sameStatus && checkJobMove(from, to, user) !== null) return null;
+  if (to === "DIAGNOSING" && !sameStatus && !can.editDiagnosis(user)) return null;
+  if (to === "COMPLETED" && !nothingOwed(job)) return null;
+  return { from, to, toStage: next.key, label: `Move to ${next.label}`, done: `Moved to ${next.label}` };
 }

@@ -18,6 +18,7 @@ export function QuickStatusButton({
   from,
   to,
   label,
+  toStage,
   variant = "menu",
 }: {
   jobId: string;
@@ -25,6 +26,8 @@ export function QuickStatusButton({
   from: string;
   to: string;
   label: string;
+  /** The trade stage the move lands on, for a business with stages. */
+  toStage?: string;
   /** "menu": first entry of the desktop row menu. "card": the phone list. */
   variant?: "menu" | "card";
 }) {
@@ -33,7 +36,7 @@ export function QuickStatusButton({
 
   const run = () =>
     start(async () => {
-      const result = await quickStatusAction(jobId, from, to).catch(() => ({ ok: false as const, error: "Couldn't update the job. Try again." }));
+      const result = await quickStatusAction(jobId, from, to, toStage).catch(() => ({ ok: false as const, error: "Couldn't update the job. Try again." }));
       if (result.ok) {
         toast.success(`${jobNumber}: ${result.done}`);
         router.refresh();

@@ -39,7 +39,8 @@ import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 
 import { QuickStatusButton } from "@/components/jobs/QuickStatusButton";
-import { quickMoveFor } from "@/lib/jobs/quick-status";
+import { quickMoveFor, quickStageMoveFor } from "@/lib/jobs/quick-status";
+import type { TradeStage } from "@/lib/trades/templates";
 import { canGenerateQuotationForStatus } from "@/lib/documents";
 import { docNo } from "@/lib/document-number-display";
 export type JobRow = {
@@ -48,6 +49,8 @@ export type JobRow = {
   status: JobStatus;
   /** The trade stage's name, for a business with trade stages (lib/trades). */
   stageLabel?: string | null;
+  /** The job's saved stage, for the one-click next stage. */
+  stageKey?: string | null;
   deviceType: string;
   brand: string;
   model: string;
@@ -216,6 +219,7 @@ export function JobTable({
   nextPageHref,
   sort,
   staged = false,
+  stages = null,
 }: {
   jobs: JobRow[];
   /** Org base currency for every amount in the table. */
@@ -246,8 +250,18 @@ export function JobTable({
    * step is a repair status move, so it is not offered; the job page moves it.
    */
   staged?: boolean;
+  /** The trade's stages; the row's next step is then the next stage. */
+  stages?: readonly TradeStage[] | null;
 }) {
   const permissionUser = { role, permissions };
+  // A business with trade stages offers the next stage; one that is staged
+  // without its stages to hand offers nothing rather than a repair step.
+  const rowMove = (job: JobRow): { from: JobStatus; to: JobStatus; label: string; toStage?: string } | null =>
+    stages && stages.length > 0
+      ? quickStageMoveFor(stages, job, permissionUser)
+      : staged
+        ? null
+        : quickMoveFor(job, permissionUser);
   const canSeeClient = role !== "TECHNICIAN_EXTERNAL";
   const canSeeCost =
     can.viewApprovedCost(permissionUser)
@@ -485,13 +499,13 @@ export function JobTable({
             : undefined
         }
         actions={(job) => {
-          const move = staged ? null : quickMoveFor(job, permissionUser);
+          const move = rowMove(job);
           // The next step leads the row menu. Floating beside it on hover, it
           // covered the Outside repair cost; a column of its own pushed the
           // table past the edge on laptop screens.
           return jobActionsMenu(
             job,
-            move ? <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} /> : undefined,
+            move ? <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} toStage={move.toStage} /> : undefined,
           );
         }}
         renderMobileCard={(job) => {
@@ -600,10 +614,10 @@ export function JobTable({
 
               {/* The row's one-click next step, through the job page's status change. */}
               {(() => {
-                const move = staged ? null : quickMoveFor(job, permissionUser);
+                const move = rowMove(job);
                 return move ? (
                   <div className="-mt-1 flex px-4 pb-3 lg:hidden">
-                    <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} variant="card" />
+                    <QuickStatusButton jobId={job.id} jobNumber={job.jobNumber} from={move.from} to={move.to} label={move.label} toStage={move.toStage} variant="card" />
                   </div>
                 ) : null;
               })()}

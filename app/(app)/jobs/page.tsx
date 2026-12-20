@@ -336,6 +336,7 @@ export default async function JobsPage({
       status: job.status,
       // A staged trade's rows name the stage (lib/trades); repair rows name the status.
       stageLabel: orgTrade.stages ? currentStage(orgTrade.stages, job)?.label ?? null : null,
+      stageKey: job.stageKey ?? null,
       deviceType: job.device?.deviceType ?? fallbackFields.deviceType ?? "OTHER",
       brand: job.device?.brand ?? fallbackFields.brand ?? "",
       model: job.device?.model ?? fallbackFields.model ?? "",
@@ -636,6 +637,7 @@ export default async function JobsPage({
         <JobTable
           jobs={rows}
           staged={org.tradeKey !== "repair"}
+          stages={orgTrade.stages}
           baseCurrency={org.baseCurrency}
           role={user.role}
           permissions={user.permissions}
