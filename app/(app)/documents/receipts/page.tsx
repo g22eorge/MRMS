@@ -498,7 +498,10 @@ export default async function ReceiptsPage({
       0,
     );
   const totalAmountBase = groupsToBase(statsGroups);
-  const thisMonthAmountBase = groupsToBase(await paymentGroups({ receivedAt: { gte: monthStart } }));
+  const thisMonthGroups = await paymentGroups({ receivedAt: { gte: monthStart } });
+  const thisMonthAmountBase = groupsToBase(thisMonthGroups);
+  // Money-in receipts this month, as the old row count gave.
+  const thisMonthCount = thisMonthGroups.filter(isMoneyIn).reduce((n, g) => n + g._count._all, 0);
   const cashPaymentsCount = statsGroups.filter((g) => g.method === "CASH").reduce((n, g) => n + g._count._all, 0);
   type InvoiceOption = {
     id: string;
@@ -686,7 +689,7 @@ export default async function ReceiptsPage({
       <StatCards
         columns={can.viewAccountsSummary(user) ? 4 : 2}
         cards={[
-          { label: "Receipts", value: receiptsTotal, sub: `this month: ${thisMonth.length}` },
+          { label: "Receipts", value: receiptsTotal, sub: `this month: ${thisMonthCount}` },
           // Business-wide takings are for managers and finance, not the desk.
           ...(can.viewAccountsSummary(user) ? [
             { label: "Total Amount", value: formatMoney(totalAmountBase, baseCurrency) },
