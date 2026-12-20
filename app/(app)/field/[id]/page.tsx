@@ -20,6 +20,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { readFailed } from "@/lib/read-failed";
 const STATUS_LABELS: Record<FieldVisitStatus, string> = {
   SCHEDULED: "Scheduled",
   EN_ROUTE: "On the way",
@@ -83,7 +84,7 @@ export default async function FieldVisitDetailPage({
         },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/field/[id]/page.tsx", null));
 
   if (!visit) {
     notFound();

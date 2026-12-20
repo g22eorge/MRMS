@@ -10,6 +10,7 @@ import { loadMoneyReceived } from "@/lib/finance/staff-revenue";
 import { prisma } from "@/lib/prisma";
 
 import { DashboardHero } from "./shared";
+import { readFailed } from "@/lib/read-failed";
 
 export async function SalesManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
   const currency = await loadOrgBaseCurrency(orgId);
@@ -20,14 +21,14 @@ export async function SalesManagerDashboard({ orgId, branch = {} }: { orgId: str
   const [leadsOpen, leadsWon, quotationsPending, salesThisMonthAgg] = await Promise.all([
     prisma.lead.count({
       where: { ...orgFilter, ...branch, status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT"] } },
-    }).catch(() => 0),
-    prisma.lead.count({ where: { ...orgFilter, ...branch, status: "WON" } }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
+    prisma.lead.count({ where: { ...orgFilter, ...branch, status: "WON" } }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.quotation.count({
       where: { ...orgFilter, ...branch, status: { in: ["DRAFT", "SENT"] } },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     // Money received this month, less refunds (owner 2026-12-08).
     orgId
-      ? loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: monthStart, end: monthEnd }, branchId: branch.branchId }).catch(() => null)
+      ? loadMoneyReceived({ orgId, baseCurrency: currency, range: { start: monthStart, end: monthEnd }, branchId: branch.branchId }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", null))
       : Promise.resolve(null),
   ]);
 
@@ -85,10 +86,10 @@ export async function SalesCorporateDashboard({ userId, orgId, branch = {} }: { 
   const [myQuotationsDraft, myQuotationsSent, myLeads, openInvoices] = await Promise.all([
     prisma.quotation.count({
       where: { ...orgFilter, ...branch, createdById: userId, status: "DRAFT" },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.quotation.count({
       where: { ...orgFilter, ...branch, createdById: userId, status: "SENT" },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.lead.count({
       where: {
         ...orgFilter,
@@ -96,10 +97,10 @@ export async function SalesCorporateDashboard({ userId, orgId, branch = {} }: { 
         ...myLeadAccess,
         status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT"] },
       },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.invoice.count({
       where: { ...orgFilter, ...branch, status: { in: ["DRAFT", "ISSUED"] } },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
   ]);
 
   return (
@@ -159,7 +160,7 @@ export async function SalesRetailDashboard({ userId, orgId, branch = {} }: { use
         ...myLeadAccess,
         status: { notIn: ["WON", "LOST", "STALE"] },
       },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.quotation.count({
       where: {
         ...orgFilter,
@@ -167,10 +168,10 @@ export async function SalesRetailDashboard({ userId, orgId, branch = {} }: { use
         createdById: userId,
         status: { in: ["DRAFT", "SENT"] },
       },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
     prisma.sale.count({
       where: { ...orgFilter, ...branch, createdById: userId, status: "OPEN" },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/dashboard/sections/SalesRoleDashboards.tsx", 0)),
   ]);
 
   return (

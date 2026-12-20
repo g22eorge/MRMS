@@ -98,6 +98,11 @@ const nextConfig: NextConfig = {
     // limit of 10 MB cut a larger photo short and the upload failed with no
     // message; this leaves room for one full-size photo and its form fields.
     proxyClientMaxBodySize: "20mb",
+    // Server actions take 1 MB by default. The branding page promises logos up
+    // to 2 MB and CSV imports allow 1 MB of file plus the form around it, so
+    // both failed with a bare error just under their own limits (owner,
+    // 2026-12-20). Each action still checks its own file size.
+    serverActions: { bodySizeLimit: "3mb" },
   },
   async redirects() {
     // Communications is absorbed into Settings → Communications; the real pages

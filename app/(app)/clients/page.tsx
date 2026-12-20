@@ -43,6 +43,7 @@ import { WRONG_EMAIL, WRONG_PHONE, isEmailOrEmpty } from "@/lib/repairs/request-
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { prisma, type Row } from "@/lib/prisma";
+import { readFailed } from "@/lib/read-failed";
 const createClientSchema = z.object({
   fullName: z.string().trim().min(2, NAME_MISSING),
   phone: z.string().trim().min(1, PHONE_MISSING),
@@ -124,11 +125,11 @@ export default async function ClientsPage({
       // that segment the slice is taken after the filter instead, below.
       ...(segment === "high" ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
     }),
-    db.client.count({ where: pagedWhere }).catch(() => 0),
-    db.client.count().catch(() => 0),
-    db.client.count({ where: { jobs: { some: {} } } }).catch(() => 0),
-    db.client.count({ where: { jobs: { none: {} } } }).catch(() => 0),
-    db.client.count({ where: { jobs: { some: {} } } }).catch(() => 0), // approx for "high" tab badge
+    db.client.count({ where: pagedWhere }).catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count().catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count({ where: { jobs: { some: {} } } }).catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count({ where: { jobs: { none: {} } } }).catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count({ where: { jobs: { some: {} } } }).catch(readFailed("(app)/clients/page.tsx", 0)), // approx for "high" tab badge
     // "New this month" = created this month AND no job history from before this month.
     // Guards against bulk-imported clients whose createdAt was set at import time
     // but who came with historical jobs (they aren't "new").
@@ -137,9 +138,9 @@ export default async function ClientsPage({
         createdAt: { gte: monthStart },
         jobs: { none: { receivedAt: { lt: monthStart } } },
       },
-    }).catch(() => 0),
-    db.client.count({ where: { jobs: { some: { status: { notIn: [JobStatus.COMPLETED, JobStatus.CLOSED] } } } } }).catch(() => 0),
-    db.client.count({ where: { organization: { not: null } } }).catch(() => 0),
+    }).catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count({ where: { jobs: { some: { status: { notIn: [JobStatus.COMPLETED, JobStatus.CLOSED] } } } } }).catch(readFailed("(app)/clients/page.tsx", 0)),
+    db.client.count({ where: { organization: { not: null } } }).catch(readFailed("(app)/clients/page.tsx", 0)),
   ]);
 
   type ClientRow = Row<typeof prisma.client, {

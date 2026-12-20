@@ -15,6 +15,7 @@ import { NewQuotationForm } from "./NewQuotationForm";
 import { leadScopeWhere } from "@/lib/leads/access";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { shortId } from "@/lib/routing/short-ref";
+import { readFailed } from "@/lib/read-failed";
 
 export default async function NewQuotationPage({
   searchParams,
@@ -40,7 +41,7 @@ export default async function NewQuotationPage({
             ...leadScopeWhere(user, !can.viewAllSales(user)),
           },
           select: { fullName: true },
-        }).then((l) => l?.fullName ?? null).catch(() => null)
+        }).then((l) => l?.fullName ?? null).catch(readFailed("(app)/sales/quotations/new/page.tsx", null))
       : Promise.resolve(null),
     params.clientId
       ? prisma.client.findFirst({ where: { id: params.clientId, orgId }, select: { fullName: true } }).then((c) => c?.fullName ?? null)

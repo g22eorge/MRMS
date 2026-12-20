@@ -1,0 +1,34 @@
+/**
+ * Backups that stopped, failed or live on one server are named, not left in a
+ * container log (owner, 2026-12-20).
+ */
+import { expect, test } from "bun:test";
+
+import { backupWarnings, parseBackupStatus } from "@/lib/backups";
+
+const now = new Date("2026-12-20T09:00:00Z");
+const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+
+test("a fresh backup copied off-site is fine", () => {
+  const status = parseBackupStatus("at=20261220T020000Z\ndump=ok\noffsite=ok\n");
+  expect(backupWarnings({ newest: hoursAgo(7), status, remote: "offsite:b/mrms", now })).toEqual([]);
+});
+
+test("an old newest backup, a failed run and no off-site copy are each named", () => {
+  const status = parseBackupStatus("at=20261219T020000Z\ndump=failed\noffsite=off\n");
+  const warnings = backupWarnings({ newest: hoursAgo(55), status, remote: "", now });
+  expect(warnings).toHaveLength(3);
+  expect(warnings[0]).toContain("2 days old");
+  expect(warnings.join(" ")).toContain("this server only");
+});
+
+test("no backup at all is named", () => {
+  expect(backupWarnings({ newest: null, status: null, remote: "x", now })[0]).toContain("no backup at all");
+});
+
+test("a failed off-site copy is named", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=failed");
+  expect(backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now })).toEqual([
+    "The last off-site copy failed, so the newest backup is on this server only.",
+  ]);
+});

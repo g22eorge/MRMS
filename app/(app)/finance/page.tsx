@@ -18,6 +18,7 @@ import { canAccessAccountantFinance } from "@/lib/finance/routes";
 import { loadBooksCheck } from "@/lib/finance/books-check";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
+import { readFailed } from "@/lib/read-failed";
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
@@ -70,7 +71,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     // Whole-org: the books are not split by branch. A failure hides the note
     // rather than the page.
     canAccessAccountantFinance(user.role)
-      ? loadBooksCheck({ orgId, baseCurrency: currency, zone: tz, now, formatMoney: (n) => formatMoney(n, currency) }).catch(() => null)
+      ? loadBooksCheck({ orgId, baseCurrency: currency, zone: tz, now, formatMoney: (n) => formatMoney(n, currency) }).catch(readFailed("(app)/finance/page.tsx", null))
       : Promise.resolve(null),
   ]);
 

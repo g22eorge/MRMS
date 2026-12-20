@@ -40,6 +40,7 @@ import { AudiencePicker } from "@/components/sales/AudiencePicker";
 import { TestSendForm } from "@/components/sales/TestSendForm";
 import { updateCampaignAction } from "./actions";
 import { loadOrgZone } from "@/lib/org-zone";
+import { readFailed } from "@/lib/read-failed";
 const CONTACT_STATUSES: CampaignContactStatus[] = ["PENDING", "SENT", "OPENED", "RESPONDED", "OPTED_OUT"];
 
 const STATUS_TONES: Record<string, BadgeTone> = {
@@ -204,7 +205,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     ...(q ? { name: { contains: q, mode: "insensitive" as const } } : {}),
   };
 
-  const total = await db.campaign.count({ where }).catch(() => 0);
+  const total = await db.campaign.count({ where }).catch(readFailed("(app)/sales/campaigns/page.tsx", 0));
   const pageView = paginationView(page, total, pageSize);
 
   const campaigns = await db.campaign.findMany({
@@ -236,18 +237,18 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
   // ── KPIs stay whole-dataset (lightweight count/groupBy queries, no contact rows loaded) ──
   const [totalActive, totalContacts, contactStats, statusStats] = await Promise.all([
-    db.campaign.count({ where: { ...where, status: "ACTIVE" } }).catch(() => 0),
-    db.campaignContact.count({ where: { orgId, campaign: scope } }).catch(() => 0),
+    db.campaign.count({ where: { ...where, status: "ACTIVE" } }).catch(readFailed("(app)/sales/campaigns/page.tsx", 0)),
+    db.campaignContact.count({ where: { orgId, campaign: scope } }).catch(readFailed("(app)/sales/campaigns/page.tsx", 0)),
     db.campaignContact.groupBy({
       by: ["status"],
       where: { orgId, campaign: scope },
       _count: { status: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/sales/campaigns/page.tsx", [])),
     db.campaign.groupBy({
       by: ["status"],
       where: { orgId, ...scope },
       _count: { status: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/sales/campaigns/page.tsx", [])),
   ]);
 
   const branches = branchLimit(user) === null

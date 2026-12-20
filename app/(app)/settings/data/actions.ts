@@ -232,3 +232,26 @@ export async function requestWorkspaceDeletionAction(_state: DeletionState, form
   await prisma.session.deleteMany({ where: { user: { orgId } } });
   redirect("/login");
 }
+
+/**
+ * Cancel every document link this business has sent (owner, 2026-12-20). A
+ * link sent to the wrong person could only be stopped by changing the
+ * server's secret, which also signed everyone out. Links made after this
+ * keep working.
+ */
+export async function cancelDocumentLinksAction(): Promise<void> {
+  const { user, orgId, org } = await requireOrgSession();
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (user.role !== "ADMIN") redirect("/settings/profile");
+  await prisma.organization.update({ where: { id: orgId }, data: { documentLinksValidFrom: new Date() } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "DOCUMENT_LINKS_CANCELLED",
+    summary: "Every document link sent so far was cancelled",
+  });
+  revalidatePath("/settings/data");
+  redirect("/settings/data?linksCancelled=1");
+}

@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { loadRepairRevenueTrend, monthOptions, parseMonth, trendMonthsForYear, yearOptions, type BranchScope, type PeriodFilters, loadOrgBaseCurrency } from "./data";
 import { DashboardHero, DashboardPeriodBar, RevenueMarginTrendSection } from "./shared";
 import { keepBranchLink } from "@/lib/reports/branch-view";
+import { readFailed } from "@/lib/read-failed";
 
 export async function OpsDashboard({
   orgId,
@@ -72,8 +73,8 @@ export async function OpsDashboard({
 
   const monthRevenue = completedThisMonth._sum.clientBill ?? 0;
 
-  const payoutMap = await getJobPayoutsByIds(externalCompleted.map((job) => job.id), orgId).catch(() => new Map());
-  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(externalCompleted.map((job) => job.id), orgId).catch(() => new Map());
+  const payoutMap = await getJobPayoutsByIds(externalCompleted.map((job) => job.id), orgId).catch(readFailed("(app)/dashboard/sections/OpsDashboard.tsx", new Map()));
+  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(externalCompleted.map((job) => job.id), orgId).catch(readFailed("(app)/dashboard/sections/OpsDashboard.tsx", new Map()));
   // externalCompleted already pre-filtered to externalPaid=false in the DB query
   const payoutOutstanding = externalCompleted
     .reduce((sum, job) => {

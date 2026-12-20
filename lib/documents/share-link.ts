@@ -14,7 +14,17 @@ import { linkOriginForOrg } from "@/lib/org-links";
  */
 export const DOCUMENT_LINK_DAYS = 30;
 
-type Payload = { o: string; k: string; i: string; e: number; p?: string };
+type Payload = { o: string; k: string; i: string; e: number; p?: string; t?: number };
+
+/**
+ * Kinds a link may be made for: what goes to a client or a supplier. A supplier
+ * bill, goods received note or purchase request is internal, and a link to one
+ * could be forwarded outside (owner, 2026-12-20).
+ */
+const INTERNAL_KINDS = new Set(["supplier_bill", "goods_received", "purchase_request"]);
+export function isShareableKind(kind: string): boolean {
+  return !INTERNAL_KINDS.has(kind);
+}
 
 function secret(): string {
   const value = process.env.BETTER_AUTH_SECRET;
@@ -37,14 +47,15 @@ export function documentLinkToken(params: {
 }): { token: string; expiresAt: Date } {
   const now = params.now ?? new Date();
   const expiresAt = new Date(now.getTime() + (params.days ?? DOCUMENT_LINK_DAYS) * 86_400_000);
-  const payload: Payload = { o: params.orgId, k: params.kind, i: params.id, e: Math.floor(expiresAt.getTime() / 1000) };
+  // t: when it was made, so a business can cancel every link made before a time.
+  const payload: Payload = { o: params.orgId, k: params.kind, i: params.id, e: Math.floor(expiresAt.getTime() / 1000), t: Math.floor(now.getTime() / 1000) };
   if (params.preparedBy?.trim()) payload.p = params.preparedBy.trim().slice(0, 80);
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return { token: `${body}.${sign(body)}`, expiresAt };
 }
 
 export type DocumentLinkCheck =
-  | { status: "ok"; orgId: string; kind: string; id: string; preparedBy: string | null }
+  | { status: "ok"; orgId: string; kind: string; id: string; preparedBy: string | null; issuedAt: Date }
   | { status: "expired" }
   | { status: "invalid" };
 
@@ -64,7 +75,9 @@ export function readDocumentLinkToken(token: string, now: Date = new Date()): Do
     return { status: "invalid" };
   }
   if (payload.e * 1000 < now.getTime()) return { status: "expired" };
-  return { status: "ok", orgId: payload.o, kind: payload.k, id: payload.i, preparedBy: payload.p ?? null };
+  // A link made before issue times were written: counted from its expiry.
+  const issuedAt = new Date((typeof payload.t === "number" ? payload.t : payload.e - DOCUMENT_LINK_DAYS * 86_400) * 1000);
+  return { status: "ok", orgId: payload.o, kind: payload.k, id: payload.i, preparedBy: payload.p ?? null, issuedAt };
 }
 
 /** The full address to send, or null when the site has no address configured. */

@@ -29,6 +29,7 @@ import { branchLimit } from "@/lib/branches/scope";
 import { targetBranchWhere, targetPeopleWhere } from "@/lib/targets/branch-scope";
 import { SetTargetDialog } from "./SetTargetDialog";
 import { TargetRowActions } from "./TargetRowActions";
+import { readFailed } from "@/lib/read-failed";
 
 type SearchParams = Promise<{ period?: string; label?: string; q?: string }>;
 
@@ -117,7 +118,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Sear
         branch: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: "asc" },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/targets/page.tsx", [])),
     canSet
       ? prisma.user.findMany({
           where: { orgId, ...targetPeopleWhere(user), isActive: true },

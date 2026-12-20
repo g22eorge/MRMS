@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { zoneOrDefault, zonedParts } from "@/lib/zoned-time";
 import { keepBranchLink } from "@/lib/reports/branch-view";
 import { MyProgressSlot } from "./my-progress-slot";
+import { readFailed } from "@/lib/read-failed";
 
 /** Channel colours for the cash split: one hue, three strengths. */
 const CHANNEL_SWATCH = ["bg-[var(--dc-accent)]", "bg-[var(--dc-accent)]/55", "bg-[var(--dc-accent)]/25"];
@@ -45,7 +46,7 @@ export async function AdminDashboard({
   // The business's own time zone decides when "today" starts and which
   // greeting it gets. Kampala unless the organisation says otherwise.
   const orgRow = orgId
-    ? await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true, baseCurrency: true } }).catch(() => null)
+    ? await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true, baseCurrency: true } }).catch(readFailed("(app)/dashboard/sections/AdminDashboard.tsx", null))
     : null;
   const zone = zoneOrDefault(orgRow?.timezone ?? null);
   const needsCurrency = normalizeCurrency(orgRow?.baseCurrency ?? null, getAppCurrency());

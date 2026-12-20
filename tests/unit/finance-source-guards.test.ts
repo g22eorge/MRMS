@@ -116,7 +116,9 @@ describe("money in excludes refunds", () => {
 describe("finance dashboard", () => {
   const src = read("app/(app)/dashboard/sections/FinanceDashboard.tsx");
   it("sums base paidAmount directly and dates collections by receivedAt", () => {
-    expect(src).toContain("invoices.reduce((s, i) => s + i.paidAmount, 0)");
+    expect(src).toContain("invoiceTotals.reduce((s, g) => s + Number(g._sum.paidAmount ?? 0), 0)");
+    // Summed by the database, not by reading every invoice (owner, 2026-12-20).
+    expect(src).toContain("prisma.invoice.groupBy({");
     expect(src).toContain("...CASH_IN_PAYMENT, receivedAt: { gte: mtdStart }");
   });
   // Second review, finding 91: owed, overdue and their ages come from the

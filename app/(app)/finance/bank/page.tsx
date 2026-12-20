@@ -29,6 +29,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { loadCashLedgerBalances } from "@/lib/finance/statement-figures";
+import { readFailed } from "@/lib/read-failed";
 
 const AUTOMATIC_ACCOUNT_NOTE =
   "Updated automatically from payments, expenses and the journal.";
@@ -62,7 +63,7 @@ export default async function BankPage({
     (await prisma.organization.findUnique({
       where: { id: user.orgId ?? "" },
       select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+    }).catch(readFailed("(app)/finance/bank/page.tsx", null)))?.baseCurrency ?? "UGX";
 
   const now = new Date();
   const tz = await loadOrgZone(orgId);

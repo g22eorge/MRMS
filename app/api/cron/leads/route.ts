@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuthorized } from "@/lib/cron-auth";
 import { runLeadsForOrg } from "@/lib/leads/daily";
 import { prisma } from "@/lib/prisma";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +30,15 @@ export async function POST(request: NextRequest) {
         summary.reminded += outcome.reminded;
       } catch (err) {
         console.error(`[cron/leads] org ${id} failed:`, err);
+        // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+        await recordErrorEvent(err, { route: "/api/cron/leads", kind: "cron" }).catch(() => {});
       }
     }
     return NextResponse.json(summary);
   } catch (err) {
     console.error("[cron/leads] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/leads", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

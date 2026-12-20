@@ -77,6 +77,7 @@ import { StockRefused } from "@/lib/inventory/stock";
 import { writeInvoiceLinesTakingStock } from "@/lib/commercial/invoice-stock";
 import { findLineWithoutSource, invoiceTypeFor, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +98,7 @@ export default async function InvoicesPage({
 
   // Org base currency for the Collect Revenue section totals
   const orgRow = user.orgId
-    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true, supportedCurrencies: true, timezone: true } }).catch(() => null)
+    ? await prisma.organization.findUnique({ where: { id: user.orgId }, select: { baseCurrency: true, supportedCurrencies: true, timezone: true } }).catch(readFailed("(app)/documents/invoices/page.tsx", null))
     : null;
 
   // Whether the automatic ladder is actually chasing these invoices.
@@ -105,7 +106,7 @@ export default async function InvoicesPage({
     user.orgId
       ? await prisma.paymentReminderSettings
           .findUnique({ where: { orgId: user.orgId }, select: { enabled: true, dryRun: true } })
-          .catch(() => null)
+          .catch(readFailed("(app)/documents/invoices/page.tsx", null))
       : null,
   );
   const orgCurrency = normalizeCurrency(orgRow?.baseCurrency, "UGX");
@@ -580,18 +581,18 @@ export default async function InvoicesPage({
         take: 300,
         select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
       })
-      .catch(() => []),
+      .catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     prisma.part.findMany({
       where: { orgId: user.orgId, isActive: true },
       orderBy: { name: "asc" },
       // All of them: one left out could not be sold on an invoice.
       select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     prisma.taxRate.findMany({
       where: { orgId: user.orgId, isActive: true, appliesToSales: true },
       orderBy: [{ isDefault: "desc" }, { code: "asc" }],
       select: { id: true, name: true, code: true, rate: true, isDefault: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     getDocumentBrandingSettings(user.orgId).catch(() => ({
       vatDefaultApplicable: false,
       vatRatePercent: 18,
@@ -608,7 +609,7 @@ export default async function InvoicesPage({
       take: 150,
       select: { id: true, fullName: true, phone: true, email: true, organization: true, interest: true },
     })
-    .catch(() => []);
+    .catch(readFailed("(app)/documents/invoices/page.tsx", []));
 
   const jobs = await db.job
     .findMany({
@@ -623,7 +624,7 @@ export default async function InvoicesPage({
         client: { select: { fullName: true, phone: true, address: true, organization: true } },
       },
     })
-    .catch(() => []);
+    .catch(readFailed("(app)/documents/invoices/page.tsx", []));
 
   // ── Aging analysis ────────────────────────────────────────────────────────
   const outstanding = withAging.filter((i) => i.isOwed);

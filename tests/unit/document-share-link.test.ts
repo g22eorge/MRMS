@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 
-import { documentLinkToken, documentLinkUrl, readDocumentLinkToken } from "@/lib/documents/share-link";
+import { documentLinkToken, documentLinkUrl, isShareableKind, readDocumentLinkToken } from "@/lib/documents/share-link";
 
 beforeAll(() => {
   process.env.BETTER_AUTH_SECRET ??= "test-only-secret-for-document-links-0123456789";
@@ -12,7 +12,19 @@ describe("a document link", () => {
   test("opens the document it was made for", () => {
     const { token, expiresAt } = documentLinkToken({ orgId: "org_eis_01", kind: "invoice", id: "inv_1", preparedBy: "George", now });
     expect(expiresAt.toISOString()).toBe("2027-01-18T09:00:00.000Z");
-    expect(readDocumentLinkToken(token, now)).toEqual({ status: "ok", orgId: "org_eis_01", kind: "invoice", id: "inv_1", preparedBy: "George" });
+    expect(readDocumentLinkToken(token, now)).toEqual({ status: "ok", orgId: "org_eis_01", kind: "invoice", id: "inv_1", preparedBy: "George", issuedAt: now });
+  });
+
+  test("carries when it was made, so a business can cancel older links (owner, 2026-12-20)", () => {
+    const { token } = documentLinkToken({ orgId: "org_eis_01", kind: "invoice", id: "inv_1", now });
+    const check = readDocumentLinkToken(token, now);
+    expect(check.status === "ok" && check.issuedAt.toISOString()).toBe(now.toISOString());
+  });
+
+  test("is not made for internal documents", () => {
+    expect(isShareableKind("invoice")).toBe(true);
+    expect(isShareableKind("purchase_order")).toBe(true);
+    for (const kind of ["supplier_bill", "goods_received", "purchase_request"]) expect(isShareableKind(kind)).toBe(false);
   });
 
   test("stops working when it expires", () => {

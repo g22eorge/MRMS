@@ -48,6 +48,7 @@ import { icontains } from "@/lib/db/search";
 import { moveStock } from "@/lib/inventory/stock";
 import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
@@ -126,11 +127,11 @@ export default async function PosPage({
       .catch(() => ({ products: 0 })),
     db.sale
       .findMany({ where: { ...branchScope, createdAt: { gte: monthStart }, status: { not: "VOID" } }, select: { createdAt: true, status: true, totalAmount: true, currency: true, exchangeRateToBase: true } })
-      .catch(() => []),
-    db.sale.count({ where: branchScope }).catch(() => 0),
-    db.sale.count({ where: { ...branchScope, createdAt: { gte: todayStart } } }).catch(() => 0),
-    db.sale.count({ where: { ...branchScope, createdAt: { gte: monthStart } } }).catch(() => 0),
-    db.sale.count({ where: { ...branchScope, status: "OPEN" } }).catch(() => 0),
+      .catch(readFailed("(app)/pos/page.tsx", [])),
+    db.sale.count({ where: branchScope }).catch(readFailed("(app)/pos/page.tsx", 0)),
+    db.sale.count({ where: { ...branchScope, createdAt: { gte: todayStart } } }).catch(readFailed("(app)/pos/page.tsx", 0)),
+    db.sale.count({ where: { ...branchScope, createdAt: { gte: monthStart } } }).catch(readFailed("(app)/pos/page.tsx", 0)),
+    db.sale.count({ where: { ...branchScope, status: "OPEN" } }).catch(readFailed("(app)/pos/page.tsx", 0)),
   ]);
   // Cards count sales by sale date, as the list's filters do (lib/pos/sales-totals).
   const { today: kpiTodayTotal, month: kpiMonthTotal, monthCount: kpiMonthCount, average: kpiAvgSale } = posSalesTotals(monthSales, { todayStart, monthStart }, currency);

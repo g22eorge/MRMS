@@ -38,8 +38,11 @@ while true; do
 
   # Write to a temporary name and move on success, so a dump interrupted
   # halfway can never be mistaken for a usable backup.
+  dump_state="failed"
+  offsite_state="off"
   if pg_dump -Fc -f "${target}.partial"; then
     mv "${target}.partial" "$target"
+    dump_state="ok"
     log "wrote $(basename "$target") ($(du -h "$target" | cut -f1))"
     # A second copy somewhere that is not this server. Without it, losing the
     # server loses every backup along with the database. Off unless
@@ -48,17 +51,25 @@ while true; do
     if [ -n "${BACKUP_REMOTE:-}" ]; then
       if rclone copy --no-traverse "$target" "$BACKUP_REMOTE" 2>/tmp/rclone.err; then
         log "copied $(basename "$target") off-site to ${BACKUP_REMOTE}"
+        offsite_state="ok"
         if [ -n "${BACKUP_REMOTE_KEEP_DAYS:-}" ]; then
           rclone delete --min-age "${BACKUP_REMOTE_KEEP_DAYS}d" "$BACKUP_REMOTE" 2>>/tmp/rclone.err || true
         fi
       else
         log "OFF-SITE COPY FAILED — $(tail -1 /tmp/rclone.err 2>/dev/null); the local dump is intact"
+        offsite_state="failed"
       fi
     fi
   else
     rm -f "${target}.partial"
     log "FAILED — pg_dump exited non-zero; previous dumps are untouched"
   fi
+
+  # What the last run did, for Settings → Backups and the platform health
+  # check: a failure was only ever written to this container's log, where
+  # nobody looks (owner, 2026-12-20). Written whole, then moved into place.
+  printf 'at=%s\ndump=%s\noffsite=%s\n' "$stamp" "$dump_state" "$offsite_state" > "${BACKUP_DIR}/backup-status.tmp" \
+    && mv "${BACKUP_DIR}/backup-status.tmp" "${BACKUP_DIR}/backup-status.txt"
 
   deleted="$(find "$BACKUP_DIR" -name 'mrms-*.dump' -type f -mtime "+${BACKUP_KEEP_DAYS}" -print -delete | wc -l | tr -d ' ')"
   [ "$deleted" != "0" ] && log "pruned ${deleted} dump(s) older than ${BACKUP_KEEP_DAYS} days"

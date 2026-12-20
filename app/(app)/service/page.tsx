@@ -18,6 +18,7 @@ import { resolveTechCost } from "@/lib/billing";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 const ACTIVE_VISIT_STATUSES = ["SCHEDULED", "EN_ROUTE", "ARRIVED"] as const;
 const OPEN_COMPLAINT_STATUSES = ["RECEIVED", "ACKNOWLEDGED", "INVESTIGATING"] as const;
@@ -75,10 +76,10 @@ export default async function ServiceHubPage() {
     todaysVisits,
     openComplaints,
   ] = await Promise.all([
-    db.job.count({ where: { orgId, ...branchScope, status: { notIn: [...FINISHED_JOB_STATUSES] } } }).catch(() => null),
-    db.repairRequest.count({ where: { orgId, ...branchScope, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(() => null),
-    db.fieldVisit.count({ where: visitsTodayWhere }).catch(() => null),
-    db.complaint.count({ where: openComplaintsWhere }).catch(() => null),
+    db.job.count({ where: { orgId, ...branchScope, status: { notIn: [...FINISHED_JOB_STATUSES] } } }).catch(readFailed("(app)/service/page.tsx", null)),
+    db.repairRequest.count({ where: { orgId, ...branchScope, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] } } }).catch(readFailed("(app)/service/page.tsx", null)),
+    db.fieldVisit.count({ where: visitsTodayWhere }).catch(readFailed("(app)/service/page.tsx", null)),
+    db.complaint.count({ where: openComplaintsWhere }).catch(readFailed("(app)/service/page.tsx", null)),
     db.job.findMany({
       where: unpaidPayoutWhere,
       select: { id: true, externalTechFee: true, externalTechBill: true },
@@ -97,7 +98,7 @@ export default async function ServiceHubPage() {
       },
       orderBy: { scheduledAt: "asc" },
       take: 6,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/service/page.tsx", [])),
     db.complaint.findMany({
       where: openComplaintsWhere,
       select: {
@@ -110,14 +111,14 @@ export default async function ServiceHubPage() {
       },
       orderBy: { createdAt: "desc" },
       take: 6,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/service/page.tsx", [])),
   ]);
 
   // What is still owed on each: the technician's cost (fee override, else
   // their bill) less payouts already recorded, as Payables and the dashboard
   // work it out. This used to sum the fee override alone, which missed every
   // job priced from the technician's bill and every part payment.
-  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(unpaidPayouts.map((j) => j.id), orgId).catch(() => new Map());
+  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(unpaidPayouts.map((j) => j.id), orgId).catch(readFailed("(app)/service/page.tsx", new Map()));
   const owedPerJob = unpaidPayouts.map((j) =>
     Math.max(0, resolveTechCost(j.externalTechFee, j.externalTechBill) - (payoutTotals.get(j.id)?.paidAmount ?? 0)),
   );

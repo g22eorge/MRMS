@@ -77,6 +77,9 @@ model Organization {
   /// Books closed up to and including this instant (the end of the last closed
   /// day). Nothing posts, reverses or voids on or before it. Null: none closed.
   booksLockedThrough  DateTime?
+  /// Document links (app/doc/[token]) made before this instant no longer open:
+  /// how a business cancels links it sent. Null: every unexpired link opens.
+  documentLinksValidFrom DateTime?
   supportedCurrencies String @default("UGX") // comma-separated ISO currency codes
 
   // Client comms: append the public job-tracking link (/status/[jobNumber])

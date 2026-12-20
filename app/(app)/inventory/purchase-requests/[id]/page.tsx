@@ -17,6 +17,7 @@ import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPu
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 // What the stored status reads as on the screen.
@@ -54,7 +55,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
       convertedPo: { select: { id: true, reference: true } },
       items: { include: { part: { select: { sku: true, name: true } } }, orderBy: { createdAt: "asc" } },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/purchase-requests/[id]/page.tsx", null));
   // A request of another branch is treated as not there (ADR-012).
   if (!request || request.orgId !== orgId || !canSeeBranch(user, request.branchId)) notFound();
 

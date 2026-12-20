@@ -36,6 +36,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 const STATUSES = COMPLAINT_STATUSES as unknown as ComplaintStatus[];
@@ -127,7 +128,7 @@ export default async function ComplaintsPage({
     } : {}),
   };
   const [complaintsTotal, complaints, counts] = await Promise.all([
-    prisma.complaint.count({ where: complaintsWhere }).catch(() => 0),
+    prisma.complaint.count({ where: complaintsWhere }).catch(readFailed("(app)/complaints/page.tsx", 0)),
     prisma.complaint.findMany({
       where: complaintsWhere,
       orderBy: { createdAt: "desc" },
@@ -179,7 +180,7 @@ export default async function ComplaintsPage({
     ? await prisma.complaint.findFirst({
         where: { id: editId, orgId, ...branchWhere(user) },
         select: { id: true, complaintNumber: true, status: true, resolution: true, internalNotes: true },
-      }).catch(() => null)
+      }).catch(readFailed("(app)/complaints/page.tsx", null))
     : null;
 
   function slaStatus(complaint: (typeof complaints)[0]) {

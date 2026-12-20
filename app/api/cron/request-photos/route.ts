@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: filesLeft === 0, deleted, filesLeft }, { status: filesLeft > 0 ? 500 : 200 });
   } catch (err) {
     console.error("[cron/request-photos] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/request-photos", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

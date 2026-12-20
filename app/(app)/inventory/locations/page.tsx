@@ -21,6 +21,7 @@ import { EditDialog } from "@/components/ui/EditDialog";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { NewLocationModal } from "./NewLocationModal";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 export default async function StockLocationsPage({
@@ -65,24 +66,24 @@ export default async function StockLocationsPage({
       orderBy: sort === "newest" ? { createdAt: "desc" as const } : [{ isActive: "desc" as const }, { name: "asc" as const }],
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    prisma.stockLocation.count({ where }).catch(() => 0),
+    }).catch(readFailed("(app)/inventory/locations/page.tsx", [])),
+    prisma.stockLocation.count({ where }).catch(readFailed("(app)/inventory/locations/page.tsx", 0)),
     prisma.branch.findMany({
       // Someone limited to a branch is offered only their own (ADR-012).
       where: { orgId, isActive: true, ...(branchLimit(user) ? { id: branchLimit(user)! } : {}) },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/inventory/locations/page.tsx", [])),
     prisma.partLocationStock.groupBy({
       by: ["locationId"],
       where: { orgId },
       _sum: { qtyOnHand: true, qtyReserved: true },
       _count: { partId: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/inventory/locations/page.tsx", [])),
   ]);
-  const activeLocations = await prisma.stockLocation.count({ where: { orgId, ...branch, isActive: true } }).catch(() => 0);
+  const activeLocations = await prisma.stockLocation.count({ where: { orgId, ...branch, isActive: true } }).catch(readFailed("(app)/inventory/locations/page.tsx", 0));
   // The figure on the "All" tab and the first card.
-  const allLocations = await prisma.stockLocation.count({ where: { orgId, ...branch } }).catch(() => 0);
+  const allLocations = await prisma.stockLocation.count({ where: { orgId, ...branch } }).catch(readFailed("(app)/inventory/locations/page.tsx", 0));
 
   const stats = new Map(stockRows.map((row) => [row.locationId, row]));
   const totalOnHand = stockRows.reduce((sum, row) => sum + (row._sum.qtyOnHand ?? 0), 0);
@@ -93,7 +94,7 @@ export default async function StockLocationsPage({
     ? await prisma.stockLocation.findFirst({
         where: { id: editId, orgId, ...branch },
         select: { id: true, name: true, code: true, branchId: true, isActive: true },
-      }).catch(() => null)
+      }).catch(readFailed("(app)/inventory/locations/page.tsx", null))
     : null;
   const pageView = paginationView(page, locationsTotal, pageSize);
   const hrefForPageFilters = { q: q || "", status: statusFilter !== "all" ? statusFilter : "", sort: sort !== "name" ? sort : "", size: pageSize !== PAGE_SIZE ? pageSize : "" };

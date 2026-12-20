@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { assertCronAuthorized } from "@/lib/cron-auth";
 import { raiseDueRecurringInvoices } from "@/lib/commercial/recurring-invoices";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(await raiseDueRecurringInvoices());
   } catch (err) {
     console.error("[cron/recurring-invoices] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/recurring-invoices", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

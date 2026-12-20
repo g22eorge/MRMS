@@ -36,6 +36,7 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { branchWhere } from "@/lib/branches/scope";
+import { readFailed } from "@/lib/read-failed";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -159,7 +160,7 @@ export default async function JobDetailPage({
         // Each line carries its printable document, so a receipt can be
         // printed from the job rather than hunted for under Documents.
         (invoice?.payments ?? []).map((p) => ({ ...p, docHref: p.kind === "REFUND" ? null : `/api/payments/${p.id}/receipt` })),
-      ).catch(() => [])
+      ).catch(readFailed("(app)/jobs/[id]/page.tsx", []))
     : [];
 
   // Refunds are Refund rows, not Payment rows with kind REFUND, so the billing
@@ -195,7 +196,7 @@ export default async function JobDetailPage({
             docHref: `/api/refunds/${r.id}`,
           })),
         )
-        .catch(() => [])
+        .catch(readFailed("(app)/jobs/[id]/page.tsx", []))
     : [];
 
   // Credit notes against the job's invoice. They reduce what the client owes
@@ -204,7 +205,7 @@ export default async function JobDetailPage({
     ? await prisma.creditNote
         .findMany({ where: { orgId, invoice: { jobId: job.id } }, select: CREDIT_NOTE_AMOUNT_SELECT })
         .then((rows) => sumCreditedBase(rows, org.baseCurrency))
-        .catch(() => 0)
+        .catch(readFailed("(app)/jobs/[id]/page.tsx", 0))
     : 0;
 
   const clientLedger = [...clientPayments, ...clientRefunds].sort(
@@ -223,7 +224,7 @@ export default async function JobDetailPage({
           recordedBy: { select: { name: true } },
         },
         orderBy: { paidAt: "desc" },
-      }).catch(() => [])
+      }).catch(readFailed("(app)/jobs/[id]/page.tsx", []))
     : [];
 
   const technicians =
@@ -314,7 +315,7 @@ export default async function JobDetailPage({
       prisma.repairRequest.findFirst({
         where: { orgId, linkedJobId: job.id },
         select: { id: true },
-      }).catch(() => null),
+      }).catch(readFailed("(app)/jobs/[id]/page.tsx", null)),
     ]);
 
     // Messages sent during the repair request phase (before job creation)
@@ -339,7 +340,7 @@ export default async function JobDetailPage({
         id: true, from: true, body: true, mediaType: true,
         mediaCaption: true, timestamp: true, isRead: true,
       },
-    }).catch(() => []);
+    }).catch(readFailed("(app)/jobs/[id]/page.tsx", []));
   }
 
   const documentTimeline = canViewJobDocumentTimeline(user)
@@ -348,21 +349,21 @@ export default async function JobDetailPage({
         jobId: job.id,
         jobNumber: job.jobNumber,
         receivedAt: job.receivedAt,
-      }).catch(() => [])
+      }).catch(readFailed("(app)/jobs/[id]/page.tsx", []))
     : [];
 
   const portalMessages = await prisma.repairMessage.findMany({
     where: { orgId, jobId: id },
     orderBy: { createdAt: "asc" },
     select: { id: true, authorType: true, authorName: true, body: true, createdAt: true },
-  }).catch(() => []);
+  }).catch(readFailed("(app)/jobs/[id]/page.tsx", []));
 
   const [assessments, warrantyInfo] = await Promise.all([
     prisma.diagnosisReport.findMany({
       where: { orgId, jobId: id },
       orderBy: { createdAt: "desc" },
       select: { id: true, visibility: true, summary: true, findings: true, recommendedWork: true, riskNotes: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/jobs/[id]/page.tsx", [])),
     prisma.job.findFirst({ where: { id, orgId }, select: { assignedToId: true, warrantyMonths: true, warrantyExpiresAt: true, diagnosisNotes: true, externalDiagnosis: true, recommendedRepair: true, workDone: true } }),
   ]);
   // The assessment report needs diagnosis + repair details first (parts optional).
@@ -389,7 +390,7 @@ export default async function JobDetailPage({
         select: { id: true, fullName: true, phone: true, organization: true },
         orderBy: [{ organization: "asc" }, { fullName: "asc" }],
         take: 500,
-      }).catch(() => [])
+      }).catch(readFailed("(app)/jobs/[id]/page.tsx", []))
     : [];
 
   // Parts drawn from real stock. Reserved parts are still on the shelf but
@@ -411,7 +412,7 @@ export default async function JobDetailPage({
         openedAt: true, closedAt: true,
         warrantyJob: { select: { id: true, jobNumber: true } },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/jobs/[id]/page.tsx", [])),
     // Candidates for "the repair we did under warranty": this client's other
     // jobs, newest first. Anything else would be someone else's device.
     prisma.job.findMany({
@@ -419,7 +420,7 @@ export default async function JobDetailPage({
       orderBy: { receivedAt: "desc" },
       take: 20,
       select: { id: true, jobNumber: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/jobs/[id]/page.tsx", [])),
   ]);
 
   const [stockLocation, availableParts, jobPartLines] = await Promise.all([
@@ -624,7 +625,7 @@ export default async function JobDetailPage({
           orderBy: { scheduledAt: "desc" },
           take: 10,
           select: { id: true, type: true, status: true, scheduledAt: true, completedAt: true, signoffName: true, assignedTo: { select: { name: true } } },
-        }).catch(() => []),
+        }).catch(readFailed("(app)/jobs/[id]/page.tsx", [])),
         getOrgModules(orgId).then((m) => m.has("FIELD")).catch(() => false),
       ]);
   const visitsPanel = (

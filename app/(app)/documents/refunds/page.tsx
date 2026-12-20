@@ -44,6 +44,7 @@ import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 export default async function RefundsPage({
@@ -269,7 +270,7 @@ export default async function RefundsPage({
   } satisfies Prisma.RefundSelect;
 
   const [refundCount, kpiData, invoiceRefundTotal, saleRefundTotal, invoiceRefundSources, saleRefundSources, creditNoteRefundSources] = await Promise.all([
-    prisma.refund.count({ where: baseWhere }).catch(() => 0),
+    prisma.refund.count({ where: baseWhere }).catch(readFailed("(app)/documents/refunds/page.tsx", 0)),
     prisma.refund.aggregate({
       where: { orgId, ...branchView.where },
       _count: { id: true },
@@ -296,7 +297,7 @@ export default async function RefundsPage({
         job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } },
         refunds: { select: { amount: true } },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/refunds/page.tsx", [])),
     prisma.sale.findMany({
       where: { orgId, ...branchWhere(user), status: { not: "VOID" }, paidAmount: { gt: 0 } },
       orderBy: { createdAt: "desc" },
@@ -310,7 +311,7 @@ export default async function RefundsPage({
         client: { select: { fullName: true, phone: true, organization: true } },
         refunds: { select: { amount: true } },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/refunds/page.tsx", [])),
     prisma.creditNote.findMany({
       where: { orgId, ...branchWhere(user) },
       orderBy: { issuedAt: "desc" },
@@ -330,7 +331,7 @@ export default async function RefundsPage({
         },
         refunds: { select: { amount: true } },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/refunds/page.tsx", [])),
   ]);
 
   // KPIs come from whole-dataset aggregates above; the list is paginated in SQL

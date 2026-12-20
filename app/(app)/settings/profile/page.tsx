@@ -14,15 +14,16 @@ import { prisma } from "@/lib/prisma";
 import { LOCALES, localeOrDefault } from "@/lib/i18n";
 import { LanguageForm } from "@/components/settings/LanguageForm";
 import { disconnectGoogleAction, setOrgLocaleAction } from "./actions";
+import { readFailed } from "@/lib/read-failed";
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const { error } = await searchParams;
   const { user } = await getCurrentUserRole();
   const orgLocale = user?.orgId
-    ? localeOrDefault((await prisma.organization.findUnique({ where: { id: user.orgId }, select: { locale: true } }).catch(() => null))?.locale)
+    ? localeOrDefault((await prisma.organization.findUnique({ where: { id: user.orgId }, select: { locale: true } }).catch(readFailed("(app)/settings/profile/page.tsx", null)))?.locale)
     : null;
   const security = user?.id
-    ? await prisma.user.findUnique({ where: { id: user.id }, select: { twoFactorEnabled: true } }).catch(() => null)
+    ? await prisma.user.findUnique({ where: { id: user.id }, select: { twoFactorEnabled: true } }).catch(readFailed("(app)/settings/profile/page.tsx", null))
     : null;
   const google = googleKeys() && user?.id
     ? {

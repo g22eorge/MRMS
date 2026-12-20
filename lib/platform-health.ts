@@ -66,5 +66,23 @@ export async function getPlatformHealthChecks() {
     },
   }));
 
+  // Failed or missing backups show here too, not only in the backup
+  // container's log (owner, 2026-12-20).
+  await run("backups", async () => {
+    const { promises: fs } = await import("node:fs");
+    const path = await import("node:path");
+    const { backupWarnings, isValidBackupName, parseBackupStatus, resolveBackupDir, BACKUP_STATUS_FILE } = await import("@/lib/backups");
+    const dir = resolveBackupDir();
+    const names = (await fs.readdir(dir).catch(() => [] as string[])).filter(isValidBackupName);
+    let newest: Date | null = null;
+    for (const name of names) {
+      const stat = await fs.stat(path.join(dir, name)).catch(() => null);
+      if (stat && (!newest || stat.mtime > newest)) newest = stat.mtime;
+    }
+    const status = parseBackupStatus(await fs.readFile(path.join(dir, BACKUP_STATUS_FILE), "utf8").catch(() => null));
+    const warnings = backupWarnings({ newest, status, remote: process.env.BACKUP_REMOTE });
+    return { ok: warnings.length === 0, detail: { newest: newest?.toISOString() ?? null, warnings } };
+  });
+
   return checks;
 }

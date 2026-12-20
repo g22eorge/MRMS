@@ -19,8 +19,12 @@ import {
   isValidBackupName,
   resolveBackupDir,
   sortBackupsNewestFirst,
+  backupWarnings,
+  BACKUP_STATUS_FILE,
+  parseBackupStatus,
   type BackupEntry,
 } from "@/lib/backups";
+import { readFailed } from "@/lib/read-failed";
 
 async function listBackups(): Promise<BackupEntry[]> {
   const dir = resolveBackupDir();
@@ -67,6 +71,8 @@ export default async function BackupsPage({
   }
   const feedback = await searchParams;
   const entries = await listBackups();
+  const runStatus = parseBackupStatus(await fs.readFile(path.join(resolveBackupDir(), BACKUP_STATUS_FILE), "utf8").catch(readFailed("(app)/settings/backups/page.tsx", null)));
+  const warnings = backupWarnings({ newest: entries[0]?.createdAt ?? null, status: runStatus, remote: process.env.BACKUP_REMOTE });
   // There is no "create backup" action. It used VACUUM INTO, which is SQLite
   // and does not exist in Postgres, and its replacement — pg_dump — is not in
   // the app image. The backup service makes them; scripts/backup-db.sh asks it
@@ -134,6 +140,12 @@ export default async function BackupsPage({
           Deleted: {feedback.deleted}
         </p>
       ) : null}
+
+      {warnings.map((warning) => (
+        <p key={warning} role="alert" className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-amber-700 dark:text-amber-400 [overflow-wrap:anywhere]">
+          {warning}
+        </p>
+      ))}
 
       <section className={cardClass}>
         <p className={cardHead}>Backups kept ({entries.length})</p>

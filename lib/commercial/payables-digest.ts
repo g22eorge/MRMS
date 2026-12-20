@@ -71,19 +71,22 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
     prisma.supplierBill.findMany({
       where: { orgId, status: { in: ["POSTED", "PART_PAID"] }, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
       select: { branchId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true },
-    }).catch(() => []),
+    }),
     prisma.expense.findMany({
       where: { orgId, paidAt: null, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
       select: { branchId: true, amount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
-    }).catch(() => []),
+    }),
     prisma.job.findMany({
       where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
       select: { id: true, branchId: true, externalPaid: true, externalTechFee: true, externalTechBill: true },
-    }).catch(() => []),
+    }),
   ]);
   const toBase = (amount: number, curr?: string | null, rate?: number | null) =>
     rowToBase({ amount, currency: curr ?? baseCurrency, exchangeRateToBase: rate ?? null }, baseCurrency);
-  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(techJobs.map((j) => j.id), orgId).catch(() => new Map());
+  // No fallbacks on these reads: an empty answer said "nothing due" or counted
+  // every technician cost as unpaid when the database only failed. The job
+  // fails instead, and the scheduled job records it (owner, 2026-12-20).
+  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(techJobs.map((j) => j.id), orgId);
   type Item = { kind: "bill" | "expense" | "tech"; branchId: string; amount: number; overdue: boolean };
   const items: Item[] = [
     ...dueBills.map((b) => ({

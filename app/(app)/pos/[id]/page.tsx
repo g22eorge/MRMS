@@ -48,6 +48,7 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { plainCode } from "@/lib/ui/plain-words";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 const METHODS: PaymentMethod[] = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "OTHER"];
 
 /**
@@ -269,7 +270,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     where: { orgId, ...(ownBranch ? { id: ownBranch } : { OR: [{ isActive: true }, { id: sale.branchId }] }) },
     orderBy: [{ isDefault: "desc" }, { name: "asc" }],
     select: { id: true, name: true },
-    }).catch(() => []);
+    }).catch(readFailed("(app)/pos/[id]/page.tsx", []));
 
   // Credit notes / refunds are optional features; keep page working if tables are missing.
   try {
@@ -317,7 +318,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     orderBy: [{ name: "asc" }],
     select: { id: true, sku: true, name: true, qtyOnHand: true, sellingPrice: true },
     take: 300,
-  }).catch(() => []);
+  }).catch(readFailed("(app)/pos/[id]/page.tsx", []));
 
   async function updateSaleAction(formData: FormData) {
     "use server";

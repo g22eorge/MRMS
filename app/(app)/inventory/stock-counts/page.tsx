@@ -22,6 +22,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -93,16 +94,16 @@ export default async function StockCountsPage({
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    db.stockCount.count({ where }).catch(() => 0),
-    db.stockCount.count({ where: { ...branch, status: { in: ["DRAFT", "SUBMITTED"] } } }).catch(() => 0),
-    db.stockCount.count({ where: { ...branch, status: "APPROVED", countedAt: { gte: monthStart } } }).catch(() => 0),
+    }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", [])),
+    db.stockCount.count({ where }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
+    db.stockCount.count({ where: { ...branch, status: { in: ["DRAFT", "SUBMITTED"] } } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
+    db.stockCount.count({ where: { ...branch, status: "APPROVED", countedAt: { gte: monthStart } } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
     // StockCountItem has no orgId of its own — scope through its parent count.
-    prisma.stockCountItem.count({ where: { varianceQty: { not: 0 }, stockCount: { orgId: user.orgId, ...branch } } }).catch(() => 0),
+    prisma.stockCountItem.count({ where: { varianceQty: { not: 0 }, stockCount: { orgId: user.orgId, ...branch } } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
     // The figures on the status tabs.
-    db.stockCount.count({ where: { ...branch } }).catch(() => 0),
-    db.stockCount.count({ where: { ...branch, status: "APPROVED" } }).catch(() => 0),
-    db.stockCount.count({ where: { ...branch, status: "CANCELLED" } }).catch(() => 0),
+    db.stockCount.count({ where: { ...branch } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
+    db.stockCount.count({ where: { ...branch, status: "APPROVED" } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
+    db.stockCount.count({ where: { ...branch, status: "CANCELLED" } }).catch(readFailed("(app)/inventory/stock-counts/page.tsx", 0)),
   ]);
 
   const varianceCount = varianceItems;

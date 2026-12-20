@@ -70,3 +70,43 @@ export function pruneCandidates(entries: BackupEntry[], keepDays: number, now: D
   const cutoff = now.getTime() - keepDays * 86_400_000;
   return entries.filter((e) => e.createdAt.getTime() < cutoff).map((e) => e.name);
 }
+
+/** The file the backup service writes after each run (scripts/pg-backup.sh). */
+export const BACKUP_STATUS_FILE = "backup-status.txt";
+
+export type BackupRunStatus = { at: string | null; dump: string | null; offsite: string | null };
+
+/** Reads `at=… dump=… offsite=…` lines. Pure: the caller reads the file. */
+export function parseBackupStatus(text: string | null | undefined): BackupRunStatus | null {
+  if (!text) return null;
+  const values = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const [key, ...rest] = line.split("=");
+    if (key && rest.length) values.set(key.trim(), rest.join("=").trim());
+  }
+  return { at: values.get("at") ?? null, dump: values.get("dump") ?? null, offsite: values.get("offsite") ?? null };
+}
+
+/**
+ * What is wrong with the backups, in words an owner can act on, or nothing
+ * (owner, 2026-12-20). A failed dump or off-site copy used to be written only
+ * to the backup container's log, and nothing said when copies lived on the
+ * database's own server alone. Pure.
+ */
+export function backupWarnings(input: { newest: Date | null; status: BackupRunStatus | null; remote: string | null | undefined; now?: Date }): string[] {
+  const now = input.now ?? new Date();
+  const out: string[] = [];
+  const day = 86_400_000;
+  if (!input.newest) out.push("There is no backup at all. Check that the backup service is running.");
+  else if (now.getTime() - input.newest.getTime() > 26 * 60 * 60 * 1000) {
+    const days = Math.floor((now.getTime() - input.newest.getTime()) / day);
+    out.push(`The newest backup is ${days >= 1 ? `${days} day${days === 1 ? "" : "s"}` : "over a day"} old. Backups run daily, so the last ones failed.`);
+  }
+  if (input.status?.dump === "failed") out.push("The last backup run failed. The backups listed below are older ones.");
+  if (!input.remote?.trim() && input.status?.offsite !== "ok") {
+    out.push("Backups are kept on this server only. If the server is lost, they are lost with it. Set an off-site copy (BACKUP_REMOTE).");
+  } else if (input.status?.offsite === "failed") {
+    out.push("The last off-site copy failed, so the newest backup is on this server only.");
+  }
+  return out;
+}

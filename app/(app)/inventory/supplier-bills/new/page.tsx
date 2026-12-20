@@ -6,6 +6,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { NewSupplierBillForm } from "./NewSupplierBillForm";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function NewSupplierBillPage({
           select: { description: true, qtyOrdered: true, unitCost: true },
         },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/inventory/supplier-bills/new/page.tsx", [])),
     prisma.goodsReceived.findMany({
       where: { orgId, ...branchWhere(user), status: "POSTED" },
       orderBy: { receivedAt: "desc" },
@@ -47,7 +48,7 @@ export default async function NewSupplierBillPage({
           select: { description: true, quantity: true, unitCost: true },
         },
       },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/inventory/supplier-bills/new/page.tsx", [])),
   ]);
 
   return (

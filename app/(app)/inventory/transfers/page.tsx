@@ -29,6 +29,7 @@ import {
   returnStockTransferAction,
 } from "./actions";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -107,18 +108,18 @@ export default async function StockTransfersPage({
       include: { items: { include: { part: { select: { sku: true, name: true } } } } },
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    prisma.stockTransfer.count({ where }).catch(() => 0),
-    prisma.stockLocation.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" } }).catch(() => []),
+    }).catch(readFailed("(app)/inventory/transfers/page.tsx", [])),
+    prisma.stockTransfer.count({ where }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
+    prisma.stockLocation.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" } }).catch(readFailed("(app)/inventory/transfers/page.tsx", [])),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
   ]);
   const [pendingTransfers, inTransitTransfers, allTransfers, receivedTransfers, cancelledTransfers] = await Promise.all([
-    prisma.stockTransfer.count({ where: { orgId, ...branch, status: { in: ["REQUESTED", "APPROVED"] } } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "DISPATCHED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: { in: ["REQUESTED", "APPROVED"] } } }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "DISPATCHED" } }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
     // The figures on the status tabs.
-    prisma.stockTransfer.count({ where: { orgId, ...branch } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "RECEIVED" } }).catch(() => 0),
-    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "CANCELLED" } }).catch(() => 0),
+    prisma.stockTransfer.count({ where: { orgId, ...branch } }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "RECEIVED" } }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
+    prisma.stockTransfer.count({ where: { orgId, ...branch, status: "CANCELLED" } }).catch(readFailed("(app)/inventory/transfers/page.tsx", 0)),
   ]);
   const locationName = new Map(locations.map((location) => [location.id, location.name]));
   const pageView = paginationView(page, transfersTotal, pageSize);

@@ -3,6 +3,13 @@ import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { normalizeUgPhone } from "@/lib/phone";
 import { EIS_ORG_ID } from "@/lib/org";
 
+/**
+ * The longest a call to Meta may take. Without it a hung request waited
+ * Node's own five minutes, past the outbox's lock, and the next retry run
+ * sent the same message again (owner, 2026-12-20).
+ */
+const PROVIDER_TIMEOUT_MS = 30_000;
+
 export interface WhatsAppConfig {
   businessNumber: string;
   provider: string;
@@ -115,7 +122,7 @@ async function healthCheckWithConfig(config: WhatsAppConfig): Promise<{ ok: bool
   try {
     const response = await fetch(
       `https://graph.facebook.com/v21.0/${config.phoneNumberId}?fields=id,display_phone_number,verified_name,code_verification_status,quality_rating`,
-      { headers: { Authorization: `Bearer ${config.accessToken}` } },
+      { headers: { Authorization: `Bearer ${config.accessToken}` }, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) },
     );
     if (!response.ok) {
       const body = await response.text();
@@ -185,6 +192,7 @@ export async function sendWhatsAppTemplateMessage(
       `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: {
           Authorization: `Bearer ${config.accessToken}`,
           "Content-Type": "application/json",
@@ -257,6 +265,7 @@ async function sendWhatsAppMessageInternal({
       `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: {
           "Authorization": `Bearer ${config.accessToken}`,
           "Content-Type": "application/json",
@@ -332,7 +341,7 @@ export async function uploadWhatsAppMedia(
   try {
     const res = await fetch(
       `https://graph.facebook.com/v21.0/${config.phoneNumberId}/media`,
-      { method: "POST", headers: { Authorization: `Bearer ${config.accessToken}` }, body: form },
+      { method: "POST", headers: { Authorization: `Bearer ${config.accessToken}` }, body: form, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) },
     );
     if (!res.ok) {
       const text = await res.text();
@@ -363,6 +372,7 @@ export async function sendWhatsAppDocument(
       `https://graph.facebook.com/v21.0/${config.phoneNumberId}/messages`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           messaging_product: "whatsapp",

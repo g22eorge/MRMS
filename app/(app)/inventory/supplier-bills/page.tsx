@@ -25,6 +25,7 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { eatDateKey } from "@/lib/date-eat";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 const STATUS_TONES: Record<string, BadgeTone> = {
@@ -89,7 +90,7 @@ export default async function SupplierBillsPage({
   `;
 
   const [total, bills, overdueCount, statusGroups] = await Promise.all([
-    prisma.supplierBill.count({ where }).catch(() => 0),
+    prisma.supplierBill.count({ where }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", 0)),
     prisma.supplierBill.findMany({
       where,
       include: {
@@ -100,8 +101,8 @@ export default async function SupplierBillsPage({
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    prisma.supplierBill.count({ where: { orgId, ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
+    }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", [])),
+    prisma.supplierBill.count({ where: { orgId, ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", 0)),
     prisma.supplierBill.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
   const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;

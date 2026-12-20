@@ -20,6 +20,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { recordAudit } from "@/lib/audit/record";
 import { plainCode } from "@/lib/ui/plain-words";
+import { readFailed } from "@/lib/read-failed";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -171,7 +172,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     const targetUser = await prisma.user.findFirst({ where: { id: parsed.data.userId, orgId }, select: { id: true } });
     if (!targetUser) return;
 
-    const added = await prisma.userGroupMember.create({ data: { groupId: group.id, userId: targetUser.id } }).catch(() => null);
+    const added = await prisma.userGroupMember.create({ data: { groupId: group.id, userId: targetUser.id } }).catch(readFailed("(app)/settings/groups/page.tsx", null));
     if (added) {
       await recordAudit({ orgId: orgId, actorUserId: user.id, entityType: "UserGroup", entityId: group.id, action: "GROUP_MEMBER_ADDED", summary: "Member added to group", after: { userId: targetUser.id } });
     }
@@ -209,7 +210,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       description: true,
       _count: { select: { members: true, permissions: true } },
     },
-  }).catch(() => []);
+  }).catch(readFailed("(app)/settings/groups/page.tsx", []));
 
   const selectedId = typeof params.groupId === "string" ? params.groupId : null;
   const selected = selectedId ? groups.find((g) => g.id === selectedId) ?? null : groups[0] ?? null;
@@ -221,8 +222,8 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           orderBy: { createdAt: "desc" },
           take: 50,
           select: { id: true, user: { select: { id: true, name: true, email: true } } },
-        }).catch(() => []),
-        prisma.userGroupPermission.findMany({ where: { groupId: selected.id }, select: { permission: true } }).catch(() => []),
+        }).catch(readFailed("(app)/settings/groups/page.tsx", [])),
+        prisma.userGroupPermission.findMany({ where: { groupId: selected.id }, select: { permission: true } }).catch(readFailed("(app)/settings/groups/page.tsx", [])),
         prisma.user.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 300 }),
       ])
     : [[], [], []];

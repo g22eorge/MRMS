@@ -53,6 +53,8 @@ import { CreateReceiptDialog, type ReceiptFormState } from "./CreateReceiptDialo
 import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 import { icontains } from "@/lib/db/search";
 import { docNo } from "@/lib/document-number-display";
+import type { Prisma } from "@prisma/client";
+import { readFailed } from "@/lib/read-failed";
 
 export default async function ReceiptsPage({
   searchParams,
@@ -99,7 +101,7 @@ export default async function ReceiptsPage({
           id: true, amount: true, method: true, reference: true, note: true,
           receivedAt: true, receipts: { select: { issuedAt: true }, orderBy: { issuedAt: "desc" }, take: 1 },
         },
-      }).catch(() => null)
+      }).catch(readFailed("(app)/documents/receipts/page.tsx", null))
     : null;
 
   async function createReceiptAction(_prev: ReceiptFormState, formData: FormData): Promise<ReceiptFormState> {
@@ -427,14 +429,19 @@ export default async function ReceiptsPage({
     ...(q ? searchWhere : {}),
   };
 
-  // Whole-dataset KPIs need every matching row (currency-converted sums can't be
-  // SQL-aggregated); keep this slim (few columns) and paginate the display rows.
-  const [receiptsTotal, statsRows, pageRows] = await Promise.all([
+  // Whole-dataset KPIs, summed by the database per currency and rate (each
+  // group is converted once below) rather than reading every payment ever
+  // taken into memory on each visit (owner, 2026-12-20).
+  const paymentGroups = (extra: Prisma.PaymentWhereInput = {}) =>
+    prisma.payment.groupBy({
+      by: ["currency", "exchangeRateToBase", "method", "kind"],
+      where: { AND: [paymentsWhere, extra] },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+  const [receiptsTotal, statsGroups, pageRows] = await Promise.all([
     prisma.payment.count({ where: paymentsWhere }),
-    prisma.payment.findMany({
-      where: paymentsWhere,
-      select: { amount: true, currency: true, exchangeRateToBase: true, receivedAt: true, method: true, kind: true },
-    }),
+    paymentGroups(),
     prisma.payment.findMany({
       where: paymentsWhere,
       orderBy: { receivedAt: "desc" },
@@ -476,31 +483,23 @@ export default async function ReceiptsPage({
   const monthStart = startOfMonthIn(now, tz);
   // Money in only: a refund is money out and a write-off (Adjustment) brought
   // none in, so neither adds to the takings (finding 93).
-  const moneyIn = statsRows.filter((p) => p.kind !== "REFUND" && p.kind !== "ADJUSTMENT");
-  const totalAmountBase = moneyIn.reduce(
-    (sum, p) =>
-      sum +
-        toBaseAmount({
-          amount: p.amount,
-          currency: normalizeCurrency(p.currency, baseCurrency),
-          baseCurrency,
-          exchangeRateToBase: p.exchangeRateToBase,
-        }),
-    0,
-  );
-  const thisMonth = moneyIn.filter((p) => p.receivedAt >= monthStart);
-  const thisMonthAmountBase = thisMonth.reduce(
-    (sum, p) =>
-      sum +
-        toBaseAmount({
-          amount: p.amount,
-          currency: normalizeCurrency(p.currency, baseCurrency),
-          baseCurrency,
-          exchangeRateToBase: p.exchangeRateToBase,
-        }),
-    0,
-  );
-  const cashPaymentsCount = statsRows.filter((p) => p.method === "CASH").length;
+  type PaymentGroup = Awaited<ReturnType<typeof paymentGroups>>[number];
+  const isMoneyIn = (g: PaymentGroup) => g.kind !== "REFUND" && g.kind !== "ADJUSTMENT";
+  const groupsToBase = (groups: PaymentGroup[]) =>
+    groups.filter(isMoneyIn).reduce(
+      (sum, g) =>
+        sum +
+          toBaseAmount({
+            amount: Number(g._sum.amount ?? 0),
+            currency: normalizeCurrency(g.currency, baseCurrency),
+            baseCurrency,
+            exchangeRateToBase: g.exchangeRateToBase == null ? null : Number(g.exchangeRateToBase),
+          }),
+      0,
+    );
+  const totalAmountBase = groupsToBase(statsGroups);
+  const thisMonthAmountBase = groupsToBase(await paymentGroups({ receivedAt: { gte: monthStart } }));
+  const cashPaymentsCount = statsGroups.filter((g) => g.method === "CASH").reduce((n, g) => n + g._count._all, 0);
   type InvoiceOption = {
     id: string;
     invoiceNumber: string;

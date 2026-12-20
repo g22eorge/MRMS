@@ -32,6 +32,7 @@ import { listHref } from "@/lib/documents/list-query";
 import { activeJobDateChoice, jobDateChoices } from "@/lib/jobs/date-choices";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
+import { readFailed } from "@/lib/read-failed";
 type SearchParams = {
   branch?: string;
   status?: string;
@@ -213,8 +214,8 @@ export default async function JobsPage({
 
   // Attention counts — aggregate counts only (no rows), scoped to org + role.
   const [overdueCount, completedUnpaidCount] = await Promise.all([
-    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [overdueWhere] } }).catch(() => 0),
-    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("unpaid")] } }).catch(() => 0),
+    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [overdueWhere] } }).catch(readFailed("(app)/jobs/page.tsx", 0)),
+    prisma.job.count({ where: { orgId, ...roleScopeFilter, AND: [needFilterWhere("unpaid")] } }).catch(readFailed("(app)/jobs/page.tsx", 0)),
   ]);
 
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
@@ -320,7 +321,7 @@ export default async function JobsPage({
         jobId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true,
         creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
       },
-    }).catch(() => []);
+    }).catch(readFailed("(app)/jobs/page.tsx", []));
     for (const invoice of invoices) {
       if (invoice.jobId) owedByJob.set(invoice.jobId, documentOwed(invoice, org.baseCurrency).base.owed);
     }

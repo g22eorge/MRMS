@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 
 import { loadOrgBaseCurrency, type BranchScope } from "./data";
 import { DashboardHero } from "./shared";
+import { readFailed } from "@/lib/read-failed";
 
 /**
  * The cashier's day: what they have taken at the till today, read from the
@@ -24,10 +25,10 @@ export async function SalesPosDashboard({ userId, orgId, branch = {} }: { userId
     // The one rule for money in, the cashier's own till sales: payments less
     // refunds, write-offs left out (finding 100).
     orgId
-      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branch.branchId }).catch(() => null)
+      ? loadMoneyReceivedByStaff({ orgId, baseCurrency: currency, range: { start: todayStart }, branchId: branch.branchId }).catch(readFailed("(app)/dashboard/sections/SalesPosDashboard.tsx", null))
       : Promise.resolve(null),
-    prisma.sale.count({ where: { ...mine, ...branch, createdAt: { gte: todayStart } } }).catch(() => 0),
-    prisma.sale.count({ where: { ...mine, ...branch, status: "OPEN" } }).catch(() => 0),
+    prisma.sale.count({ where: { ...mine, ...branch, createdAt: { gte: todayStart } } }).catch(readFailed("(app)/dashboard/sections/SalesPosDashboard.tsx", 0)),
+    prisma.sale.count({ where: { ...mine, ...branch, status: "OPEN" } }).catch(readFailed("(app)/dashboard/sections/SalesPosDashboard.tsx", 0)),
   ]);
   const takenToday = money?.staff.find((row) => row.userId === userId)?.pos ?? 0;
 

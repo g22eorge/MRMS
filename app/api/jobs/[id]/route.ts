@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { apiModuleDenied } from "@/lib/module-access";
+import { jobForViewer, STAFF_JOB_SELECT } from "@/lib/jobs/api-job-fields";
 
 export async function GET(
   _req: NextRequest,
@@ -52,14 +53,17 @@ export async function GET(
           })
         : await prisma.job.findFirst({
             where,
-            include: { client: true, photos: true },
+            // Not the whole client row, and only the parts this role may see
+            // (lib/jobs/api-job-fields; owner, 2026-12-20).
+            select: { ...STAFF_JOB_SELECT, photos: { select: { id: true, url: true, label: true, uploadedAt: true } } },
           });
 
     if (!job) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    return NextResponse.json(job);
+    if (user.role === "TECHNICIAN_EXTERNAL") return NextResponse.json(job);
+    return NextResponse.json(jobForViewer(job, { role: user.role, permissions: user.permissions }));
   } catch (err) {
     console.error("[jobs/[id]] GET error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -5,6 +5,7 @@ import { parseSupportedCurrencies } from "@/lib/currency";
 import { refreshReferenceRates } from "@/lib/currency/reference-rate";
 import { CURRENCY as BILLING_CURRENCY } from "@/lib/pesapal";
 import { prisma } from "@/lib/prisma";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ organisations: summary.length, summary });
   } catch (err) {
     console.error("[cron/fx-rates] error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/fx-rates", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

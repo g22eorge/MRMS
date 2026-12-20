@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuthorized } from "@/lib/cron-auth";
 import { runPaymentReminders } from "@/lib/notifications/payment-reminders";
 import { prisma } from "@/lib/prisma";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ export async function POST(request: NextRequest) {
 
   try {
     const orgs = await prisma.paymentReminderSettings.findMany({
-      where: { enabled: true, org: orgsWithModule("INVOICING") },
+      // A business switched off by the platform is not chased for (owner, 2026-12-20).
+      where: { enabled: true, org: { ...orgsWithModule("INVOICING"), isActive: true } },
       select: { orgId: true },
     });
 
@@ -41,12 +43,16 @@ export async function POST(request: NextRequest) {
         detail.push({ orgId, outcomes: outcomes.length });
       } catch (err) {
         console.error(`[cron/payment-reminders] org ${orgId} failed:`, err);
+        // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+        await recordErrorEvent(err, { route: "/api/cron/payment-reminders", kind: "cron" }).catch(() => {});
       }
     }
 
     return NextResponse.json({ organisations: orgs.length, summary, detail });
   } catch (err) {
     console.error("[cron/payment-reminders] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/payment-reminders", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

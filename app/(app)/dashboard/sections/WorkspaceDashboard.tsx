@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import type { BranchScope } from "./data";
 import { SalesPosDashboard } from "./SalesPosDashboard";
 import { MyProgressSlot } from "./my-progress-slot";
+import { readFailed } from "@/lib/read-failed";
 
 /**
  * The dashboard for a staff role in a business that has not chosen the repair
@@ -58,13 +59,13 @@ export async function WorkspaceDashboard({
           SELECT count(*) FILTER (WHERE "qtyOnHand" > 0 AND "reorderLevel" > 0 AND "qtyOnHand" <= "reorderLevel") AS low,
                  count(*) FILTER (WHERE "qtyOnHand" <= 0) AS out
           FROM "Part" WHERE "orgId" = ${orgId} AND "isActive" = true
-        `.then((rows) => ({ low: Number(rows[0]?.low ?? 0), out: Number(rows[0]?.out ?? 0) })).catch(() => null)
+        `.then((rows) => ({ low: Number(rows[0]?.low ?? 0), out: Number(rows[0]?.out ?? 0) })).catch(readFailed("(app)/dashboard/sections/WorkspaceDashboard.tsx", null))
       : Promise.resolve(null),
     reaches("/documents") && can.viewFinancials({ role, permissions })
-      ? prisma.invoice.count({ where: { orgId, ...branch, status: "ISSUED" } }).catch(() => null)
+      ? prisma.invoice.count({ where: { orgId, ...branch, status: "ISSUED" } }).catch(readFailed("(app)/dashboard/sections/WorkspaceDashboard.tsx", null))
       : Promise.resolve(null),
     reaches("/clients")
-      ? prisma.client.count({ where: { orgId, createdAt: { gte: weekAgo } } }).catch(() => null)
+      ? prisma.client.count({ where: { orgId, createdAt: { gte: weekAgo } } }).catch(readFailed("(app)/dashboard/sections/WorkspaceDashboard.tsx", null))
       : Promise.resolve(null),
   ]);
 

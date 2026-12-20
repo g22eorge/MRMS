@@ -11,6 +11,7 @@
  * are left pending and named, never marked sent.
  */
 import { campaignEmailLimitNote, campaignEmailsLeftToday } from "@/lib/campaigns/allowance";
+import { getOrgAccess } from "@/lib/billing-access";
 import { orgsWithModule } from "@/lib/module-where";
 import type { CampaignType, Prisma } from "@prisma/client";
 
@@ -200,7 +201,8 @@ const ACTIVE_CATCH_UP_MS = 24 * 60 * 60 * 1000;
 export function dueCampaignsWhere(now: Date) {
   return {
     scheduledAt: { lte: now },
-    org: orgsWithModule("SALES"),
+    // Not for a business switched off by the platform (owner, 2026-12-20).
+    org: { ...orgsWithModule("SALES"), isActive: true },
     type: { not: "CALL" },
     OR: [
       // Never one that has already sent (AN1).
@@ -233,6 +235,13 @@ export async function sendDueCampaigns(now = new Date()): Promise<{ campaigns: n
   });
   const total = { campaigns: 0, sent: 0, skipped: 0, failed: 0 };
   for (const campaign of due) {
+    // A business whose trial ended or whose plan lapsed cannot press Send, so
+    // the schedule does not send for it either (owner, 2026-12-20).
+    const org = await prisma.organization.findUnique({
+      where: { id: campaign.orgId },
+      select: { plan: true, billingStatus: true, trialEndsAt: true, planRenewsAt: true, planCancelledAt: true, isActive: true },
+    });
+    if (getOrgAccess(org).isSuspended) continue;
     // The claim: the campaign is active and started now, so it is no longer
     // due and a second scheduler tick finds nothing.
     const claimed = await prisma.campaign.updateMany({

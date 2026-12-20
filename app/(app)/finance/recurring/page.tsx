@@ -23,6 +23,7 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { CreateRecurringTemplateDialog, type RecurringFormState } from "./CreateRecurringTemplateDialog";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 const FREQUENCIES = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"] as const;
@@ -85,7 +86,7 @@ export default async function RecurringInvoicesPage({
   };
 
   const [total, clients] = await Promise.all([
-    prisma.recurringInvoice.count({ where }).catch(() => 0),
+    prisma.recurringInvoice.count({ where }).catch(readFailed("(app)/finance/recurring/page.tsx", 0)),
     prisma.client.findMany({
       where: { orgId },
       select: { id: true, fullName: true, organization: true },
@@ -114,17 +115,17 @@ export default async function RecurringInvoicesPage({
 
   const activeCount = await prisma.recurringInvoice.count({
     where: { orgId, ...branchWhere(user), isActive: true },
-  }).catch(() => 0);
+  }).catch(readFailed("(app)/finance/recurring/page.tsx", 0));
   const dueNow = await prisma.recurringInvoice.count({
     where: { orgId, ...branchWhere(user), isActive: true, nextDueAt: { lte: now } },
-  }).catch(() => 0);
+  }).catch(readFailed("(app)/finance/recurring/page.tsx", 0));
   // For the counts on the tabs: the same search as the list.
   const [allMatching, activeMatching, dueMatching] = statusFilter === "all" && !q
     ? [total, activeCount, dueNow]
     : await Promise.all([
-        prisma.recurringInvoice.count({ where: searchWhere }).catch(() => 0),
-        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
-        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true, nextDueAt: { lte: now } } }).catch(() => 0),
+        prisma.recurringInvoice.count({ where: searchWhere }).catch(readFailed("(app)/finance/recurring/page.tsx", 0)),
+        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true } }).catch(readFailed("(app)/finance/recurring/page.tsx", 0)),
+        prisma.recurringInvoice.count({ where: { ...searchWhere, isActive: true, nextDueAt: { lte: now } } }).catch(readFailed("(app)/finance/recurring/page.tsx", 0)),
       ]);
 
   async function createRecurringAction(_prev: RecurringFormState, formData: FormData): Promise<RecurringFormState> {

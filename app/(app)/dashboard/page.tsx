@@ -33,6 +33,7 @@ import { canFollow } from "@/lib/nav/page-guards";
 import { requireOrgSession } from "@/lib/org-context";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { fillMyProgressSlot } from "./sections/my-progress-slot";
+import { readFailed } from "@/lib/read-failed";
 
 type SearchParams = PeriodFilters;
 
@@ -137,7 +138,7 @@ export default async function DashboardPage({
   // First-run guidance. Derived from real data and self-retiring (all steps done,
   // or org older than 30 days), so it never needs dismissing and costs an
   // established workspace nothing.
-  const onboarding = orgId ? await getOnboardingStatus(orgId, { role: user.role, permissions: user.permissions ?? [] }).catch(() => null) : null;
+  const onboarding = orgId ? await getOnboardingStatus(orgId, { role: user.role, permissions: user.permissions ?? [] }).catch(readFailed("(app)/dashboard/page.tsx", null)) : null;
 
   // Under each dashboard's greeting (sections/my-progress-slot.tsx): the
   // setup steps still to do, the Ask Duukar line and, for everyone but an

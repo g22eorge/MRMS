@@ -1,4 +1,4 @@
-import { DOCUMENT_LINK_DAYS, documentLinkToken, documentLinkUrl } from "@/lib/documents/share-link";
+import { DOCUMENT_LINK_DAYS, documentLinkToken, documentLinkUrl, isShareableKind } from "@/lib/documents/share-link";
 import type { Db } from "@/lib/prisma";
 
 import { ToolFileResult, ToolInputError, type ToolDef } from "./tools-shared";
@@ -257,6 +257,7 @@ export function documentTools(connectorActor: (db: Db, orgId: string) => Promise
       const rendered = await renderCareDocument(db, orgId, kind, id, preparer);
       if (!rendered.ok) throw new ToolInputError(rendered.error);
       if (args.share_link === true) {
+        if (!isShareableKind(kind)) throw new ToolInputError(`A ${DOCUMENT_LABELS[kind].toLowerCase()} is internal, so care does not make a link for it. Send the file instead.`);
         const { token, expiresAt } = documentLinkToken({ orgId, kind, id, preparedBy: preparer });
         const link = documentLinkUrl(orgId, token);
         if (!link) throw new ToolInputError("Care has no web address configured, so it cannot make a link.");

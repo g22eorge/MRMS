@@ -18,6 +18,7 @@ import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, si
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
 import { convertPurchaseRequestToPoAction, deletePurchaseRequestAction, reviewPurchaseRequestAction } from "./actions";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +83,7 @@ export default async function PurchaseRequestsPage({
     sort === "needed" ? [{ neededBy: "asc" as const }, { createdAt: "desc" as const }] : { createdAt: "desc" as const };
 
   const [total, requests, needsReview, approvedCount, convertedCount, allCount, rejectedCount] = await Promise.all([
-    prisma.purchaseRequest.count({ where }).catch(() => 0),
+    prisma.purchaseRequest.count({ where }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
     prisma.purchaseRequest.findMany({
       where,
       include: {
@@ -94,13 +95,13 @@ export default async function PurchaseRequestsPage({
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "SUBMITTED" } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "APPROVED" } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "CONVERTED" } }).catch(() => 0),
+    }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", [])),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "SUBMITTED" } }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "APPROVED" } }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "CONVERTED" } }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
     // For the counts on the status tabs.
-    prisma.purchaseRequest.count({ where: { orgId, ...branch } }).catch(() => 0),
-    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "REJECTED" } }).catch(() => 0),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch } }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
+    prisma.purchaseRequest.count({ where: { orgId, ...branch, status: "REJECTED" } }).catch(readFailed("(app)/inventory/purchase-requests/page.tsx", 0)),
   ]);
 
   const pageView = paginationView(page, total, pageSize);

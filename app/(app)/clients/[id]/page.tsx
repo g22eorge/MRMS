@@ -48,6 +48,7 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
 import { buttonClasses } from "@/components/ui/Button";
 import { MenuActionLink, RowActionsMenu } from "@/components/shared/RowActionsMenu";
+import { readFailed } from "@/lib/read-failed";
 const updateClientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name"),
   phone: z.string().min(4, "Enter a valid phone number"),
@@ -184,7 +185,7 @@ export default async function ClientDetailPage({
           linkedClients: { select: { client: { select: { id: true, fullName: true, organization: true } } } },
         },
         orderBy: { createdAt: "asc" },
-      }).catch(() => [])
+      }).catch(readFailed("(app)/clients/[id]/page.tsx", []))
     : [];
 
   // De-duplication: ADMINs can merge this client into another (moves every
@@ -198,7 +199,7 @@ export default async function ClientDetailPage({
         select: { id: true, fullName: true, phone: true, organization: true },
         orderBy: [{ organization: "asc" }, { fullName: "asc" }],
         take: 500,
-      }).catch(() => [])
+      }).catch(readFailed("(app)/clients/[id]/page.tsx", []))
     : [];
   const canMerge = isAdmin && mergeCandidates.length > 0;
   const merging = canMerge && filters.merge === "1";

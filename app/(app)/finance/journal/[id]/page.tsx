@@ -17,6 +17,7 @@ import { RecordSummaryRail, type RelatedDoc } from "@/components/record/RecordSu
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { deleteJournalEntryAction, postJournalEntryAction, voidJournalEntryAction } from "../actions";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ i
     (await prisma.organization.findUnique({
       where: { id: orgId },
       select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+    }).catch(readFailed("(app)/finance/journal/[id]/page.tsx", null)))?.baseCurrency ?? "UGX";
 
   const entryDate = new Date(entry.date).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
   type Line = (typeof entry.lines)[number];

@@ -16,6 +16,7 @@ import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { isSystemEntryReference, JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -135,7 +136,7 @@ export default async function AccountLedgerPage({
     (await prisma.organization.findUnique({
       where: { id: user.orgId ?? "" },
       select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+    }).catch(readFailed("(app)/finance/accounts/[id]/page.tsx", null)))?.baseCurrency ?? "UGX";
   const isDebitNormal = account.type === "ASSET" || account.type === "EXPENSE";
 
   // Running balance from start up to filter start (opening balance for period)

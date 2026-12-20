@@ -28,6 +28,7 @@ import { prisma } from "@/lib/prisma";
 import { isShippedDefaultTerms } from "@/lib/quote-terms";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
+import { readFailed } from "@/lib/read-failed";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 const summaryClass = "cursor-pointer select-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -124,7 +125,7 @@ async function resolveLogoPreview(orgId: string, orgLogoUrl?: string | null) {
   if (orgId !== EIS_ORG_ID) return null;
 
   const { getDeploymentContext } = await import("@/lib/deployment-context");
-  const deployment = await getDeploymentContext().catch(() => null);
+  const deployment = await getDeploymentContext().catch(readFailed("(app)/settings/branding/page.tsx", null));
   if (!deployment || deployment.mode !== "CARE_SINGLE_TENANT") return null;
 
   for (const file of logoFiles) {
@@ -152,7 +153,7 @@ export default async function BrandingPage({
   }
 
   const params = await searchParams;
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(() => null);
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true } }).catch(readFailed("(app)/settings/branding/page.tsx", null));
   const plan = org?.plan ?? "STARTER";
   const settings = await getDocumentBrandingSettings(orgId);
   const preview = await resolveLogoPreview(orgId, settings.companyLogoUrl);

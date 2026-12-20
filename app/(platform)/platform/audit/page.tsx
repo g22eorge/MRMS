@@ -8,6 +8,7 @@ import { formatEATDateTime } from "@/lib/date-eat";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function PlatformAuditPage({
     ...(action ? { action } : {}),
   };
 
-  const total = await prisma.systemAuditEvent.count({ where }).catch(() => 0);
+  const total = await prisma.systemAuditEvent.count({ where }).catch(readFailed("(platform)/platform/audit/page.tsx", 0));
   const pageView = paginationView(page, total, pageSize);
 
   const pageRows = await prisma.systemAuditEvent.findMany({
@@ -53,20 +54,20 @@ export default async function PlatformAuditPage({
       afterJson: true,
       createdAt: true,
     },
-  }).catch(() => []);
+  }).catch(readFailed("(platform)/platform/audit/page.tsx", []));
 
   const actorIds = Array.from(new Set(pageRows.map((event) => event.actorUserId).filter(Boolean))) as string[];
   const orgIds = Array.from(new Set(pageRows.map((event) => event.orgId).filter(Boolean))) as string[];
   const [actors, orgs] = await Promise.all([
     actorIds.length
-      ? prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, email: true } }).catch(() => [])
+      ? prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, email: true } }).catch(readFailed("(platform)/platform/audit/page.tsx", []))
       : Promise.resolve([]),
     orgIds.length
-      ? prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true, slug: true } }).catch(() => [])
+      ? prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true, slug: true } }).catch(readFailed("(platform)/platform/audit/page.tsx", []))
       : Promise.resolve([]),
   ]);
 
-  const allOrgs = await prisma.organization.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(() => []);
+  const allOrgs = await prisma.organization.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(readFailed("(platform)/platform/audit/page.tsx", []));
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
   const orgMap = new Map(orgs.map((org) => [org.id, org]));
   // Every action there is, not only those on this page of the list.

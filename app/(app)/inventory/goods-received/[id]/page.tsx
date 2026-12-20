@@ -22,6 +22,7 @@ import { reverseGoodsReceivedAction } from "@/app/(app)/inventory/purchase-order
 import { flashError } from "@/lib/flash";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export default async function GoodsReceivedDetailPage({
         orderBy: { createdAt: "asc" },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/goods-received/[id]/page.tsx", null));
 
   if (!grn) notFound();
 

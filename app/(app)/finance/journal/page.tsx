@@ -31,6 +31,7 @@ import { assertModule } from "@/lib/module-access";
 import { parsePeriodInt } from "@/lib/date-eat";
 
 import { icontains } from "@/lib/db/search";
+import { readFailed } from "@/lib/read-failed";
 const MONTHS = [
   "January","February","March","April","May","June",
   "July","August","September","October","November","December",
@@ -76,7 +77,7 @@ export default async function JournalPage({
     (await prisma.organization.findUnique({
       where: { id: user.orgId ?? "" },
       select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+    }).catch(readFailed("(app)/finance/journal/page.tsx", null)))?.baseCurrency ?? "UGX";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
 

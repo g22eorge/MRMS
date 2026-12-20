@@ -7,6 +7,7 @@ import { isJobOverdue } from "@/lib/jobs/overdue";
 import type { BranchScope } from "./data";
 import { DashboardHero, statusLabel, type PermissionUser } from "./shared";
 import { HomeTiles, WorkList, daysSince, deviceName, type WorkRow } from "./WorkList";
+import { readFailed } from "@/lib/read-failed";
 
 /** What the technician does next with a job in each status. */
 const DIAGNOSE = ["RECEIVED", "DIAGNOSING"] as const;
@@ -66,7 +67,7 @@ export async function TechBenchDashboard({
       where: { orgId, changedById: userId, toStatus: { in: ["READY_FOR_PICKUP", "COMPLETED"] }, changedAt: { gte: weekAgo } },
       distinct: ["jobId"],
       select: { jobId: true },
-    }).then((rows) => rows.length).catch(() => 0),
+    }).then((rows) => rows.length).catch(readFailed("(app)/dashboard/sections/TechBenchDashboard.tsx", 0)),
     canPrice
       ? prisma.job.count({ where: { orgId, ...branch, status: { in: ["AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP"] }, clientBill: null } })
       : Promise.resolve(0),

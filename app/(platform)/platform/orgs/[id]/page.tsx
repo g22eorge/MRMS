@@ -58,6 +58,7 @@ import {
   startImpersonationAction,
   toggleOrgActive,
 } from "../../actions";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -332,8 +333,8 @@ async function UsersPart({ org }: { org: Org }) {
 async function SettingsPart({ org, sp }: { org: Org; sp: { purgeError?: string; currencyError?: string; currencyChanged?: string } }) {
   const homeCurrency = normalizeCurrency(org.baseCurrency, "UGX");
   const [messaging, currencyImpact] = await Promise.all([
-    getOrgWhatsAppConfig(org.id).catch(() => null),
-    homeCurrencyChangeImpact(prisma, org.id, homeCurrency).catch(() => null),
+    getOrgWhatsAppConfig(org.id).catch(readFailed("(platform)/platform/orgs/[id]/page.tsx", null)),
+    homeCurrencyChangeImpact(prisma, org.id, homeCurrency).catch(readFailed("(platform)/platform/orgs/[id]/page.tsx", null)),
   ]);
   const [changedFrom, changedTo] = String(sp.currencyChanged ?? "").split(",");
   const currencyChanged = isSupportedCurrency(changedTo ?? "") && changedTo === homeCurrency ? { from: changedFrom, to: changedTo } : null;

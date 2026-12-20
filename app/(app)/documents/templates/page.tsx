@@ -23,6 +23,7 @@ import type { OrgPlan } from "@prisma/client";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { FoldSection } from "@/components/shared/FoldSection";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 // ── Plan badge colours ────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ export default async function DocumentTemplatesPage() {
 
   const org = await prisma.organization
     .findUnique({ where: { id: orgId }, select: { plan: true } })
-    .catch(() => null);
+    .catch(readFailed("(app)/documents/templates/page.tsx", null));
   const plan: OrgPlan = (org?.plan as OrgPlan) ?? "STARTER";
 
   // No role bypasses the tier here, and the reason is structural rather than a
@@ -106,7 +107,7 @@ export default async function DocumentTemplatesPage() {
 
     const orgRow = await prisma.organization
       .findUnique({ where: { id: actionOrgId }, select: { plan: true } })
-      .catch(() => null);
+      .catch(readFailed("(app)/documents/templates/page.tsx", null));
     const actionPlan: OrgPlan = (orgRow?.plan as OrgPlan) ?? "STARTER";
 
     // The same rule the renderer applies, applied here too. Server actions are

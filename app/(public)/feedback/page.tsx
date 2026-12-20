@@ -18,6 +18,7 @@ import {
 } from "@/lib/complaints";
 import { ComplaintForm, type ComplaintFormState } from "@/components/feedback/ComplaintForm";
 import type { ComplaintCategory } from "@prisma/client";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export default async function FeedbackPage({
           orgId: true,
         },
       })
-      .catch(() => null);
+      .catch(readFailed("(public)/feedback/page.tsx", null));
   }
 
   // The repairing shop's own name. Before a job is known, the care site names
@@ -66,7 +67,7 @@ export default async function FeedbackPage({
     ? await prisma.organization
         .findUnique({ where: { id: jobInfo.orgId }, select: { name: true } })
         .then((o) => o?.name?.trim() || null)
-        .catch(() => null)
+        .catch(readFailed("(public)/feedback/page.tsx", null))
     : null;
   const shopName =
     orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Repair feedback");

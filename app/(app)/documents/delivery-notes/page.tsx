@@ -52,6 +52,7 @@ import { clientDisplayName, saleCustomerName } from "@/lib/client-name";
 import { flash } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 const DELIVERY_METHODS: DeliveryMethod[] = ["PICKUP", "DELIVERY", "COURIER"];
 
 export default async function DeliveryNotesPage({
@@ -373,8 +374,8 @@ export default async function DeliveryNotesPage({
 
   // KPIs are whole-dataset aggregates, independent of the current page/filters.
   const [totalNotes, thisMonth] = await Promise.all([
-    prisma.deliveryNote.count({ where: { orgId, ...branchView.where } }).catch(() => 0),
-    prisma.deliveryNote.count({ where: { orgId, ...branchView.where, deliveredAt: { gte: monthStartDate } } }).catch(() => 0),
+    prisma.deliveryNote.count({ where: { orgId, ...branchView.where } }).catch(readFailed("(app)/documents/delivery-notes/page.tsx", 0)),
+    prisma.deliveryNote.count({ where: { orgId, ...branchView.where, deliveredAt: { gte: monthStartDate } } }).catch(readFailed("(app)/documents/delivery-notes/page.tsx", 0)),
   ]);
   const pageRows = notes;
   const deliveryNotesHrefFilters = {
@@ -398,7 +399,7 @@ export default async function DeliveryNotesPage({
       orderBy: { createdAt: "desc" },
       take: 80,
       select: { id: true, saleNumber: true, name: true, totalAmount: true, currency: true, client: { select: { fullName: true, phone: true, organization: true } } },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/delivery-notes/page.tsx", [])),
   ]);
   const hasDeliverySources = invoiceOptions.length > 0 || saleOptions.length > 0;
 

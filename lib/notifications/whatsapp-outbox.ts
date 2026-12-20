@@ -21,7 +21,10 @@ import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 
 const MAX_ATTEMPTS = 8;
-const LOCK_TTL_MS = 2 * 60 * 1000;
+// Longer than the slowest send: a PDF rebuilt, uploaded and sent, each call
+// bounded at 30 seconds. At two minutes a slow send lost its lock and the
+// next run sent it again (owner, 2026-12-20).
+const LOCK_TTL_MS = 10 * 60 * 1000;
 
 function safeJsonArray(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -516,6 +519,8 @@ export async function retryDueOutboundMessages(limit = 25, opts?: { orgId?: stri
         // A repair message waits while the business has repairs switched off,
         // as every other scheduled job does (finding 79).
         { OR: [{ jobId: null }, { org: orgsWithModule("JOBS") }] },
+        // A business switched off by the platform sends nothing more.
+        { org: { isActive: true } },
       ],
     },
     orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],

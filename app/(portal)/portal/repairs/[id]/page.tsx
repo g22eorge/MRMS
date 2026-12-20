@@ -7,6 +7,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { requirePortalSession } from "@/lib/portal-auth";
+import { PORTAL_APPROVER_NOTE, portalUserMayApprove } from "@/lib/portal/approval-roles";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/currency";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
@@ -57,6 +58,7 @@ export default async function PortalRepairDetail({
   const sp = await searchParams;
   const actionError = typeof sp.error === "string" ? sp.error.slice(0, 300) : null;
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
+  const mayApprove = portalUserMayApprove(portalUser.role);
   const sections = await requirePortalSection(org.id, "repairs");
   const showDocuments = sections.has("documents");
   const id = await recordId("job", ref, org.id);
@@ -254,6 +256,8 @@ export default async function PortalRepairDetail({
               <a href={`/api/portal/repair-quotation/${job.id}`} target="_blank" rel="noopener" className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--accent)] hover:bg-[var(--panel-strong)]">↓ PDF</a>
               {awaitingApproval && new Date() > repairQuote.validUntil ? (
                 <span className="text-[0.75rem] text-[var(--ink-muted)]">Expired. Ask the shop for an updated quotation.</span>
+              ) : awaitingApproval && !mayApprove ? (
+                <span className="text-[0.75rem] text-[var(--ink-muted)]">{PORTAL_APPROVER_NOTE}</span>
               ) : awaitingApproval ? (
                 <form action={approveRepairAction}>
                   <input type="hidden" name="jobId" value={job.id} />
@@ -284,6 +288,8 @@ export default async function PortalRepairDetail({
                 <ShareButton url={`/api/portal/quotation/${q.id}`} />
                 {q.status === "SENT" && quotationHasExpired(q, new Date(), zone) ? (
                   <span className="text-[0.75rem] text-[var(--ink-muted)]">Expired. Ask the shop for an updated quotation.</span>
+                ) : q.status === "SENT" && !mayApprove ? (
+                  <span className="text-[0.75rem] text-[var(--ink-muted)]">{PORTAL_APPROVER_NOTE}</span>
                 ) : q.status === "SENT" ? (
                   <form action={approveQuotationAction}>
                     <input type="hidden" name="quotationId" value={q.id} />

@@ -21,6 +21,7 @@ import { NameTidySection } from "@/components/shared/NameTidySection";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { planSupplierTidy } from "@/lib/names/tidy";
 import { tidySupplierNamesAction } from "./actions";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -72,12 +73,12 @@ export default async function SuppliersPage({
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
-    db.supplier.count({ where }).catch(() => 0),
-    db.supplier.count({ where: { isActive: true } }).catch(() => 0),
-    db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] } } }).catch(() => 0),
-    db.supplierBill.count({ where: { ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(() => 0),
-    db.supplier.count({ where: searchWhere }).catch(() => 0),
-    db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(() => 0),
+    db.supplier.count({ where }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplier.count({ where: { isActive: true } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] } } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplierBill.count({ where: { ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplier.count({ where: searchWhere }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
   ]);
   type SupplierRow = (typeof suppliers)[number];
   // What is owed to each supplier on this page, per currency: UGX and USD bills are never added together.
@@ -86,7 +87,7 @@ export default async function SuppliersPage({
         by: ["supplierId", "currency"],
         where: { ...branch, supplierId: { in: suppliers.map((s) => s.id) }, status: { not: "CANCELLED" } },
         _sum: { totalAmount: true, paidAmount: true },
-      }).catch(() => [])
+      }).catch(readFailed("(app)/inventory/suppliers/page.tsx", []))
     : [];
   const owedLabel = (s: SupplierRow) => {
     const parts = owedRows

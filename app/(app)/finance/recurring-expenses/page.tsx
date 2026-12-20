@@ -24,6 +24,7 @@ import {
   isRecurringFrequency,
   type RecurringFrequency,
 } from "@/lib/commercial/recurring-schedule";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -61,8 +62,8 @@ export default async function RecurringExpensesPage({
       where: { orgId, ...branchWhere(user) },
       include: { supplier: { select: { id: true, name: true } } },
       orderBy: [{ isActive: "desc" }, { nextDueAt: "asc" }],
-    }).catch(() => []),
-    prisma.supplier.findMany({ where: { orgId, ...realSuppliers }, select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(() => []),
+    }).catch(readFailed("(app)/finance/recurring-expenses/page.tsx", [])),
+    prisma.supplier.findMany({ where: { orgId, ...realSuppliers }, select: { id: true, name: true }, orderBy: { name: "asc" } }).catch(readFailed("(app)/finance/recurring-expenses/page.tsx", [])),
   ]);
 
   async function createTemplateAction(formData: FormData) {

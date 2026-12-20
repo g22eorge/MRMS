@@ -29,6 +29,7 @@ import { assertModule } from "@/lib/module-access";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { readFailed } from "@/lib/read-failed";
 const ACCOUNT_TYPES: AccountType[] = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"];
 
 // Plain-English names so a non-accountant can pick the right type.
@@ -237,7 +238,7 @@ export default async function ChartOfAccountsPage({
     (await prisma.organization.findUnique({
       where: { id: user.orgId ?? "" },
       select: { baseCurrency: true },
-    }).catch(() => null))?.baseCurrency ?? "UGX";
+    }).catch(readFailed("(app)/finance/accounts/page.tsx", null)))?.baseCurrency ?? "UGX";
 
   const byType = ACCOUNT_TYPES.map((t) => ({
     type: t,

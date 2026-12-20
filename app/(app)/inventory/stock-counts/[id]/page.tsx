@@ -13,6 +13,7 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { approveStockCountAction, cancelStockCountAction } from "../actions";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function StockCountDetailPage({ params }: { params: Promise
         orderBy: { createdAt: "asc" },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/stock-counts/[id]/page.tsx", null));
 
   // A count of another branch is treated as not there (ADR-012).
   if (!count || count.orgId !== orgId || !canSeeBranch(user, count.branchId)) notFound();

@@ -44,6 +44,7 @@ import { calendarDateIn, startOfMonthIn } from "@/lib/date-ranges";
 import { loadExpensePaymentEvents } from "@/lib/finance/period-figures";
 import { loadOrgZone } from "@/lib/org-zone";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 const CATEGORIES: ExpenseCategory[] = [
   "RENT", "UTILITIES", "SALARIES", "SUPPLIES", "MARKETING",
@@ -156,13 +157,24 @@ export default async function ExpensesPage({ searchParams }: Props) {
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      // Whole-dataset KPIs: totalAmount, thisMonthAmount (paidAt ?? createdAt
-      // fallback isn't SQL-aggregatable) and byCategory are computed in JS from
-      // this slim, filter-scoped fetch so they don't reflect only the page.
-      db.expense.findMany({
-        where,
-        select: { amount: true, paidAmount: true, currency: true, exchangeRateToBase: true, paidAt: true, createdAt: true, category: true },
-      }),
+      // Whole-dataset KPIs (total, still owed, by category), summed by the
+      // database per category, currency, rate and paid or not, so the page no
+      // longer reads every expense on each visit (owner, 2026-12-20). Each
+      // group is converted to the home currency once, below.
+      Promise.all([
+        prisma.expense.groupBy({
+          by: ["category", "currency", "exchangeRateToBase"],
+          where: { AND: [where, { orgId }] },
+          _sum: { amount: true },
+          _count: { _all: true },
+        }),
+        prisma.expense.groupBy({
+          by: ["currency", "exchangeRateToBase"],
+          where: { AND: [where, { orgId }, { paidAt: null }] },
+          _sum: { amount: true, paidAmount: true },
+          _count: { _all: true },
+        }),
+      ]),
       db.expense.count({ where }),
       db.supplier
         .findMany({ where: {}, select: { id: true, name: true }, orderBy: { name: "asc" } })
@@ -177,7 +189,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const orgMoney = await prisma.organization.findUnique({
     where: { id: user.orgId ?? "" },
     select: { baseCurrency: true, supportedCurrencies: true },
-  }).catch(() => null);
+  });
   const currency = orgMoney?.baseCurrency ?? "UGX";
   // Spend is what was paid, when it was paid: each payment on its own date, in
   // the business's months, the same figure the profit takes off (finding 29).
@@ -200,12 +212,24 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const toBase = (e: { amount: number; currency?: string | null; exchangeRateToBase?: number | null }) =>
     rowToBase(e, currency);
 
-  const totalAmount = statsRows.reduce((sum, e) => sum + toBase(e), 0);
+  const [categoryGroups, unpaidGroups] = statsRows;
+  const rate = (r: unknown) => (r == null ? null : Number(r));
+  const statsGroups = categoryGroups.map((g) => ({
+    category: g.category,
+    currency: g.currency,
+    exchangeRateToBase: rate(g.exchangeRateToBase),
+    amount: Number(g._sum.amount ?? 0),
+    count: g._count._all,
+  }));
+  const totalAmount = statsGroups.reduce((sum, e) => sum + toBase(e), 0);
   // Still owed: recorded but never paid. The ledger posts on payment, so
   // these rows are debt, not spend.
   // A part-paid expense owes only what is left on it.
-  const unpaidRows = statsRows.filter((e) => !e.paidAt);
-  const unpaidTotal = unpaidRows.reduce((sum, e) => sum + toBase({ ...e, amount: Math.max(0, e.amount - e.paidAmount) }), 0);
+  const unpaidRowsCount = unpaidGroups.reduce((n, g) => n + g._count._all, 0);
+  const unpaidTotal = unpaidGroups.reduce(
+    (sum, g) => sum + toBase({ currency: g.currency, exchangeRateToBase: rate(g.exchangeRateToBase), amount: Math.max(0, Number(g._sum.amount ?? 0) - Number(g._sum.paidAmount ?? 0)) }),
+    0,
+  );
 
   const thisMonthAmount = spentIn(thisMonthStart);
   const prevMonthTotal = spentIn(prevMonth.start, prevMonth.end);
@@ -233,11 +257,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
 
   // Category breakdown (from full filtered dataset, not just the current page)
   const byCategory = CATEGORIES.map((cat) => {
-    const items = statsRows.filter((e) => e.category === cat);
+    const items = statsGroups.filter((e) => e.category === cat);
     return {
       cat,
       total: items.reduce((s, e) => s + toBase(e), 0),
-      count: items.length,
+      count: items.reduce((n, e) => n + e.count, 0),
     };
   }).filter((x) => x.count > 0);
 
@@ -445,6 +469,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
     });
 
     await writeSystemAuditEvent({
+      // The business's own audit screen lists only its own rows: without
+      // orgId this was saved for nobody (owner, 2026-12-20).
+      orgId,
       entityType: "Expense",
       entityId: expenseId,
       action: "EXPENSE_UPDATED",
@@ -501,6 +528,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
     });
 
     await writeSystemAuditEvent({
+      // The business's own audit screen lists only its own rows: without
+      // orgId this was saved for nobody (owner, 2026-12-20).
+      orgId,
       entityType: "Expense",
       entityId: expenseId,
       action: "EXPENSE_DELETED",
@@ -647,7 +677,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
           amount: true, paidAt: true, dueAt: true, reference: true,
           notes: true, supplierId: true,
         },
-      }).catch(() => null)
+      }).catch(readFailed("(app)/finance/expenses/page.tsx", null))
     : null;
 
   const monthsWithSpend = trendData.filter((d) => d.amount > 0).length;
@@ -811,9 +841,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
           },
           {
             label: "Still to pay",
-            value: unpaidRows.length > 0 ? formatMoneyCompact(unpaidTotal, currency) : "—",
-            sub: unpaidRows.length > 0 ? `${unpaidRows.length} unpaid` : "Nothing to pay",
-            muted: unpaidRows.length === 0,
+            value: unpaidRowsCount > 0 ? formatMoneyCompact(unpaidTotal, currency) : "—",
+            sub: unpaidRowsCount > 0 ? `${unpaidRowsCount} unpaid` : "Nothing to pay",
+            muted: unpaidRowsCount === 0,
             href: filterUrl({ status: "unpaid", edit: "" }),
           },
           {

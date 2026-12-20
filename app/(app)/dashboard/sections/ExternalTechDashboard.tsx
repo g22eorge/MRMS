@@ -15,6 +15,7 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 import { loadOrgBaseCurrency, monthOptions, parseMonth, yearOptions, type BranchScope, type PeriodFilters } from "./data";
 import { DashboardHero, DashboardPeriodBar, statusLabel } from "./shared";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export async function ExternalTechDashboard({
   userId,
@@ -66,8 +67,8 @@ export async function ExternalTechDashboard({
     },
   });
 
-  const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId ?? undefined).catch(() => new Map());
-  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId ?? undefined).catch(() => new Map());
+  const payouts = await getJobPayoutsByIds(jobs.map((job) => job.id), orgId ?? undefined).catch(readFailed("(app)/dashboard/sections/ExternalTechDashboard.tsx", new Map()));
+  const payoutTotals = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId ?? undefined).catch(readFailed("(app)/dashboard/sections/ExternalTechDashboard.tsx", new Map()));
 
   const currency = await loadOrgBaseCurrency(orgId);
   const openCount = jobs.filter((job) => isOpenJobStatus(job.status)).length;

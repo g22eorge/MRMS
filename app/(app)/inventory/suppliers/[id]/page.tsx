@@ -25,6 +25,7 @@ import type { ItemCondition } from "@prisma/client";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -151,7 +152,7 @@ export default async function SupplierDetailPage({
         },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/suppliers/[id]/page.tsx", null));
 
   if (!supplier) notFound();
 
@@ -178,7 +179,7 @@ export default async function SupplierDetailPage({
   const editPrice = priceId
     ? await prisma.supplierPrice.findFirst({
         where: { id: priceId, orgId, supplierId: supplier.id },
-      }).catch(() => null)
+      }).catch(readFailed("(app)/inventory/suppliers/[id]/page.tsx", null))
     : null;
   // Balances are per-currency — never sum UGX and USD bills into one figure.
   const balancesByCurrency = billTotals

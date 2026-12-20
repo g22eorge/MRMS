@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { apiModuleDenied } from "@/lib/module-access";
+import { jobForViewer, STAFF_JOB_SELECT } from "@/lib/jobs/api-job-fields";
 
 export async function GET(req: NextRequest) {
   const { session, user, orgId } = await requireOrgSession();
@@ -53,49 +54,10 @@ export async function GET(req: NextRequest) {
       return prisma.job.findMany({ where, select: selectBase, orderBy: { updatedAt: "desc" }, take: limit, skip: (page - 1) * limit });
     }
 
-    const selectBase = {
-      id: true,
-      jobNumber: true,
-      status: true,
-      repairPath: true,
-      deviceType: true,
-      brand: true,
-      model: true,
-      serialOrImei: true,
-      accessories: true,
-      issueDescription: true,
-      diagnosisNotes: true,
-      externalDiagnosis: true,
-      recommendedRepair: true,
-      partsNeeded: true,
-      externalTechBill: true,
-      clientBill: true,
-      clientApproved: true,
-      approvalDate: true,
-      quotedAt: true,
-      repairTimeline: true,
-      timelineMinMinutes: true,
-      timelineMaxMinutes: true,
-      timelineConfidence: true,
-      timelineNote: true,
-      technicianNotes: true,
-      workDone: true,
-      partsReplaced: true,
-      receivedAt: true,
-      completedAt: true,
-      closedAt: true,
-      updatedAt: true,
-      deviceId: true,
-      deliveredAt: true,
-      deliveryMethod: true,
-      deliveredTo: true,
-      client: { select: { id: true, fullName: true, phone: true, email: true, organization: true } },
-      createdBy: { select: { id: true, name: true } },
-      assignedTo: { select: { id: true, name: true } },
-      oneTimeExternalAssignment: { select: { technicianName: true } },
-    } as const;
-
-    return prisma.job.findMany({ where, select: selectBase, orderBy: { updatedAt: "desc" }, take: limit, skip: (page - 1) * limit });
+    // Fields each role may see are kept to that role (lib/jobs/api-job-fields).
+    const rows = await prisma.job.findMany({ where, select: STAFF_JOB_SELECT, orderBy: { updatedAt: "desc" }, take: limit, skip: (page - 1) * limit });
+    const viewer = { role: user.role, permissions: user.permissions };
+    return rows.map((row) => jobForViewer(row, viewer));
   })();
 
   return NextResponse.json(jobs);

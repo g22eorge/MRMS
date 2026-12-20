@@ -41,6 +41,7 @@ import { clientDisplayName } from "@/lib/client-name";
 import { flash, flashError } from "@/lib/flash";
 import { icontains } from "@/lib/db/search";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 export const dynamic = "force-dynamic";
 
 /** Units of one parent line being returned; the whole line when the form names no quantity. */
@@ -475,7 +476,7 @@ export default async function CreditNotesPage({
   };
 
   const [creditNotesTotal, totalValueResult, pendingReturnResult, creditNotes, newestSales, newestInvoices] = await Promise.all([
-    prisma.creditNote.count({ where: creditNotesWhere }).catch(() => 0),
+    prisma.creditNote.count({ where: creditNotesWhere }).catch(readFailed("(app)/documents/credit-notes/page.tsx", 0)),
     // Whole-dataset KPIs (value/pending/refunded) via aggregate — no contact rows loaded.
     prisma.creditNote.aggregate({
       where: creditNotesWhere,
@@ -483,7 +484,7 @@ export default async function CreditNotesPage({
     }).catch(() => ({ _sum: { totalAmount: null } })),
     prisma.creditNote.count({
       where: { ...creditNotesWhere, itemsReceivedBackAt: null },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", 0)),
     prisma.creditNote.findMany({
       where: creditNotesWhere,
       include: {
@@ -502,7 +503,7 @@ export default async function CreditNotesPage({
       orderBy: { issuedAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", [])),
     prisma.sale.findMany({
       // OPEN included: goods sold on credit get returned too, and the credit
       // note is what reduces the balance still owed. Refunds are separately
@@ -520,7 +521,7 @@ export default async function CreditNotesPage({
       },
       orderBy: { createdAt: "desc" },
       take: 50,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", [])),
     // Invoices are creditable too — a repair or service that has to be given
     // back. Settlement is not the test: a customer on 30-day terms who returns
     // goods needs the balance credited before the due date, which is exactly
@@ -538,7 +539,7 @@ export default async function CreditNotesPage({
       },
       orderBy: { createdAt: "desc" },
       take: 50,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", [])),
   ]);
 
   // Opened from an invoice or sale ("Issue credit note"): the lists above hold
@@ -559,7 +560,7 @@ export default async function CreditNotesPage({
         job: { select: { jobNumber: true, client: { select: { fullName: true, phone: true, organization: true } } } },
         lines: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
       },
-    }).catch(() => null);
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", null));
     if (inv) eligibleInvoices.unshift(inv);
   }
   if (presetSource?.kind === "sale" && !eligibleSales.some((x) => x.id === presetSource.id)) {
@@ -574,7 +575,7 @@ export default async function CreditNotesPage({
         client: { select: { fullName: true, phone: true, organization: true } },
         items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
       },
-    }).catch(() => null);
+    }).catch(readFailed("(app)/documents/credit-notes/page.tsx", null));
     if (sale) eligibleSales.unshift(sale);
   }
 

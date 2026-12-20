@@ -1,6 +1,7 @@
 import { formatEATDateTime } from "@/lib/date-eat";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function PlatformErrorsPage() {
       orderBy: { _sum: { count: "desc" } },
       take: 100,
     })
-    .catch(() => []);
+    .catch(readFailed("(platform)/platform/errors/page.tsx", []));
 
   const latest = rows.length
     ? await prisma.errorEvent.findMany({

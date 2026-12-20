@@ -23,6 +23,7 @@ import { plainCode } from "@/lib/ui/plain-words";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { readFailed } from "@/lib/read-failed";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -121,18 +122,18 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
       where: { OR: [{ orgId }, { orgId: null }] },
       orderBy: [{ orgId: "desc" }, { updatedAt: "desc" }],
       take: 80,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/settings/ai/page.tsx", [])),
     prisma.aiFeedback.findMany({
       where: { OR: [{ orgId }, { orgId: null }] },
       orderBy: { createdAt: "desc" },
       take: 40,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/settings/ai/page.tsx", [])),
     prisma.aiPromptLog.findMany({
       where: { orgId },
       orderBy: { createdAt: "desc" },
       take: 30,
-    }).catch(() => []),
-    prisma.aiOrgSettings.upsert({ where: { orgId }, update: {}, create: { orgId } }).catch(() => null),
+    }).catch(readFailed("(app)/settings/ai/page.tsx", [])),
+    prisma.aiOrgSettings.upsert({ where: { orgId }, update: {}, create: { orgId } }).catch(readFailed("(app)/settings/ai/page.tsx", null)),
   ]);
 
   const helpful = feedback.filter((item) => item.rating === "HELPFUL").length;

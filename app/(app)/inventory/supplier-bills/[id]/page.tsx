@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { readFailed } from "@/lib/read-failed";
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -48,7 +49,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         orderBy: { paidAt: "desc" },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/supplier-bills/[id]/page.tsx", null));
   // A bill of another branch is treated as not there (ADR-012).
   if (!bill || bill.orgId !== orgId || !canSeeBranch(user, bill.branchId)) notFound();
 
@@ -89,7 +90,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
     currency: bill.currency,
     baseCurrency,
     settledRate: settledRate,
-  }).catch(() => null);
+  }).catch(readFailed("(app)/inventory/supplier-bills/[id]/page.tsx", null));
 
   return (
     <div className="space-y-4">

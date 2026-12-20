@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuthorized } from "@/lib/cron-auth";
 import { runOverdueChecksForOrg } from "@/lib/jobs/overdue-alerts";
 import { prisma } from "@/lib/prisma";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -31,11 +32,15 @@ export async function POST(request: NextRequest) {
         summary.alerted += outcome.alerted;
       } catch (err) {
         console.error(`[cron/overdue] org ${id} failed:`, err);
+        // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+        await recordErrorEvent(err, { route: "/api/cron/overdue", kind: "cron" }).catch(() => {});
       }
     }
     return NextResponse.json(summary);
   } catch (err) {
     console.error("[cron/overdue] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/overdue", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

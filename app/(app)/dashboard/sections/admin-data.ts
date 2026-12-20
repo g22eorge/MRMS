@@ -13,6 +13,7 @@ import { loadTotalRevenueTrend, trendMonthsSinceStartOfYear, type BranchScope } 
 import { statusLabel } from "./shared";
 import { DEFAULT_ZONE, zonedStartOfDay, zonedStartOfMonth } from "@/lib/zoned-time";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { readFailed } from "@/lib/read-failed";
 
 type ExpenseSumGroup = { currency: string; exchangeRateToBase: number | null; _sum: { amount: number | null } };
 
@@ -132,16 +133,16 @@ export async function loadAdminDashboardData(
 
     // Supplier bills and technician costs due, converted, by the one rule
     // the Payables page uses (lib/finance/payables.ts).
-    orgId ? loadPayables(orgId, currency, today, branch.branchId).catch(() => null) : Promise.resolve(null),
+    orgId ? loadPayables(orgId, currency, today, branch.branchId).catch(readFailed("(app)/dashboard/sections/admin-data.ts", null)) : Promise.resolve(null),
 
-    prisma.job.count({ where: { ...scoped, status: "AWAITING_APPROVAL" } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, status: "AWAITING_APPROVAL" } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
 
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { ...scoped, completedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { ...scoped, receivedAt: { gte: mtdStart, lte: today } } }),
 
     expensesPaidAsGroups(orgId, currency, { start: todayStart, end: today }, branch.branchId).catch(() => [] as ExpenseSumGroup[]),
-    prisma.job.count({ where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, status: { in: [...COMPLETED_JOB_STATUSES] }, clientBill: { gt: 0 }, clientPaid: false } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
 
 
     prisma.lead.groupBy({ by: ["status"], where: scoped, _count: { status: true } }).catch(() => [] as { status: string; _count: { status: number } }[]),
@@ -165,14 +166,14 @@ export async function loadAdminDashboardData(
       _count: { assignedToId: true },
     }).catch(() => [] as { assignedToId: string | null; _count: { assignedToId: number } }[]),
 
-    prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
-    prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(() => 0),
+    prisma.job.count({ where: { ...scoped, receivedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
+    prisma.job.count({ where: { ...scoped, completedAt: { gte: yesterdayStart, lte: yesterdayEnd } } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
     expensesPaidAsGroups(orgId, currency, { start: yesterdayStart, end: yesterdayEnd }, branch.branchId).catch(() => [] as ExpenseSumGroup[]),
     prisma.job.findMany({ where: { ...scoped, repairPath: "EXTERNAL", status: { in: [...TECH_COST_DUE_STATUSES] as JobStatus[] }, externalPaid: false, assignedToId: { not: null } }, select: { id: true, assignedToId: true, externalPaid: true, externalTechFee: true, externalTechBill: true } }).catch(() => [] as { id: string; assignedToId: string | null; externalPaid: boolean; externalTechFee: number | null; externalTechBill: number | null }[]),
     // Intake pending
-    prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(() => 0),
+    prisma.repairRequest.count({ where: { ...(orgFilter.orgId ? { orgId: orgFilter.orgId } : {}), ...branch, requestStatus: { in: ["PENDING_INTAKE", "PENDING_FRONT_DESK"] as never[] } } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
     // Out-of-stock active parts
-    prisma.part.count({ where: { ...orgFilter, isActive: true, qtyOnHand: { lte: 0 } } }).catch(() => 0),
+    prisma.part.count({ where: { ...orgFilter, isActive: true, qtyOnHand: { lte: 0 } } }).catch(readFailed("(app)/dashboard/sections/admin-data.ts", 0)),
     // Money received this month (owner 2026-12-08: one rule for revenue), net
     // of refunds, split into today / yesterday / the rest of the month.
     orgId
@@ -197,7 +198,7 @@ export async function loadAdminDashboardData(
       : Promise.resolve(new Set(["JOBS", "INVOICING", "POS"]) as Set<string>),
     // Org name for mobile header — lifted out of inline JSX
     orgId
-      ? prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).then(o => o?.name ?? null).catch(() => null)
+      ? prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }).then(o => o?.name ?? null).catch(readFailed("(app)/dashboard/sections/admin-data.ts", null))
       : Promise.resolve(null as string | null),
   ]);
 

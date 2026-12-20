@@ -4,6 +4,7 @@ import { assertCronAuthorized } from "@/lib/cron-auth";
 import { orgsWithModule } from "@/lib/module-where";
 import { runMorningSummaryForOrg } from "@/lib/morning-summary";
 import { prisma } from "@/lib/prisma";
+import { recordErrorEvent } from "@/lib/error-events";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +31,15 @@ export async function POST(request: NextRequest) {
         summary.failed += outcome.failed;
       } catch (err) {
         console.error(`[cron/morning-summary] org ${id} failed:`, err);
+        // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+        await recordErrorEvent(err, { route: "/api/cron/morning-summary", kind: "cron" }).catch(() => {});
       }
     }
     return NextResponse.json(summary);
   } catch (err) {
     console.error("[cron/morning-summary] POST error:", err);
+    // Logged where the platform health page shows it, not only to the container (owner, 2026-12-20).
+    await recordErrorEvent(err, { route: "/api/cron/morning-summary", kind: "cron" }).catch(() => {});
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

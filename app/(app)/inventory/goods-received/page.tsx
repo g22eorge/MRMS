@@ -19,6 +19,7 @@ import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/currency";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -82,9 +83,9 @@ export default async function GoodsReceivedPage({
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
-    prisma.goodsReceived.count({ where }).catch(() => 0),
-    prisma.goodsReceived.count({ where: { orgId, ...branch, status: { not: "CANCELLED" }, receivedAt: { gte: monthStart } } }).catch(() => 0),
+    }).catch(readFailed("(app)/inventory/goods-received/page.tsx", [])),
+    prisma.goodsReceived.count({ where }).catch(readFailed("(app)/inventory/goods-received/page.tsx", 0)),
+    prisma.goodsReceived.count({ where: { orgId, ...branch, status: { not: "CANCELLED" }, receivedAt: { gte: monthStart } } }).catch(readFailed("(app)/inventory/goods-received/page.tsx", 0)),
     // Counts for the tabs, across the whole org rather than the current search.
     prisma.goodsReceived.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);

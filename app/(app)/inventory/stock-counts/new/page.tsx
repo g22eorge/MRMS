@@ -7,6 +7,7 @@ import { can } from "@/lib/permissions";
 import { systemQuantitiesAt } from "@/lib/inventory/stock-count";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { NewStockCountForm } from "./NewStockCountForm";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function NewStockCountPage() {
   if (!can.manageInventory(user)) redirect("/inventory");
 
   const [locations, parts] = await Promise.all([
-    prisma.stockLocation.findMany({ where: { orgId, ...branchWhere(user), isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }).catch(() => []),
+    prisma.stockLocation.findMany({ where: { orgId, ...branchWhere(user), isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }).catch(readFailed("(app)/inventory/stock-counts/new/page.tsx", [])),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true, qtyOnHand: true } }),
   ]);
   // What the system expects at each location, so the form shows the figure

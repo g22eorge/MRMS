@@ -18,6 +18,7 @@ import { OrgTable } from "./OrgTable";
 import type { OrgRow } from "./OrgTable";
 import { PlanMix, PlatformOverview } from "./PlatformOverview";
 import type { AttentionItem } from "./PlatformOverview";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +50,8 @@ export default async function PlatformPage() {
       FROM "Session" s
       JOIN "User" u ON u."id" = s."userId"
       WHERE s."updatedAt" >= ${new Date(Date.now() - 7 * 86_400_000)} AND u."orgId" IS NOT NULL
-    `.then((rows) => rows.map((row) => row.orgId)).catch(() => null),
-    prisma.orgModuleGrant.findMany({ select: { orgId: true, module: true } }).catch(() => []),
+    `.then((rows) => rows.map((row) => row.orgId)).catch(readFailed("(platform)/platform/page.tsx", null)),
+    prisma.orgModuleGrant.findMany({ select: { orgId: true, module: true } }).catch(readFailed("(platform)/platform/page.tsx", [])),
     prisma.errorEvent.aggregate({ where: { lastSeenAt: { gte: new Date(Date.now() - 86_400_000) } }, _sum: { count: true }, _max: { lastSeenAt: true } })
       .then((r) => ({ count: r._sum.count ?? 0, lastAt: r._max.lastSeenAt?.getTime() ?? null })).catch(() => ({ count: 0, lastAt: null })),
     loadMessageHealth().then(messageTrouble).catch((error) => {

@@ -22,6 +22,7 @@ import { PAGE_SIZE, parsePage, parsePageSize, paginationView, pageHrefBuilder, s
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { icontains } from "@/lib/db/search";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -98,11 +99,11 @@ export default async function FieldPage({
     kpiToday,
     monthVisits,       // used for staff breakdown + type breakdown
   ] = await Promise.all([
-    db.fieldVisit.count({ where: kpiBaseWhere }).catch(() => 0),
-    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: { in: ["SCHEDULED", "EN_ROUTE", "ARRIVED"] } } }).catch(() => 0),
-    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: "COMPLETED", scheduledAt: { gte: monthStart } } }).catch(() => 0),
-    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: "FAILED",    scheduledAt: { gte: monthStart } } }).catch(() => 0),
-    db.fieldVisit.count({ where: { ...kpiBaseWhere, scheduledAt: { gte: todayStart, lte: todayEnd } } }).catch(() => 0),
+    db.fieldVisit.count({ where: kpiBaseWhere }).catch(readFailed("(app)/field/page.tsx", 0)),
+    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: { in: ["SCHEDULED", "EN_ROUTE", "ARRIVED"] } } }).catch(readFailed("(app)/field/page.tsx", 0)),
+    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: "COMPLETED", scheduledAt: { gte: monthStart } } }).catch(readFailed("(app)/field/page.tsx", 0)),
+    db.fieldVisit.count({ where: { ...kpiBaseWhere, status: "FAILED",    scheduledAt: { gte: monthStart } } }).catch(readFailed("(app)/field/page.tsx", 0)),
+    db.fieldVisit.count({ where: { ...kpiBaseWhere, scheduledAt: { gte: todayStart, lte: todayEnd } } }).catch(readFailed("(app)/field/page.tsx", 0)),
     isManager
       ? db.fieldVisit.findMany({
           where: { ...branchScope, scheduledAt: { gte: monthStart } },
@@ -111,7 +112,7 @@ export default async function FieldPage({
             type:   true,
             assignedTo: { select: { id: true, name: true, role: true } },
           },
-        }).catch(() => [])
+        }).catch(readFailed("(app)/field/page.tsx", []))
       : Promise.resolve([]),
   ]);
 
@@ -186,7 +187,7 @@ export default async function FieldPage({
   };
 
   const [visitsTotal, visits] = await Promise.all([
-    db.fieldVisit.count({ where: visitsWhere }).catch(() => 0),
+    db.fieldVisit.count({ where: visitsWhere }).catch(readFailed("(app)/field/page.tsx", 0)),
     db.fieldVisit.findMany({
       where: visitsWhere,
       include: {
@@ -197,7 +198,7 @@ export default async function FieldPage({
       orderBy: { scheduledAt: "asc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-    }).catch(() => []),
+    }).catch(readFailed("(app)/field/page.tsx", [])),
   ]);
 
   const pageView = paginationView(page, visitsTotal, pageSize);

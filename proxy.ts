@@ -152,14 +152,19 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  // General API: 100 req / min per IP (catches scrapers and runaway clients).
+  // General API: per IP (catches scrapers and runaway clients). A shop's staff
+  // share one internet address, and each job photo and every open tab's
+  // notification check is a request, so 100 a minute for the whole shop made
+  // photos fail to load (owner, 2026-12-20). Signed-in traffic gets more room;
+  // anyone without a session cookie keeps the tight limit.
   if (
     pathname.startsWith("/api/") &&
     !pathname.startsWith("/api/auth") &&
     !pathname.startsWith("/api/webhooks")
   ) {
-    const { allowed, retryAfterMs } = await checkRateLimit(`api:${ip}`, {
-      limit: 100,
+    const signedIn = Boolean(getSessionCookie(req));
+    const { allowed, retryAfterMs } = await checkRateLimit(`api:${signedIn ? "staff:" : ""}${ip}`, {
+      limit: signedIn ? 600 : 100,
       windowMs: 60 * 1000,
     });
     if (!allowed) {

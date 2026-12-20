@@ -26,6 +26,7 @@ import { templateName } from "@/lib/notifications/template-names";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatEATDate } from "@/lib/date-eat";
+import { readFailed } from "@/lib/read-failed";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 const field =
@@ -184,7 +185,7 @@ export default async function NotificationTemplatesPage({
     const existing = await prisma.communicationTemplate.findFirst({
       where: { id: parsed.data.id, orgId: updateOrgId },
       select: { id: true },
-    }).catch(() => null);
+    }).catch(readFailed("(app)/settings/notifications/templates/page.tsx", null));
     if (!existing) {
       redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Template+not+found`);
     }
@@ -422,7 +423,7 @@ export default async function NotificationTemplatesPage({
       where: { orgId: null },
       orderBy: { key: "asc" },
       select: { id: true, key: true, channel: true, label: true, subject: true, body: true, variables: true, metaTemplateName: true, metaLanguageCode: true, isActive: true, updatedAt: true },
-    }).catch(() => []);
+    }).catch(readFailed("(app)/settings/notifications/templates/page.tsx", []));
     templates = [...templates, ...shared.filter((t) => !own.has(`${t.key}:${t.channel}`)).map((t) => ({ ...t, builtIn: true }))];
   }
 

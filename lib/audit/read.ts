@@ -257,7 +257,9 @@ export async function auditPage(input: {
     const [total, entries, actions] = await Promise.all([
       prisma.auditLog.count({ where }),
       prisma.auditLog.findMany({ where, ...paging }),
-      prisma.auditLog.findMany({ where: { orgId: input.orgId }, select: { action: true }, distinct: ["action"], orderBy: { action: "asc" } }),
+      // groupBy runs as SQL. findMany with distinct read every row of the
+      // log into memory to drop the repeats, on every visit (owner, 2026-12-20).
+      prisma.auditLog.groupBy({ by: ["action"], where: { orgId: input.orgId }, orderBy: { action: "asc" } }),
     ]);
     return {
       total,
@@ -281,7 +283,7 @@ export async function auditPage(input: {
   const [total, events, actions] = await Promise.all([
     prisma.systemAuditEvent.count({ where }),
     prisma.systemAuditEvent.findMany({ where, ...paging }),
-    prisma.systemAuditEvent.findMany({ where: { orgId: input.orgId }, select: { action: true }, distinct: ["action"], orderBy: { action: "asc" } }),
+    prisma.systemAuditEvent.groupBy({ by: ["action"], where: { orgId: input.orgId }, orderBy: { action: "asc" } }),
   ]);
   return { total, actions: actions.map((a) => a.action), rows: events.map((event) => ({ ...event, source: "system" as const })) };
 }

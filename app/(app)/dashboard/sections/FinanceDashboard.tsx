@@ -22,7 +22,7 @@ import { docNo } from "@/lib/document-number-display";
 export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; branch?: BranchScope }) {
   // The org's own currency, not the process-wide default — every figure here
   // is converted into it below.
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
   const currency = normalizeCurrency(org?.baseCurrency, getAppCurrency());
   const toBase = (amount: number, curr?: string | null, rate?: number | null) =>
     toBaseAmount({ amount, currency: curr ?? null, baseCurrency: currency, exchangeRateToBase: rate ?? null });
@@ -35,11 +35,23 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   // fed every total on this card, so anything past fifty invoices read low.
   // VOID invoices are excluded everywhere — a cancelled document is not
   // revenue, collected or outstanding.
-  const [invoices, mtdPayments, received, receivables, overdue, aged] = await Promise.all([
-    prisma.invoice.findMany({
+  //
+  // The two totals are summed by the database, per currency and rate, and
+  // only open invoices are read for the list: this card read every invoice
+  // ever issued on every visit, and grew slower each month (owner, 2026-12-20).
+  const [invoiceTotals, issued, mtdPayments, received, receivables, overdue, aged] = await Promise.all([
+    prisma.invoice.groupBy({
+      by: ["currency", "exchangeRateToBase"],
       where: { orgId, ...branch, status: { not: "VOID" } },
+      _sum: { totalAmount: true, paidAmount: true },
+    }),
+    // Only an issued invoice owes; a draft has not been sent. The newest 100
+    // are plenty for the eight the card lists.
+    prisma.invoice.findMany({
+      where: { orgId, ...branch, status: "ISSUED" },
       select: { id: true, invoiceNumber: true, status: true, totalAmount: true, paidAmount: true, issuedAt: true, dueDate: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, job: { select: { jobNumber: true, client: { select: { fullName: true, organization: true } } } } },
       orderBy: { issuedAt: "desc" },
+      take: 100,
     }),
     // Money in only: REFUND-kind rows are cash back out (positive amount,
     // negated at read time) and must not inflate collections.
@@ -60,13 +72,13 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
   ]);
 
   // Owed after credit notes, in base (lib/commercial/amount-owed).
-  const balanceOf = (i: (typeof invoices)[number]) => documentOwed(i, currency).base.owed;
-  const totalInvoiced = invoices.reduce((s, i) => s + toBase(i.totalAmount, i.currency, i.exchangeRateToBase), 0);
+  const balanceOf = (i: (typeof issued)[number]) => documentOwed(i, currency).base.owed;
+  const totalInvoiced = invoiceTotals.reduce(
+    (s, g) => s + toBase(Number(g._sum.totalAmount ?? 0), g.currency, g.exchangeRateToBase == null ? null : Number(g.exchangeRateToBase)),
+    0,
+  );
   // paidAmount is already in base currency; converting it again double-applied the rate.
-  const totalCollected = invoices.reduce((s, i) => s + i.paidAmount, 0);
-  // Owed to you, one rule (lib/finance/reconciliation.ts): only an issued
-  // invoice owes; a draft has not been sent.
-  const issued = invoices.filter((i) => i.status === "ISSUED");
+  const totalCollected = invoiceTotals.reduce((s, g) => s + Number(g._sum.paidAmount ?? 0), 0);
   const totalOutstanding = receivables.total;
   const overdueCount = overdue.count;
   const ageingCurrent  = aged.totals.notDue + aged.totals.d1to30;

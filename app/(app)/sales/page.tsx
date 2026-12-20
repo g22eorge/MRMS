@@ -53,6 +53,7 @@ import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { leadScopeWhere } from "@/lib/leads/access";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -239,7 +240,7 @@ export default async function SalesPage({
           orderBy: { updatedAt: "desc" },
           skip: (page - 1) * pageSize,
           take: pageSize,
-        }).catch(() => [])
+        }).catch(readFailed("(app)/sales/page.tsx", []))
       : Promise.resolve([]),
 
     activeTab === "quotations"
@@ -252,7 +253,7 @@ export default async function SalesPage({
           orderBy: { createdAt: "desc" },
           skip: (page - 1) * pageSize,
           take: pageSize,
-        }).catch(() => [])
+        }).catch(readFailed("(app)/sales/page.tsx", []))
       : Promise.resolve([]),
 
     prisma.lead
@@ -261,7 +262,7 @@ export default async function SalesPage({
         where: { orgId: user.orgId, ...ownLeadAccess },
         _count: true,
       })
-      .catch(() => []),
+      .catch(readFailed("(app)/sales/page.tsx", [])),
 
     // Pipeline value — active leads only
     prisma.lead.aggregate({
@@ -275,7 +276,7 @@ export default async function SalesPage({
       by: ["status"],
       where: { orgId: user.orgId, ...ownLeadAccess, estimatedValue: { not: null } },
       _sum: { estimatedValue: true },
-    }).catch(() => []),
+    }).catch(readFailed("(app)/sales/page.tsx", [])),
 
     prisma.lead.count({
       where: {
@@ -285,7 +286,7 @@ export default async function SalesPage({
         // Dated by when it was won, not last edited (lib/leads/person-progress.ts).
         convertedAt: { gte: thisMonthStart },
       },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/sales/page.tsx", 0)),
 
     prisma.quotation.aggregate({
       where: { orgId: user.orgId, ...ownQuoteAccess },
@@ -306,22 +307,22 @@ export default async function SalesPage({
     // Follow-ups overdue or due today
     prisma.lead.count({
       where: { orgId: user.orgId, ...ownLeadAccess, ...overdueLeadFilter },
-    }).catch(() => 0),
+    }).catch(readFailed("(app)/sales/page.tsx", 0)),
 
     activeTab === "leads"
-      ? prisma.lead.count({ where: leadsWhere }).catch(() => 0)
+      ? prisma.lead.count({ where: leadsWhere }).catch(readFailed("(app)/sales/page.tsx", 0))
       : Promise.resolve(0),
 
     activeTab === "quotations"
-      ? prisma.quotation.count({ where: quotationWhere }).catch(() => 0)
+      ? prisma.quotation.count({ where: quotationWhere }).catch(readFailed("(app)/sales/page.tsx", 0))
       : Promise.resolve(0),
 
     // Which sources win, and why leads are lost: counts only, no rows.
     activeTab === "leads"
-      ? prisma.lead.groupBy({ by: ["source", "status"], where: { orgId: user.orgId, ...ownLeadAccess }, _count: true }).catch(() => [])
+      ? prisma.lead.groupBy({ by: ["source", "status"], where: { orgId: user.orgId, ...ownLeadAccess }, _count: true }).catch(readFailed("(app)/sales/page.tsx", []))
       : Promise.resolve([]),
     activeTab === "leads"
-      ? prisma.lead.groupBy({ by: ["lostReason"], where: { orgId: user.orgId, ...ownLeadAccess, status: "LOST" }, _count: true }).catch(() => [])
+      ? prisma.lead.groupBy({ by: ["lostReason"], where: { orgId: user.orgId, ...ownLeadAccess, status: "LOST" }, _count: true }).catch(readFailed("(app)/sales/page.tsx", []))
       : Promise.resolve([]),
   ]);
 
@@ -378,7 +379,7 @@ export default async function SalesPage({
         where: leadAssigneeWhere(user.orgId),
         select: { id: true, name: true },
         orderBy: { name: "asc" },
-      }).catch(() => [])
+      }).catch(readFailed("(app)/sales/page.tsx", []))
     : [];
 
   async function createLeadAction(formData: FormData) {

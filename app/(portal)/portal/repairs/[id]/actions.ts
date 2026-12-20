@@ -11,6 +11,7 @@ import { quotationHasExpired } from "@/lib/sales/quotation-expiry";
 import { loadOrgZone } from "@/lib/org-zone";
 import { portalSectionOn } from "@/lib/portal/sections";
 import { approveRepairFromPortal, startApprovedRepair } from "@/lib/portal/approve-repair";
+import { PORTAL_APPROVER_NOTE, portalUserMayApprove } from "@/lib/portal/approval-roles";
 
 /** Back to the repair page with a message the page shows in a banner. */
 function backWithError(jobId: string, message: string): never {
@@ -27,6 +28,7 @@ export async function approveRepairAction(formData: FormData): Promise<void> {
   const jobId = String(formData.get("jobId") ?? "").trim();
   if (!jobId) backWithError(jobId, "That repair could not be found.");
   if (!(await portalSectionOn(org.id, "repairs"))) redirect("/portal/dashboard");
+  if (!portalUserMayApprove(portalUser.role)) backWithError(jobId, PORTAL_APPROVER_NOTE);
   const result = await approveRepairFromPortal({ orgId: org.id, clientId: client.id, jobId, portalUserName: portalUser.name });
   if (!result.ok) backWithError(jobId, result.error);
   revalidatePath(`/portal/repairs/${jobId}`);
@@ -39,6 +41,7 @@ export async function approveQuotationAction(formData: FormData): Promise<void> 
   const jobId = String(formData.get("jobId") ?? "").trim();
   if (!(await portalSectionOn(org.id, "documents"))) redirect("/portal/dashboard");
   if (!quotationId) backWithError(jobId, "That quotation could not be found.");
+  if (!portalUserMayApprove(portalUser.role)) backWithError(jobId, PORTAL_APPROVER_NOTE);
 
   // Isolation: the quote must be SENT and belong to a job owned by this client.
   const quotation = await prisma.quotation.findFirst({

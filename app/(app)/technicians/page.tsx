@@ -24,6 +24,7 @@ import { icontains } from "@/lib/db/search";
 import { OVERDUE_FACTS_SELECT, OVERDUE_FALLBACK_DAYS, isJobOverdue } from "@/lib/jobs/overdue";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { docNo } from "@/lib/document-number-display";
+import { readFailed } from "@/lib/read-failed";
 
 function deviceName(brand?: string | null, model?: string | null) {
   return shownDeviceName(brand, model) || null;
@@ -105,9 +106,9 @@ export default async function TechniciansPage({
 
   // A removed technician is not counted; jobs that name one still show the name.
   const [totalTechs, internalCount, externalCount] = await Promise.all([
-    prisma.user.count({ where: { orgId, deletedAt: null, role: { in: ["TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"] } } }).catch(() => 0),
-    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_INTERNAL" } }).catch(() => 0),
-    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_EXTERNAL" } }).catch(() => 0),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: { in: ["TECHNICIAN_INTERNAL", "TECHNICIAN_EXTERNAL"] } } }).catch(readFailed("(app)/technicians/page.tsx", 0)),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_INTERNAL" } }).catch(readFailed("(app)/technicians/page.tsx", 0)),
+    prisma.user.count({ where: { orgId, deletedAt: null, role: "TECHNICIAN_EXTERNAL" } }).catch(readFailed("(app)/technicians/page.tsx", 0)),
   ]);
 
   const validStatuses = new Set<string>(JOB_STATUSES);
@@ -181,7 +182,7 @@ export default async function TechniciansPage({
       : {}),
   };
 
-  const total = await prisma.job.count({ where: jobWhere }).catch(() => 0);
+  const total = await prisma.job.count({ where: jobWhere }).catch(readFailed("(app)/technicians/page.tsx", 0));
   const pageView = paginationView(page, total, pageSize);
 
   const jobs = await prisma.job.findMany({
@@ -250,7 +251,7 @@ export default async function TechniciansPage({
       assignedToId: true,
       assignedTo: { select: { name: true } },
     },
-  }).catch(() => []);
+  });
   const isReady = (job: (typeof openJobs)[number]) => job.status === "IN_REPAIR" && job.clientApproved === true;
   const assignedCount = openJobs.length;
   const readyCount = openJobs.filter(isReady).length;

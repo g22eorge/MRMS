@@ -9,6 +9,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { plainCode, plainDetails } from "@/lib/ui/plain-words";
+import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function SettingsAuditPage({
 
   const actorIds = Array.from(new Set(events.map((event) => event.actorUserId).filter(Boolean))) as string[];
   const actors = actorIds.length
-    ? await prisma.user.findMany({ where: { id: { in: actorIds }, orgId }, select: { id: true, name: true, email: true } }).catch(() => [])
+    ? await prisma.user.findMany({ where: { id: { in: actorIds }, orgId }, select: { id: true, name: true, email: true } }).catch(readFailed("(app)/settings/audit/page.tsx", []))
     : [];
   const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
 

@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { NewJobStepper } from "@/components/jobs/NewJobStepper";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
+import { readFailed } from "@/lib/read-failed";
 
 export default async function NewJobPage({
   searchParams,
@@ -33,7 +34,7 @@ export default async function NewJobPage({
             where: { id: clientId, orgId: user.orgId },
             select: { id: true, fullName: true, phone: true, email: true, organization: true },
           })
-          .catch(() => null)
+          .catch(readFailed("(app)/jobs/new/page.tsx", null))
       : null;
 
   return (

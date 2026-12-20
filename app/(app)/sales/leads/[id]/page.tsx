@@ -30,6 +30,7 @@ import { recordId } from "@/lib/routing/record-ref";
 import { leadAssigneeWhere } from "@/lib/leads/assignees";
 import { branchWhere } from "@/lib/branches/scope";
 import { flash } from "@/lib/flash";
+import { readFailed } from "@/lib/read-failed";
 const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",
   CONTACTED: "Contacted",
@@ -106,7 +107,7 @@ export default async function LeadDetailPage({
         orderBy: { createdAt: "desc" },
       },
     },
-  }).catch(() => null);
+  }).catch(readFailed("(app)/sales/leads/[id]/page.tsx", null));
 
   if (!lead) notFound();
   if (!can.viewAllSales(user) && lead.assignedToId !== user.id && lead.createdById !== user.id) redirect("/sales");
@@ -119,7 +120,7 @@ export default async function LeadDetailPage({
         where: leadAssigneeWhere(orgId),
         select: { id: true, name: true },
         orderBy: { name: "asc" },
-      }).catch(() => [])
+      }).catch(readFailed("(app)/sales/leads/[id]/page.tsx", []))
     : [];
 
   async function updateStatusAction(formData: FormData) {
