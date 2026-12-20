@@ -34,6 +34,7 @@ import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { listHref, periodFilter } from "@/lib/documents/list-query";
 import { type SourceGroup } from "@/components/documents/DocumentSourcePicker";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
+import { refundableOnCreditNotes } from "@/lib/commercial/refundable";
 import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {parsePage, paginationView, pageHrefBuilder, PAGE_SIZE, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -321,6 +322,9 @@ export default async function RefundsPage({
         creditNoteNumber: true,
         totalAmount: true,
         currency: true,
+        exchangeRateToBase: true,
+        invoiceId: true,
+        saleId: true,
         sale: { select: { saleNumber: true, name: true, client: { select: { fullName: true, phone: true, organization: true } } } },
         invoice: {
           select: {
@@ -372,10 +376,13 @@ export default async function RefundsPage({
       refundableAmount: Math.max(0, sale.paidAmount - sale.refunds.reduce((sum, refund) => sum + refund.amount, 0)),
     }))
     .filter((sale) => sale.refundableAmount > 0);
+  // A credit note offers only the cash it may really hand back: one that wrote
+  // off an unpaid invoice brought no money in, so it is not offered.
+  const refundableByNote = await refundableOnCreditNotes({ orgId, baseCurrency: org.baseCurrency, creditNotes: creditNoteRefundSources });
   const refundableCreditNotes = creditNoteRefundSources
     .map((creditNote) => ({
       ...creditNote,
-      refundableAmount: Math.max(0, creditNote.totalAmount - creditNote.refunds.reduce((sum, refund) => sum + refund.amount, 0)),
+      refundableAmount: refundableByNote.get(creditNote.id) ?? 0,
     }))
     .filter((creditNote) => creditNote.refundableAmount > 0);
   const hasRefundSources = refundableInvoices.length > 0 || refundableSales.length > 0 || refundableCreditNotes.length > 0;

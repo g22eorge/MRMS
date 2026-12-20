@@ -4,6 +4,7 @@ import { createElement } from "react";
 
 import { clientContactName } from "@/lib/client-name";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
+import { refundableOnCreditNotes } from "@/lib/commercial/refundable";
 import { formatMoney, roundMoney } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
@@ -30,6 +31,9 @@ export async function renderCreditNotePdf(
       id: true,
       creditNoteNumber: true,
       currency: true,
+      exchangeRateToBase: true,
+      invoiceId: true,
+      saleId: true,
       totalAmount: true,
       issuedAt: true,
       reason: true,
@@ -68,7 +72,10 @@ export async function renderCreditNotePdf(
   const currency = creditNote.currency;
   const parent = creditNoteParent(creditNote);
   const refundedTotal = creditNote.refunds.reduce((sum, refund) => sum + refund.amount, 0);
-  const outstandingCredit = Math.max(0, creditNote.totalAmount - refundedTotal);
+  // Credit still to hand back in cash: none on a write-off of an unpaid invoice.
+  const org = await prisma.organization.findFirst({ where: { id: orgId }, select: { baseCurrency: true } });
+  const outstandingCredit =
+    (await refundableOnCreditNotes({ orgId, baseCurrency: org?.baseCurrency ?? currency, creditNotes: [creditNote] })).get(creditNote.id) ?? 0;
   // The lines are before tax; the credit is the whole amount. The difference
   // is the tax credited back, and is printed so the figures add up.
   const linesTotal = creditNote.items.reduce((sum, item) => sum + item.lineTotal, 0);

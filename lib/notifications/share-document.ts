@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 import { legacyReceiptReference, refundDisplayNumber } from "@/lib/commercial/legacy-references";
+import { refundableOnCreditNotes } from "@/lib/commercial/refundable";
 import { getDocumentBrandingSettings } from "@/lib/document-branding";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { resolveInvoiceLogo } from "@/lib/pdf/pdf-utils";
@@ -339,6 +340,9 @@ async function renderCreditNotePDF(
     } | null;
     items: { description: string; quantity: number; unitPrice: number; lineTotal: number }[];
     refunds: { amount: number }[];
+    exchangeRateToBase: number | null;
+    invoiceId: string | null;
+    saleId: string | null;
   },
 ): Promise<Buffer | null> {
   try {
@@ -352,7 +356,10 @@ async function renderCreditNotePDF(
     const currency = creditNote.currency ?? "";
     const parent = creditNoteParent(creditNote as any);
     const refundedTotal = creditNote.refunds.reduce((sum, r) => sum + r.amount, 0);
-    const outstandingCredit = Math.max(0, creditNote.totalAmount - refundedTotal);
+    // Credit still to hand back in cash: none on a write-off of an unpaid invoice.
+    const org = await prisma.organization.findFirst({ where: { id: orgId }, select: { baseCurrency: true } });
+    const outstandingCredit =
+      (await refundableOnCreditNotes({ orgId, baseCurrency: org?.baseCurrency ?? (currency || "UGX"), creditNotes: [creditNote] })).get(creditNote.id) ?? 0;
     const lineItems: EagleInfoLineItem[] = creditNote.items.length > 0
       ? creditNote.items.map((item) => ({
           name: item.description,
@@ -675,6 +682,9 @@ export async function shareCreditNoteDocument(params: {
       id: true,
       creditNoteNumber: true,
       currency: true,
+      exchangeRateToBase: true,
+      invoiceId: true,
+      saleId: true,
       totalAmount: true,
       issuedAt: true,
       reason: true,

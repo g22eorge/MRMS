@@ -21,6 +21,7 @@ import { shareCreditNoteDocument } from "@/lib/notifications/share-document";
 import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
 import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
+import { refundableOnCreditNotes } from "@/lib/commercial/refundable";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { RecordAddress } from "@/components/routing/RecordAddress";
@@ -47,6 +48,9 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
       id: true,
       creditNoteNumber: true,
       currency: true,
+      exchangeRateToBase: true,
+      invoiceId: true,
+      saleId: true,
       totalAmount: true,
       issuedAt: true,
       reason: true,
@@ -76,7 +80,10 @@ export default async function CreditNoteDetailPage({ params, searchParams }: { p
   const linesTotal = creditNote.items.reduce((sum, item) => sum + item.lineTotal, 0);
   const taxCredited = creditNote.items.length > 0 ? roundMoney(total - linesTotal, currency) : 0;
   const refundedTotal = creditNote.refunds.reduce((s, r) => s + r.amount, 0);
-  const outstanding = Math.max(0, total - refundedTotal);
+  // What may still go back in cash: a write-off of an unpaid invoice brought
+  // no money in, so it owes the customer nothing however large the credit.
+  const refundable = await refundableOnCreditNotes({ orgId, baseCurrency: org?.baseCurrency ?? currency, creditNotes: [creditNote] });
+  const outstanding = refundable.get(creditNote.id) ?? 0;
   const received = !!creditNote.itemsReceivedBackAt;
   const client = creditNoteParent(creditNote).client ?? null;
   const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "MANAGER"].includes(user.role);

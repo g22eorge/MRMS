@@ -1,5 +1,5 @@
 import { documentOwed } from "@/lib/commercial/amount-owed";
-import { toBaseAmount } from "@/lib/currency";
+import { normalizeCurrency, roundMoney, toBaseAmount } from "@/lib/currency";
 import { CASH_IN_PAYMENT } from "@/lib/finance/payment-kinds";
 import { prisma as globalPrisma, type Db, type TxClient } from "@/lib/prisma";
 
@@ -148,4 +148,50 @@ export async function refundableCeiling(params: {
     limitedByCash: cashRemainingBase < creditRemainingBase,
     limitedByBalance: cashRemainingBase < creditRemainingBase && inFavourBase < cashHeldBase,
   };
+}
+
+type CreditNoteForRefund = {
+  id: string;
+  totalAmount: number;
+  currency: string | null;
+  exchangeRateToBase: number | { toString(): string } | null;
+  invoiceId: string | null;
+  saleId: string | null;
+  refunds: { amount: number }[];
+};
+
+/**
+ * What each credit note may still hand back in cash, in the note's own
+ * currency, for the screens that show "Outstanding" and offer a refund.
+ *
+ * Those screens used to show the credit total less refunds, so a credit note
+ * that wrote off an unpaid invoice (no money ever came in) read as owing the
+ * customer its whole amount and offered Record refund, which the refund itself
+ * then refused. The amount shown now comes from the same ceiling the refund
+ * enforces. Notes with nothing left on the credit itself skip the lookup.
+ */
+export async function refundableOnCreditNotes(params: {
+  orgId: string;
+  baseCurrency: string;
+  db?: Db | TxClient;
+  creditNotes: CreditNoteForRefund[];
+}): Promise<Map<string, number>> {
+  const { orgId, baseCurrency } = params;
+  const entries = await Promise.all(
+    params.creditNotes.map(async (cn) => {
+      const currency = normalizeCurrency(cn.currency, baseCurrency);
+      const onNote = Math.max(0, cn.totalAmount - cn.refunds.reduce((sum, r) => sum + r.amount, 0));
+      if (onNote <= 0) return [cn.id, 0] as const;
+      const rate = currency === baseCurrency || cn.exchangeRateToBase == null ? null : Number(cn.exchangeRateToBase);
+      const ceiling = await refundableCeiling({
+        orgId,
+        baseCurrency,
+        db: params.db,
+        creditNote: { id: cn.id, totalAmount: cn.totalAmount, currency, exchangeRateToBase: rate, invoiceId: cn.invoiceId, saleId: cn.saleId },
+      });
+      const inNoteCurrency = rate ? ceiling.refundableBase / rate : ceiling.refundableBase;
+      return [cn.id, Math.max(0, Math.min(onNote, roundMoney(inNoteCurrency, currency)))] as const;
+    }),
+  );
+  return new Map(entries);
 }

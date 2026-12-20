@@ -21,6 +21,7 @@ import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { DocumentPreviewButton } from "@/components/documents/DocumentPreviewButton";
 import { issueRefund, refundLimitMessage, RefundOverLimit } from "@/lib/commercial/refunds";
 import { creditNoteRefusalMessage, issueCreditNote, receiveReturnedItems } from "@/lib/commercial/credit-notes";
+import { refundableOnCreditNotes } from "@/lib/commercial/refundable";
 import { creditNoteParent } from "@/lib/commercial/credit-note-parent";
 import { parseCreditNoteSourceKey } from "@/lib/commercial/credit-note-source";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
@@ -579,6 +580,9 @@ export default async function CreditNotesPage({
     if (sale) eligibleSales.unshift(sale);
   }
 
+  // Cash each credit note may still hand back: a write-off of an unpaid
+  // invoice brought no money in, so it offers no refund.
+  const refundableByNote = await refundableOnCreditNotes({ orgId, baseCurrency: org.baseCurrency, creditNotes });
   const totalValue = Number(totalValueResult._sum.totalAmount ?? 0);
   const pendingReturn = pendingReturnResult;
   const currency = org.baseCurrency;
@@ -600,7 +604,7 @@ export default async function CreditNotesPage({
 
   const creditNoteDerived = (cn: CreditNoteRow) => {
     const refundedTotal = cn.refunds.reduce((s, r) => s + r.amount, 0);
-    const outstanding = cn.totalAmount - refundedTotal;
+    const outstanding = refundableByNote.get(cn.id) ?? 0;
     const parent = creditNoteParent(cn);
     const recipientPhone = parent.client?.phone ?? null;
     const recipientEmail = parent.client?.email ?? null;
