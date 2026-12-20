@@ -1,5 +1,6 @@
 "use client";
 
+import { tradeNavLabel } from "@/lib/trades/words";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { can } from "@/lib/permissions";
@@ -189,12 +190,14 @@ export function BottomNav({
   permissions = [],
   enabledModules,
   locale,
+  tradeKey,
   badges,
 }: {
   role: Role;
   permissions: string[];
   enabledModules?: Set<string>;
   locale?: string;
+  tradeKey?: string | null;
   badges?: {
     receivedJobs?: number;
     inventory?: number;
@@ -238,7 +241,8 @@ export function BottomNav({
           className="mx-auto flex max-w-lg items-end justify-around px-1"
           style={{ paddingBottom: "max(env(safe-area-inset-bottom), 6px)", paddingTop: "6px" }}
         >
-          {primaryItems.map((item) => {
+          {primaryItems.map((navItem) => {
+            const item = { ...navItem, label: tradeNavLabel(navItem.href, navItem.label, tradeKey) };
             const active = isActive(item.href);
             const badge  = getBadge(item.href);
             return (

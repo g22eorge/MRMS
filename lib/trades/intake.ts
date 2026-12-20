@@ -32,3 +32,48 @@ export function answersKeptOnClient(template: TradeTemplate, answers: IntakeAnsw
   const kept = new Set((template.intakeFields ?? []).filter((f) => f.keepOnClient).map((f) => f.key));
   return Object.fromEntries(Object.entries(answers).filter(([key]) => kept.has(key)));
 }
+
+type Fields = TradeTemplate["intakeFields"];
+
+/** Saved answers (a JSON column) as plain strings; anything else is dropped. */
+function asAnswers(saved: unknown): IntakeAnswers {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+  const out: IntakeAnswers = {};
+  for (const [key, value] of Object.entries(saved as Record<string, unknown>)) {
+    if (typeof value === "string" && value.trim()) out[key] = value.trim();
+    else if (typeof value === "number" && Number.isFinite(value)) out[key] = String(value);
+  }
+  return out;
+}
+
+/**
+ * A returning client's kept answers (a tailor's measurements, a garage's
+ * vehicle) filled into the questions still empty. What staff already typed
+ * stays as typed.
+ */
+export function prefillKeptAnswers(fields: Fields, details: Record<string, string>, saved: unknown): Record<string, string> {
+  const kept = asAnswers(saved);
+  const out = { ...details };
+  for (const field of fields ?? []) {
+    if (!field.keepOnClient) continue;
+    if ((out[field.key] ?? "").trim()) continue;
+    if (kept[field.key]) out[field.key] = kept[field.key];
+  }
+  return out;
+}
+
+/** A job's intake answers in question order, as label and value, for the job page. */
+export function intakeAnswerRows(fields: Fields, saved: unknown): { key: string; label: string; value: string }[] {
+  const answers = asAnswers(saved);
+  const rows: { key: string; label: string; value: string }[] = [];
+  const asked = new Set<string>();
+  for (const field of fields ?? []) {
+    asked.add(field.key);
+    if (answers[field.key]) rows.push({ key: field.key, label: field.label, value: answers[field.key] });
+  }
+  // An answer to a question the business has since removed is still shown.
+  for (const [key, value] of Object.entries(answers)) {
+    if (!asked.has(key)) rows.push({ key, label: key, value });
+  }
+  return rows;
+}

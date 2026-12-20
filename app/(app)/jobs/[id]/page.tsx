@@ -38,6 +38,7 @@ import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { branchWhere } from "@/lib/branches/scope";
 import { readFailed } from "@/lib/read-failed";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { intakeAnswerRows } from "@/lib/trades/intake";
 export default async function JobDetailPage({
   params,
   searchParams,
@@ -662,6 +663,8 @@ export default async function JobDetailPage({
       role={user.role}
       permissions={user.permissions}
       tradeStages={orgTrade.stages}
+      tradeWords={orgTrade.template.key === "repair" ? null : orgTrade.template.words}
+      intakeRows={intakeAnswerRows(orgTrade.template.intakeFields, job.intakeDetails)}
       orgBaseCurrency={org.baseCurrency}
       supportedCurrencies={org.supportedCurrencies}
       job={JSON.parse(JSON.stringify({ ...jobWithBilling, outboundMessages, inboundMessages, clientPayments: clientLedger, clientCredited, technicianPayouts }))}

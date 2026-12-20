@@ -33,7 +33,7 @@ export default async function NewJobPage({
       ? await prisma.client
           .findFirst({
             where: { id: clientId, orgId: user.orgId },
-            select: { id: true, fullName: true, phone: true, email: true, organization: true },
+            select: { id: true, fullName: true, phone: true, email: true, organization: true, tradeDetails: true },
           })
           .catch(readFailed("(app)/jobs/new/page.tsx", null))
       : null;

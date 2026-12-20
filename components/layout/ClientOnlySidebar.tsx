@@ -9,6 +9,7 @@ type SidebarProps = {
   isPlatformAdmin?: boolean;
   enabledModules?: Set<string>;
   locale?: string;
+  tradeKey?: string | null;
   orgName?: string | null;
   platformOnly?: boolean;
   badges?: {

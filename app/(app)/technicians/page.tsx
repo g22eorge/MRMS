@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { tradeWordsFor } from "@/lib/trades/words";
 import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
@@ -92,6 +93,7 @@ export default async function TechniciansPage({
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const statusOptionLabel = staffStatusWords(org.tradeKey);
+  const words = tradeWordsFor(org.tradeKey);
   const filters = await searchParams;
   const page = parsePage(filters.page);
   const pageSize = parsePageSize(filters.size);
@@ -292,15 +294,15 @@ export default async function TechniciansPage({
   const _hasActiveFilters = Boolean(filters.q || filters.status || filters.ready);
   const quickActions = [
     { href: routeWith({ ready: "1", status: "" }), label: "Approved", count: readyCount, active: filters.ready === "1" },
-    { href: routeWith({ status: "IN_REPAIR", ready: "" }), label: "In repair", count: inRepairCount, active: filters.status === "IN_REPAIR" && filters.ready !== "1" },
-    { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: "Awaiting approval", count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
+    { href: routeWith({ status: "IN_REPAIR", ready: "" }), label: statusOptionLabel.IN_REPAIR, count: inRepairCount, active: filters.status === "IN_REPAIR" && filters.ready !== "1" },
+    { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: statusOptionLabel.AWAITING_APPROVAL, count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
   ];
   return (
     <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}>
       {/* ── Mobile KPI strip ── */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
         {([
-          { label: "Technicians", value: totalTechs },
+          { label: words.Workers, value: totalTechs },
           { label: "Active jobs", value: assignedCount },
           { label: "Ready", value: readyCount },
           { label: "Overdue", value: overdueCount },
@@ -316,7 +318,7 @@ export default async function TechniciansPage({
       <StatCards
         columns={4}
         cards={[
-          { key: "techs", label: "Technicians", value: totalTechs, sub: `${internalCount} in-house, ${externalCount} outside`, muted: totalTechs === 0 },
+          { key: "techs", label: words.Workers, value: totalTechs, sub: `${internalCount} in-house, ${externalCount} outside`, muted: totalTechs === 0 },
           { key: "active", label: "Active jobs", value: assignedCount, sub: "Assigned and still open", tone: "accent", muted: assignedCount === 0 },
           // "Approved": the client agreed and the repair is under way. It was "Ready
           // to finish", beside the status "Ready" for pickup (AL3a).
@@ -329,8 +331,8 @@ export default async function TechniciansPage({
       {isAdmin && techWorkload.length > 0 && (
         <div className={cardClass}>
           <div className={`flex items-center justify-between gap-3 ${cardHeadClass}`}>
-            <h2>Technician workload</h2>
-            {canFollow("/settings/users", user) ? <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage technicians</Link> : null}
+            <h2>{words.Worker} workload</h2>
+            {canFollow("/settings/users", user) ? <Link href="/settings/users" className="text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">Manage {words.workers}</Link> : null}
           </div>
           <div className="divide-y divide-[var(--line)]">
             {techWorkload.map((tech) => (
@@ -519,7 +521,7 @@ export default async function TechniciansPage({
             },
             {
               key: "assigned",
-              header: "Technician",
+              header: words.Worker,
               className: "text-[var(--ink-muted)]",
               cell: (job) => job.assignedTo?.name ?? "—",
             },

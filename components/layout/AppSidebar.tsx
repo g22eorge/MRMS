@@ -1,5 +1,6 @@
 "use client";
 
+import { tradeNavLabel } from "@/lib/trades/words";
 import Link from "next/link";
 import type { Role } from "@prisma/client";
 import { usePathname } from "next/navigation";
@@ -133,6 +134,7 @@ export function AppSidebar({
   isPlatformAdmin = false,
   enabledModules,
   locale,
+  tradeKey,
   orgName,
   platformOnly = false,
 }: {
@@ -142,6 +144,8 @@ export function AppSidebar({
   enabledModules?: Set<string>;
   /** Language of the menu labels. English when absent. */
   locale?: string;
+  /** The business's trade (lib/trades): a tailor's menu says Tailors. */
+  tradeKey?: string | null;
   orgName?: string | null;
   /** A platform admin with no organisation: only the Platform links lead anywhere. */
   platformOnly?: boolean;
@@ -237,7 +241,9 @@ export function AppSidebar({
     [countBadge, newBadge],
   );
 
-  const renderRow = (item: NavItem) => {
+  const renderRow = (navItem: NavItem) => {
+    // The trade's own words: a tailor's menu says Tailors (lib/trades/words).
+    const item = { ...navItem, label: tradeNavLabel(navItem.href, navItem.label, tradeKey) };
     const active = activeHref === item.href;
     const nb = newBadge(item.href);
     const cb = countBadge(item.href);

@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { updatedAt: "desc" },
       take: 8,
-      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
+      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, tradeDetails: true },
     });
 
     return NextResponse.json({ clients });

@@ -170,6 +170,7 @@ export async function AppFrame({
         isPlatformAdmin={isPlatformAdmin}
         enabledModules={enabledModules}
         locale={org?.locale}
+        tradeKey={org?.tradeKey}
         orgName={org?.name}
         badges={{
           receivedJobs: receivedJobsCount,
@@ -227,6 +228,7 @@ export async function AppFrame({
         permissions={user.permissions}
         enabledModules={enabledModules}
         locale={org?.locale}
+        tradeKey={org?.tradeKey}
         badges={{
           receivedJobs: receivedJobsCount,
           inventory: lowStockCount,

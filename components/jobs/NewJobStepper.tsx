@@ -15,6 +15,7 @@ import { ISSUE_TOO_SHORT, MAX_DEVICES, SAME_SERIAL, clientProblems, issueTooShor
 import { MAX_BYTES } from "@/lib/upload-limits";
 import { shrinkPhoto } from "@/lib/photos/shrink";
 import type { IntakeField } from "@/lib/trades/templates";
+import { intakeAnswerRows, prefillKeptAnswers } from "@/lib/trades/intake";
 
 const steps = ["Client", "Device", "Issue", "Review"] as const;
 
@@ -166,6 +167,8 @@ export type PresetClient = {
   phone: string;
   email: string | null;
   organization: string | null;
+  /** Answers kept from earlier jobs (lib/trades/intake), as stored. */
+  tradeDetails?: unknown;
 };
 
 /**
@@ -191,7 +194,7 @@ export function NewJobStepper({
   trade?: IntakeTrade | null;
 }) {
   const itemWord = trade ? capitalise(trade.item) : "Device";
-  const stepNames = trade ? steps.map((s) => (s === "Device" ? itemWord : s)) : steps;
+  const stepNames = trade ? steps.map((s) => (s === "Device" ? itemWord : s === "Issue" ? "Instructions" : s)) : steps;
   const [step, setStep] = useState(presetClient ? 1 : 0);
   const [clientPreselected, setClientPreselected] = useState(Boolean(presetClient));
   const [form, setForm] = useState({
@@ -438,23 +441,36 @@ export function NewJobStepper({
    * item's kind as the brand, the first required answer as its model, and the
    * identifying answer (a plate number) as its serial.
    */
+  const withDetails = (device: DeviceDraft, details: Record<string, string>): DeviceDraft => {
+    if (!trade) return device;
+    const first = trade.fields.find((f) => f.required);
+    return {
+      ...device,
+      details,
+      deviceType: "OTHER",
+      brand: itemWord,
+      model: (first ? details[first.key] ?? "" : "").trim() || itemWord,
+      serialOrImei: trade.identifierField ? (details[trade.identifierField] ?? "").trim() : "",
+    };
+  };
+
   const onDetailInput = (index: number, key: string, value: string) => {
     if (!trade) return;
     setDevices((prev) => {
       const next = [...prev];
-      const details = { ...next[index].details, [key]: value };
-      const first = trade.fields.find((f) => f.required);
-      next[index] = {
-        ...next[index],
-        details,
-        deviceType: "OTHER",
-        brand: itemWord,
-        model: (first ? details[first.key] ?? "" : "").trim() || itemWord,
-        serialOrImei: trade.identifierField ? (details[trade.identifierField] ?? "").trim() : "",
-      };
+      next[index] = withDetails(next[index], { ...next[index].details, [key]: value });
       return next;
     });
   };
+
+  // A returning client brings their kept answers (a tailor's measurements, a
+  // garage's vehicle) into the questions still empty.
+  const keptFrom = trade ? existingClient?.tradeDetails : undefined;
+  useEffect(() => {
+    if (!trade || !keptFrom) return;
+    setDevices((prev) => prev.map((d) => withDetails(d, prefillKeptAnswers(trade.fields, d.details, keptFrom))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the client changes
+  }, [keptFrom]);
 
   const onDeviceInput = (index: number, field: keyof DeviceDraft, value: string) => {
     setDevices((prev) => {
@@ -725,7 +741,7 @@ export function NewJobStepper({
             <button
               type="button"
               disabled={devices.length >= MAX_DEVICES}
-              onClick={() => { setDevices((prev) => [...prev, blankDevice()]); setPhotos((prev) => [...prev, []]); }}
+              onClick={() => { setDevices((prev) => [...prev, trade && keptFrom ? withDetails(blankDevice(), prefillKeptAnswers(trade.fields, {}, keptFrom)) : blankDevice()]); setPhotos((prev) => [...prev, []]); }}
               className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.8125rem]"
             >
               Add another {trade ? trade.item : "device"}
@@ -910,11 +926,11 @@ export function NewJobStepper({
               const errs = deviceErrors(device, idx);
               return (
                 <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-                  <p className="mb-2 text-xs font-medium text-[var(--ink-muted)]">Issue for device {idx + 1}</p>
+                  <p className="mb-2 text-xs font-medium text-[var(--ink-muted)]">{trade ? `Instructions for ${trade.item} ${idx + 1}` : `Issue for device ${idx + 1}`}</p>
                   <label className="block">
-                    <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
+                    <span className={labelCls}>{trade ? "What the client wants, in their own words" : "The problem, in the client's own words"} <span aria-hidden="true">*</span></span>
                     <textarea
-                      aria-label="The problem, in the client's own words"
+                      aria-label={trade ? "What the client wants, in their own words" : "The problem, in the client's own words"}
                       value={device.issueDescription}
                       onChange={(e) => onDeviceInput(idx, "issueDescription", e.target.value)}
                       onBlur={() => touch(`d${idx}_issue`)}
@@ -925,7 +941,7 @@ export function NewJobStepper({
                     <FieldError msg={errs.issueDescription} />
                   </label>
                   <div className="mt-3">
-                    <label htmlFor={`photos_${idx}`} className={labelCls}>Photos before repair{devices.length > 1 ? ` (device ${idx + 1})` : ""}</label>
+                    <label htmlFor={`photos_${idx}`} className={labelCls}>{trade ? "Photos" : "Photos before repair"}{devices.length > 1 ? ` (${trade ? trade.item : "device"} ${idx + 1})` : ""}</label>
                     <input id={`photos_${idx}`} onChange={(e) => { addPhotos(idx, e.target.files); e.target.value = ""; }} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple className={`w-full ${FILE_INPUT_CLASS}`} />
                     {photos[idx]?.length ? (
                       <ul className="mt-2 space-y-1 text-[0.8125rem] text-[var(--ink)]">
@@ -976,12 +992,20 @@ export function NewJobStepper({
           <div className="mt-3 grid gap-2">
             {devices.map((d, idx) => (
               <div key={idx} className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3">
-                <p className="text-xs font-medium text-[var(--ink-muted)]">Device {idx + 1}</p>
-                <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
-                <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
-                {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial or IMEI:</span> {d.serialOrImei}</p> : null}
-                <p className="text-sm"><span className="font-medium">Service:</span> {SERVICE_LABEL[d.serviceType] ?? d.serviceType}</p>
-                <p className="mt-2 text-sm"><span className="font-medium">Issue:</span> {d.issueDescription || "—"}</p>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">{itemWord} {idx + 1}</p>
+                {trade ? (
+                  intakeAnswerRows(trade.fields, d.details).map((row) => (
+                    <p key={row.key} className="text-sm"><span className="font-medium">{row.label}:</span> {row.value}</p>
+                  ))
+                ) : (
+                  <>
+                    <p className="mt-1 text-sm"><span className="font-medium">Type:</span> {DEVICE_TYPES.find((type) => type.value === d.deviceType)?.label ?? (d.deviceType || "—")}</p>
+                    <p className="text-sm"><span className="font-medium">Model:</span> {shownDeviceName(d.brand, d.model) || "—"}</p>
+                    {d.serialOrImei ? <p className="text-sm"><span className="font-medium">Serial or IMEI:</span> {d.serialOrImei}</p> : null}
+                    <p className="text-sm"><span className="font-medium">Service:</span> {SERVICE_LABEL[d.serviceType] ?? d.serviceType}</p>
+                  </>
+                )}
+                <p className="mt-2 text-sm"><span className="font-medium">{trade ? "Instructions" : "Issue"}:</span> {d.issueDescription || "—"}</p>
                 {photos[idx]?.length ? <p className="text-sm"><span className="font-medium">Photos:</span> {photos[idx].length}</p> : null}
               </div>
             ))}

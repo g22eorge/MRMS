@@ -26,7 +26,7 @@ import { resolveTechCost } from "@/lib/billing";
 import { formatEATDateTime, formatEATMediumDate, formatElapsedHours, eatDateKey } from "@/lib/date-eat";
 import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/lib/documents";
 import { JobStatus, normalizeJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
-import type { TradeStage } from "@/lib/trades/templates";
+import type { TradeStage, TradeWords } from "@/lib/trades/templates";
 import { currentStage, mayCancel, nextStages, primaryNextStage } from "@/lib/trades/stage-moves";
 import { nextJobStatuses } from "@/lib/jobs/lifecycle";
 import { shouldOpenJobCompletionFlow } from "@/lib/jobs/completion-flow";
@@ -489,6 +489,10 @@ type Props = {
   permissions?: string[];
   /** The business's trade stages (lib/trades); null or absent for repair. */
   tradeStages?: readonly TradeStage[] | null;
+  /** The trade's words for the item and the worker; absent for repair. */
+  tradeWords?: TradeWords | null;
+  /** The answers given at intake, as label and value (lib/trades/intake). */
+  intakeRows?: { key: string; label: string; value: string }[];
   orgBaseCurrency: string;
   supportedCurrencies: string[];
   returnTo?: string;
@@ -671,7 +675,7 @@ type Props = {
   canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
+export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, intakeRows = [], orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -807,6 +811,11 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
   const stageJob = { stageKey: job.stageKey ?? null, status: job.status };
   const hereStage = staged ? currentStage(tradeStages!, stageJob) : undefined;
   const primaryStage = staged ? primaryNextStage(tradeStages!, stageJob, permissionUser) : null;
+  const workerWord = tradeWords?.worker ?? "technician";
+  const Worker = workerWord.charAt(0).toUpperCase() + workerWord.slice(1);
+  // The work section is named for the trade's own checking stage (Design,
+  // Assessment); a trade without one keeps it as plain notes.
+  const workTitle = staged ? tradeStages!.find((s) => s.phase === "DIAGNOSING")?.label ?? "Work notes" : "Diagnosis";
   const backStages = staged
     ? nextStages(tradeStages!, stageJob, permissionUser).filter((s) => s.key !== primaryStage?.key)
     : [];
@@ -1081,7 +1090,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
     {
       title: "Job Status",
       rows: [
-        ["Current status", prettyEnum(job.status)],
+        ["Current status", hereStage && job.status !== "CLOSED" ? hereStage.label : prettyEnum(job.status)],
         ["Next action", primaryActionLabel],
         ["ETA", etaValue],
       ],
@@ -1089,7 +1098,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
     {
       title: "People",
       rows: [
-        ["Assigned technician", assignedLabel],
+        [`Assigned ${workerWord}`, assignedLabel],
         ["Last client contact", job.lastClientContactAt ? formatUtcDateTime(job.lastClientContactAt) : "Not recorded"],
         ["Client decision", clientDecision],
       ],
@@ -1105,7 +1114,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
       ],
     },
     {
-      title: "Repair Handling",
+      title: staged ? "Handling" : "Repair Handling",
       rows: [
         ["Repair path", derivedRepairPath],
         ["Recommendation", recommendation],
@@ -1142,7 +1151,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
       <div className="hidden lg:block">
         <RecordActionBar
           backHref={returnTo}
-          title={`Repair Job ${job.jobNumber}`}
+          title={staged ? `Job ${job.jobNumber}` : `Repair Job ${job.jobNumber}`}
           status={{ label: hereStage && job.status !== "CLOSED" ? hereStage.label : prettyEnum(normalizeJobStatus(job.status)), tone: JOB_BAR_TONE[normalizeJobStatus(job.status)] }}
           primary={
             paymentDue ? (
@@ -1245,7 +1254,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
-              <JobStatusBadge status={job.status} />
+              <JobStatusBadge status={job.status} label={hereStage && job.status !== "CLOSED" ? hereStage.label : undefined} />
               <span className="mono text-[0.8125rem] text-[var(--ink-muted)]">{docNo(job.jobNumber)}</span>
             </div>
             <h1 className="text-[1.375rem] font-black leading-tight tracking-tight text-[var(--ink)]">
@@ -1395,7 +1404,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
             <dd className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{etaValue}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">Technician</dt>
+            <dt className="text-[0.6875rem] font-bold text-[var(--ink-muted)]">{Worker}</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-[var(--ink)]">{
               assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel
             }</dd>
@@ -1446,7 +1455,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--panel-strong)] text-[var(--ink-muted)]">
               {job.photos?.[0]?.id ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/photos/${job.photos[0].id}`} alt="Device" className="h-full w-full object-cover" />
+                <img src={`/api/photos/${job.photos[0].id}`} alt={tradeWords ? tradeWords.item : "Device"} className="h-full w-full object-cover" />
               ) : (
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
               )}
@@ -1458,11 +1467,27 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
           </div>
         </div>
 
+        {/* The trade's intake answers: a garage's plate and insurer, a
+            tailor's measurements, a printer's quantity and size. */}
+        {intakeRows.length > 0 ? (
+          <div className="dc-card p-4">
+            <p className="mb-2 text-[0.625rem] font-bold text-[var(--ink-muted)]">Details</p>
+            <dl className="space-y-1.5">
+              {intakeRows.map((row) => (
+                <div key={row.key} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[0.71875rem] text-[var(--ink-muted)]">{row.label}</dt>
+                  <dd className="min-w-0 text-right text-[0.78125rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : null}
+
         {/* Client & technician */}
         <div className="dc-card p-4">
           {/* The names are in the phone's header already; there this card is
               just the ways to reach the client. */}
-          <p className="mb-3 hidden text-[0.625rem] font-bold text-[var(--ink-muted)] lg:block">Client &amp; technician</p>
+          <p className="mb-3 hidden text-[0.625rem] font-bold text-[var(--ink-muted)] lg:block">Client &amp; {workerWord}</p>
           <div className="hidden items-center justify-between gap-2 border-b border-[var(--line)] pb-2 lg:flex">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">Client</span>
             {job.client && job.clientId && role !== "TECHNICIAN_EXTERNAL" ? (
@@ -1472,7 +1497,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
             )}
           </div>
           <div className="hidden items-center justify-between gap-2 pt-2 lg:flex">
-            <span className="text-[0.71875rem] text-[var(--ink-muted)]">Technician</span>
+            <span className="text-[0.71875rem] text-[var(--ink-muted)]">{Worker}</span>
             <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{assignedLabel === "No technician assigned yet." ? "Unassigned" : assignedLabel}</span>
           </div>
           {job.client?.phone ? (
@@ -1617,7 +1642,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
 
       {segment === "work" ? (
         <div className="space-y-4">
-          <FoldSection always title="Diagnosis" open={openSections.includes("diagnosis")}>
+          <FoldSection always title={workTitle} open={openSections.includes("diagnosis")}>
           <form
             onSubmit={(event) => {
               // Keep entered values on success or validation errors. A React
@@ -1646,7 +1671,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
                   // toasts) with the progress-bar buttons.
                   handleStatusUpdateResult(res, advanceTo as JobStatus);
                 } else {
-                  toast.success("Diagnosis updated");
+                  toast.success(`${workTitle} updated`);
                   setSavedSection("diagnosis");
                   router.refresh();
                 }
@@ -1656,7 +1681,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
           >
             {canAssignJobs ? (
               <div className={softSectionClass}>
-                <p className="text-xs font-semibold text-[var(--ink-muted)]">Assign technician</p>
+                <p className="text-xs font-semibold text-[var(--ink-muted)]">Assign {workerWord}</p>
                 {technicians.length === 0 ? (
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">
                     No technicians added yet. Use <span className="font-medium">One-Time External…</span> below, or add one in{" "}
@@ -1675,7 +1700,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
                     <div className="min-w-0 sm:col-span-2">
                       <div className="flex items-center gap-2">
                         <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-                          Assigned technician
+                          Assigned {workerWord}
                         </label>
                       </div>
                       <select
@@ -1721,7 +1746,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, orgB
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="min-w-0">
                       <label htmlFor="assignedToId" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-                        Assigned Technician
+                        Assigned {Worker}
                       </label>
                       <select
                         id="assignedToId"

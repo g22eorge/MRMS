@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { tradeTemplate } from "../../lib/trades/templates";
-import { answersKeptOnClient, cleanIntakeAnswers, missingIntakeAnswer } from "../../lib/trades/intake";
+import { answersKeptOnClient, cleanIntakeAnswers, intakeAnswerRows, missingIntakeAnswer, prefillKeptAnswers } from "../../lib/trades/intake";
 
 const garage = tradeTemplate("garage");
 const tailor = tradeTemplate("tailoring");
@@ -33,4 +33,24 @@ describe("trade intake answers", () => {
       expect(t.intakeFields!.some((f) => f.key === t.identifierField)).toBe(true);
     }
   });
+
+  it("fill a returning client's measurements only where nothing was typed", () => {
+    const out = prefillKeptAnswers(tailor.intakeFields, { chest: "98", garment: "Suit" }, { chest: "96", waist: "84", occasionDate: "2027-01-02" });
+    expect(out).toEqual({ chest: "98", garment: "Suit", waist: "84" });
+  });
+
+  it("ignore saved answers that are not a record", () => {
+    expect(prefillKeptAnswers(tailor.intakeFields, {}, null)).toEqual({});
+    expect(prefillKeptAnswers(tailor.intakeFields, {}, ["96"])).toEqual({});
+  });
+
+  it("list a job's answers in question order, with removed questions last", () => {
+    const rows = intakeAnswerRows(garage.intakeFields, { make: "Toyota", plate: "UAX 123B", old: "kept", empty: "  " });
+    expect(rows.map((r) => [r.label, r.value])).toEqual([
+      ["Plate number", "UAX 123B"],
+      ["Make", "Toyota"],
+      ["old", "kept"],
+    ]);
+  });
 });
+

@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       where: { orgId, phone: { in: phoneLookupVariants(phone) } },
       // The same record first as the one booking in falls back to.
       orderBy: { createdAt: "asc" },
-      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
+      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, tradeDetails: true },
     });
 
     return NextResponse.json({ client });
