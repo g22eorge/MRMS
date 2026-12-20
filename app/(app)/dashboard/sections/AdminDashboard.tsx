@@ -186,6 +186,7 @@ export async function AdminDashboard({
         quickActions={quickActions}
         recentJobs={recentJobs}
         showRepairs={hasJobs}
+        repairsLabel={staged ? "Jobs" : undefined}
         belowGreeting={<MyProgressSlot />}
       />
 

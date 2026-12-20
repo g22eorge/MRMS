@@ -65,6 +65,8 @@ export type MobileHomeProps = {
    * jobs are left out and the money figures stand on their own.
    */
   showRepairs?: boolean;
+  /** What the job money is called: Jobs for a business with a trade. */
+  repairsLabel?: string;
 };
 
 /** Rows shown before "Show more". */
@@ -158,7 +160,7 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
           {formatMoneyCompact(p.revenueTodayValue, p.currency)}
         </p>
         <p className="mt-1.5 text-[0.75rem] text-[var(--ink-muted)]">
-          {revenueBreakdown({ total: p.revenueTodayValue, repairs: p.cashTodayValue, products: p.salesTodayValue, showRepairs })
+          {revenueBreakdown({ total: p.revenueTodayValue, repairs: p.cashTodayValue, products: p.salesTodayValue, showRepairs, repairsLabel: p.repairsLabel })
             .map((part) => `${part.label} ${formatMoneyCompact(part.amount, p.currency)}`)
             .join(" · ")}
         </p>
