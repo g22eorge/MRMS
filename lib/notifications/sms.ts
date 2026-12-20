@@ -105,7 +105,7 @@ export async function sendSms(
     const quota = await reserveSmsParts(orgId, parts);
     if (!quota.allowed) {
       console.warn(`[SMS] Quota exceeded for org ${orgId}: ${quota.used}/${quota.limit}`);
-      return { success: false, error: `SMS allowance used up (${quota.used} of ${quota.limit} text parts this month)` };
+      return { success: false, error: `SMS quota exceeded (${quota.used}/${quota.limit} text parts used this month)` };
     }
   }
   let accepted = false;
