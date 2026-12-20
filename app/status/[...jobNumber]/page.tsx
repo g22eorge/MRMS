@@ -9,6 +9,8 @@ import { formatEATMediumDate } from "@/lib/date-eat";
 import { CountWhenShown } from "@/components/public/VisitorCount";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { portalStatusLabel } from "@/lib/portal/status-label";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { clientStageSteps, clientStatusLabel, clientWordsFor } from "@/lib/trades/client-words";
 import { pastEstimate } from "@/lib/jobs/estimate";
 
 export const dynamic = "force-dynamic";
@@ -164,12 +166,22 @@ export default async function PublicStatusPage({
       completedAt: true,
       statusNote: true,
       org: { select: { name: true, slug: true } },
+      orgId: true,
+      stageKey: true,
     },
   });
 
   if (!job) notFound();
 
-  const stepIndex = STATUS_STEP_INDEX[job.status] ?? 0;
+  // A business with a trade shows its own stages in its client words
+  // (lib/trades); repair keeps the steps below.
+  const trade = await loadOrgTrade(job.orgId).catch(() => null);
+  const tradeStages = trade?.stages ?? null;
+  const staged = tradeStages ? clientStageSteps(tradeStages, job) : null;
+  const itemWord = trade ? clientWordsFor(trade.template).item : "device";
+  const steps: readonly { key: string; label: string; desc?: string }[] = staged ? staged.steps : STATUS_STEPS;
+  const stepIndex = staged ? staged.index : STATUS_STEP_INDEX[job.status] ?? 0;
+  const pageName = staged ? "Job status" : "Repair status";
   const isClosed = job.status === "CLOSED";
   // In East Africa Time, not the server's zone: after 21:00 UTC the server's
   // date is already tomorrow in Kampala.
@@ -198,10 +210,10 @@ export default async function PublicStatusPage({
             <p className="text-xs font-bold text-amber-600">
               {job.org?.name ?? "Repair Shop"}
             </p>
-            <p className="text-[0.8125rem] text-gray-400">Repair status</p>
+            <p className="text-[0.8125rem] text-gray-400">{pageName}</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_COLORS[job.status] ?? "border border-[var(--line)] bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
-            {portalStatusLabel(job.status)}
+            {clientStatusLabel(tradeStages, job)}
           </span>
         </div>
 
@@ -215,17 +227,24 @@ export default async function PublicStatusPage({
 
           {/* Device info */}
           <div className="px-5 py-4 space-y-1 border-b border-gray-100">
-            <p className="text-[0.75rem] font-bold text-gray-400">Device</p>
+            <p className="text-[0.75rem] font-bold text-gray-400">{itemWord.charAt(0).toUpperCase() + itemWord.slice(1)}</p>
             {/* "Unknown" is the sentinel intake writes when brand or model was
                 not captured, and it is filtered out of every internal view.
                 This page is the only one a customer sees, and it printed the
                 sentinel straight through — so someone checking on their repair
                 was told their device was an "Unknown Unknown". With nothing to
                 name, the device type below stands on its own. */}
-            {deviceName ? <p className="font-semibold text-gray-800">{deviceName}</p> : null}
-            <p className={deviceName ? "text-sm text-gray-500" : "font-semibold text-gray-800"}>
-              {formatDeviceType(job.deviceType)}
-            </p>
+            {staged ? (
+              // A trade's job keeps its main answer (Suit, Banner) as the model.
+              <p className="font-semibold text-gray-800">{job.model || itemWord}</p>
+            ) : (
+              <>
+                {deviceName ? <p className="font-semibold text-gray-800">{deviceName}</p> : null}
+                <p className={deviceName ? "text-sm text-gray-500" : "font-semibold text-gray-800"}>
+                  {formatDeviceType(job.deviceType)}
+                </p>
+              </>
+            )}
           </div>
 
           {/* Dates & timeline */}
@@ -277,7 +296,7 @@ export default async function PublicStatusPage({
             <div className="px-5 py-5">
               <p className="mb-4 text-[0.75rem] font-bold text-gray-400">Progress</p>
               <div className="space-y-0">
-                {STATUS_STEPS.map((step, i) => {
+                {steps.map((step, i) => {
                   const done = i < stepIndex;
                   const active = i === stepIndex;
                   const future = i > stepIndex;
@@ -291,16 +310,16 @@ export default async function PublicStatusPage({
                           done   ? "border-amber-400 bg-amber-400" :
                                    "border-gray-300 bg-white"
                         }`} />
-                        <div className={`flex-1 w-0.5 ${i === STATUS_STEPS.length - 1 ? "opacity-0" : done ? "bg-amber-400" : "bg-gray-200"}`} />
+                        <div className={`flex-1 w-0.5 ${i === steps.length - 1 ? "opacity-0" : done ? "bg-amber-400" : "bg-gray-200"}`} />
                       </div>
                       {/* Label */}
                       <div className={`pb-4 ${future ? "opacity-40" : ""}`}>
                         <p className={`text-sm font-semibold ${active ? "text-amber-600" : done ? "text-gray-700" : "text-gray-500"}`}>
                           {step.label}
                         </p>
-                        {(active) && (
+                        {active && step.desc ? (
                           <p className="text-xs text-gray-500 mt-0.5">{step.desc}</p>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   );
@@ -321,7 +340,7 @@ export default async function PublicStatusPage({
 
         <div className="text-center">
           <p className="text-xs text-gray-500">
-            Not satisfied with your repair?{" "}
+            {staged ? "Not satisfied with our work?" : "Not satisfied with your repair?"}{" "}
             <a
               href={`/feedback?ref=${encodeURIComponent(jobNumber)}`}
               className="font-medium text-amber-500 underline-offset-2 hover:underline"

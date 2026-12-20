@@ -16,6 +16,10 @@ import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/template
 import { prisma } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { printedDeviceName } from "@/lib/jobs/device-name";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { intakeAnswerRows } from "@/lib/trades/intake";
+import { currentStage } from "@/lib/trades/stage-moves";
+import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 
 export type GenerateJobCardResult =
   | { ok: true; buffer: Buffer; filename: string; documentNumber: string; clientPhone: string }
@@ -47,7 +51,7 @@ export async function generateJobCardBuffer(
   const job = await prisma.job.findUnique({
     where: expectedOrgId ? { id: jobId, orgId: expectedOrgId } : { id: jobId },
     select: {
-      id: true, jobNumber: true, status: true,
+      id: true, jobNumber: true, status: true, stageKey: true, intakeDetails: true,
       orgId: true,
       deviceType: true, brand: true, model: true, serialOrImei: true,
       accessories: true, physicalNotes: true, issueDescription: true,
@@ -72,6 +76,18 @@ export async function generateJobCardBuffer(
     plan: org?.plan ?? "STARTER",
   });
   const JobCardDoc = JobCardTemplateComponent(templateKey);
+  // A business with a trade prints its own words and intake answers (lib/trades).
+  const orgTrade = orgId ? await loadOrgTrade(orgId).catch(() => null) : null;
+  const trade = orgTrade && orgTrade.template.key !== DEFAULT_TRADE_KEY
+    ? {
+        item: orgTrade.template.words.item,
+        worker: orgTrade.template.words.worker,
+        rows: intakeAnswerRows(orgTrade.template.intakeFields, job.intakeDetails).map((r) => ({ label: r.label, value: compactText(r.value, 45) })),
+      }
+    : null;
+  const stageLabel = orgTrade?.stages && job.status !== "CLOSED"
+    ? currentStage(orgTrade.stages, { status: job.status, stageKey: job.stageKey })?.label ?? null
+    : null;
   const logoUrl = await resolveInvoiceLogo(orgId);
   const documentNumber = `JC-${job.jobNumber}`;
   const baseUrl = linkOriginForOrg(orgId);
@@ -132,7 +148,7 @@ export async function generateJobCardBuffer(
     diagnosisSummary: compactListText(job.diagnosisNotes ?? job.externalDiagnosis, 180),
     partsNeeded: compactListText(job.partsNeeded, 180),
     technicianNotes: compactListText(job.technicianNotes, 180),
-    status: prettyEnum(job.status),
+    status: stageLabel ?? prettyEnum(job.status),
     footerText: branding.footerText,
     signatureCompanyLabel: branding.signatureCompanyLabel,
     signatureClientLabel: branding.signatureClientLabel,
@@ -141,6 +157,7 @@ export async function generateJobCardBuffer(
     expectedBy,
     collectionTerms: collectionTerms(branding.termsText),
     trackingUrl: trackingUrl || null,
+    trade,
   });
 
   const pdf = await renderToBuffer(docElement as never);

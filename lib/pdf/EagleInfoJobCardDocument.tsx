@@ -99,6 +99,15 @@ type Props = {
   collectionTerms?: string[] | null;
   /** The public tracking page for this job, printed as text. */
   trackingUrl?: string | null;
+  /**
+   * A business with a trade (lib/trades): its words, and the answers given at
+   * intake printed in place of the device fields and accessory checklist.
+   */
+  trade?: {
+    item: string;
+    worker: string;
+    rows: { label: string; value: string }[];
+  } | null;
 };
 
 const DEVICE_CHECKLIST = [
@@ -107,6 +116,7 @@ const DEVICE_CHECKLIST = [
 ];
 
 const has = (v?: string | null) => hasValue(v);
+const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 // An empty field stays empty: the row keeps its rule, so it can be filled in
 // by hand at the counter, and no placeholder is printed in it.
 const orBlank = (v?: string | null) => (has(v) ? tidyText(v) : "");
@@ -128,6 +138,12 @@ export function EagleInfoJobCardDocument(props: Props) {
   ].filter(Boolean).join("\n");
   const organization = has(props.clientOrganization) ? tidyText(props.clientOrganization) : "";
   const terms = (props.collectionTerms ?? []).filter((line) => has(line));
+  const trade = props.trade ?? null;
+  // The intake answers, then the condition, in two columns.
+  const tradeRows = trade
+    ? [...trade.rows.map((r) => ({ label: r.label, value: orBlank(r.value) })), { label: "Condition", value: orBlank(props.physicalCondition) }]
+    : [];
+  const tradeHalf = Math.ceil(tradeRows.length / 2);
 
   return (
     <Document title={`Job card ${props.documentNumber}`}>
@@ -186,6 +202,23 @@ export function EagleInfoJobCardDocument(props: Props) {
         </View>
 
         {/* What came in */}
+        {trade ? (
+          <View style={s.section}>
+            <Text style={house.sectionLabel}>{capitalise(trade.item)}</Text>
+            <View style={s.grid2}>
+              {[tradeRows.slice(0, tradeHalf), tradeRows.slice(tradeHalf)].map((rows, c) => (
+                <View key={c} style={s.col}>
+                  {rows.map((r, i) => (
+                    <View key={i} style={s.fieldRow}>
+                      <Text style={s.fieldLabel}>{r.label}</Text>
+                      <Text style={s.fieldValue}>{r.value}</Text>
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : (
         <View style={s.grid2}>
           <View style={s.col}>
             <Text style={house.sectionLabel}>Device</Text>
@@ -216,17 +249,18 @@ export function EagleInfoJobCardDocument(props: Props) {
             </View>
           </View>
         </View>
+        )}
 
         {/* What is wrong with it, said twice: by the customer, then by us */}
         <View style={s.grid2}>
           <View style={s.col}>
-            <Text style={house.sectionLabel}>Reported by Customer</Text>
+            <Text style={house.sectionLabel}>{trade ? "Client instructions" : "Reported by Customer"}</Text>
             <View style={s.contentBox}>
               <Text style={s.contentText}>{orBlank(props.customerIssue)}</Text>
             </View>
           </View>
           <View style={s.col}>
-            <Text style={house.sectionLabel}>Diagnosis and parts needed</Text>
+            <Text style={house.sectionLabel}>{trade ? "Work notes and materials" : "Diagnosis and parts needed"}</Text>
             <View style={s.contentBox}>
               <Text style={s.contentText}>{diagnosis}</Text>
             </View>
@@ -235,7 +269,7 @@ export function EagleInfoJobCardDocument(props: Props) {
 
         {has(props.technicianNotes) ? (
           <View style={s.section} wrap={false}>
-            <Text style={house.sectionLabel}>Technician notes</Text>
+            <Text style={house.sectionLabel}>{trade ? `${capitalise(trade.worker)} notes` : "Technician notes"}</Text>
             <View style={s.contentBox}>
               <Text style={s.contentText}>{props.technicianNotes}</Text>
             </View>
@@ -249,11 +283,13 @@ export function EagleInfoJobCardDocument(props: Props) {
               <Text style={house.sectionLabel}>Collection terms</Text>
               {terms.map((line, i) => <Text key={i} style={s.termLine}>{line}</Text>)}
             </View>
-            <View style={s.col}>
-              {/* Written by hand, and only if the client chooses to share it. */}
-              <Text style={s.lockLabel}>Screen lock (if shared):</Text>
-              <View style={s.lockRule} />
-            </View>
+            {trade ? null : (
+              <View style={s.col}>
+                {/* Written by hand, and only if the client chooses to share it. */}
+                <Text style={s.lockLabel}>Screen lock (if shared):</Text>
+                <View style={s.lockRule} />
+              </View>
+            )}
           </View>
           <View style={s.sigRow}>
             <View style={s.sigCol}>
@@ -266,7 +302,7 @@ export function EagleInfoJobCardDocument(props: Props) {
             </View>
           </View>
           {has(props.trackingUrl) ? (
-            <Text style={s.trackText}>Follow this repair online: {softBreaks(props.trackingUrl)}</Text>
+            <Text style={s.trackText}>{trade ? "Follow this job online:" : "Follow this repair online:"} {softBreaks(props.trackingUrl)}</Text>
           ) : null}
           {/* Below the signatures: it is not something the client signs under. */}
           {has(props.footerText) ? <Text style={s.closing}>{tidyText(props.footerText)}</Text> : null}

@@ -106,6 +106,23 @@ export async function notifyStatusChange(
   }
 }
 
+/**
+ * A job moved between two stages of its trade that share one status, and the
+ * client's words for it changed (a tailor's "Ready for your fitting"). The
+ * client hears of it as of a status change; staff are not alerted, and the
+ * pickup reminders are untouched because the status stays the same.
+ */
+export async function notifyStageChange(orgId: string, jobId: string, jobNumber: string, status: JobStatus) {
+  if (OUTSOURCING_STATUSES.has(status)) return;
+  const policy = await getCommunicationPolicyForStatus(orgId, status);
+  if (await clientStatusWhatsAppEnabled(orgId)) {
+    await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus: status, newStatus: status, templateKey: null });
+  }
+  if (policy?.emailEnabled) {
+    await sendClientEmailForStatusChange({ orgId, jobId, jobNumber, oldStatus: status, newStatus: status, templateKey: null });
+  }
+}
+
 /** The business's own currency, for a cost quoted in a message. */
 async function orgHomeCurrency(orgId: string) {
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }).catch(() => null);

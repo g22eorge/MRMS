@@ -29,6 +29,7 @@ import {
   notifyDelayNote,
   notifyPaymentReceived,
   notifyPayoutGenerated,
+  notifyStageChange,
 } from "@/lib/notifications";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
@@ -50,7 +51,7 @@ import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jo
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
-import { checkStageMove, mayCancel, nextStages } from "@/lib/trades/stage-moves";
+import { checkStageMove, currentStage, mayCancel, nextStages } from "@/lib/trades/stage-moves";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 const workflowReasonValues = [
@@ -670,6 +671,14 @@ export async function updateJobAction(formData: FormData) {
       changedById: session.user.id,
       metadata: { fromStage: existing.stageKey, toStage: nextStageKey },
     });
+    // The client hears of it only when their words for it change: cutting to
+    // sewing is "In progress" both times, but sewing to fitting asks them in.
+    const stages = trade.stages ?? [];
+    const before = currentStage(stages, { stageKey: existing.stageKey, status: existing.status });
+    const after = stages.find((s) => s.key === nextStageKey);
+    if (after && before?.clientLabel !== after.clientLabel) {
+      await notifyStageChange(orgId, payload.jobId, updated.jobNumber, existing.status).catch(() => null);
+    }
   }
 
   const job =

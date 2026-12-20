@@ -1,4 +1,5 @@
-import { portalStatusLabel } from "@/lib/portal/status-label";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { clientStatusLabel } from "@/lib/trades/client-words";
 import type { JobStatus } from "@prisma/client";
 import { ACTIVE_JOB_STATUSES } from "@/lib/job-status";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export default async function PortalDashboardPage() {
   // (their corporate account) — a portal login can never see another
   // customer's or another shop's repairs.
   const scope = { orgId: org.id, clientId: client.id };
+  const tradeStages = (await loadOrgTrade(org.id).catch(() => null))?.stages ?? null;
   const [total, active, ready, recent] = await Promise.all([
     prisma.job.count({ where: scope }),
     prisma.job.count({ where: { ...scope, status: { in: ACTIVE_STATUSES } } }),
@@ -35,7 +37,7 @@ export default async function PortalDashboardPage() {
       where: scope,
       orderBy: { receivedAt: "desc" },
       take: 8,
-      select: { id: true, jobNumber: true, status: true, brand: true, model: true, receivedAt: true },
+      select: { id: true, jobNumber: true, status: true, stageKey: true, brand: true, model: true, receivedAt: true },
     }),
   ]);
 
@@ -105,7 +107,7 @@ export default async function PortalDashboardPage() {
                     <span className="block text-[var(--ink-muted)]">{shownDeviceName(job.brand, job.model) || "Device"}</span>
                   </div>
                   <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-                    {portalStatusLabel(job.status)}
+                    {clientStatusLabel(tradeStages, job)}
                   </span>
                 </Link>
               </li>

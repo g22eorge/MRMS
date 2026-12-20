@@ -1,4 +1,6 @@
 import { portalStatusLabel } from "@/lib/portal/status-label";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { clientStageSteps, clientStatusLabel, clientWordsFor } from "@/lib/trades/client-words";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
@@ -60,7 +62,7 @@ export default async function PortalRepairDetail({
   const job = await prisma.job.findFirst({
     where: { id, orgId: org.id, clientId: client.id },
     select: {
-      id: true, jobNumber: true, status: true, statusNote: true,
+      id: true, jobNumber: true, status: true, statusNote: true, stageKey: true,
       brand: true, model: true, deviceType: true, serialOrImei: true,
       receivedAt: true, completedAt: true,
       quotationNumber: true, quotedAt: true, quotedAmount: true, clientBill: true, clientApproved: true, approvalDate: true,
@@ -107,7 +109,7 @@ export default async function PortalRepairDetail({
     prisma.jobStatusHistory.findMany({
       where: { orgId: org.id, jobId: job.id },
       orderBy: { changedAt: "asc" },
-      select: { toStatus: true, changedAt: true, reason: true },
+      select: { toStatus: true, changedAt: true, reason: true, metadataJson: true },
     }),
     prisma.repairMessage.findMany({
       where: { orgId: org.id, jobId: job.id },
@@ -116,7 +118,22 @@ export default async function PortalRepairDetail({
     }),
   ]);
 
-  const currentStep = STEP_INDEX[job.status] ?? 0;
+  // A business with a trade shows its own stages in its client words
+  // (lib/trades); repair keeps the status steps.
+  const trade = await loadOrgTrade(org.id).catch(() => null);
+  const tradeStages = trade?.stages ?? null;
+  const staged = tradeStages ? clientStageSteps(tradeStages, job) : null;
+  const steps = staged ? staged.steps : STEPS.map((step) => ({ key: step, label: portalStatusLabel(step) }));
+  const currentStep = staged ? staged.index : STEP_INDEX[job.status] ?? 0;
+  const historyLabel = (h: { toStatus: string; metadataJson: string | null }) => {
+    let toStage: unknown;
+    try {
+      toStage = h.metadataJson ? (JSON.parse(h.metadataJson) as { toStage?: unknown }).toStage : undefined;
+    } catch {
+      toStage = undefined;
+    }
+    return clientStatusLabel(tradeStages, { status: h.toStatus, stageKey: typeof toStage === "string" ? toStage : null });
+  };
   // The repair quotation the shop sent (issued with a number and date). It
   // lives on the job, so it shows with the repair, not under Documents.
   const repairQuote = job.quotedAt && job.quotationNumber
@@ -129,7 +146,7 @@ export default async function PortalRepairDetail({
     : null;
   const awaitingApproval = job.status === "AWAITING_APPROVAL";
   const companyName = client.organization || client.fullName;
-  const device = shownDeviceName(job.brand, job.model) || "Device";
+  const device = staged ? job.model || clientWordsFor(trade!.template).item : shownDeviceName(job.brand, job.model) || "Device";
 
   // A draft or voided invoice is the shop's working copy, not the client's bill.
   const invoice = job.invoice && job.invoice.status !== "DRAFT" && job.invoice.status !== "VOID" ? job.invoice : null;
@@ -161,7 +178,7 @@ export default async function PortalRepairDetail({
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">{device}{job.serialOrImei ? ` · ${job.serialOrImei}` : ""}</p>
           </div>
           <span className="rounded-full bg-[var(--accent)]/15 px-3 py-1 text-[0.75rem] font-bold text-[var(--accent)]">
-            {portalStatusLabel(job.status)}
+            {clientStatusLabel(tradeStages, job)}
           </span>
         </div>
         {job.statusNote ? <p className="mt-2 rounded-lg bg-[var(--panel-strong)]/50 px-3 py-2 text-[0.8125rem] text-[var(--ink)]">{job.statusNote}</p> : null}
@@ -171,15 +188,15 @@ export default async function PortalRepairDetail({
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <p className="mb-3 text-[0.75rem] font-bold text-[var(--ink-muted)]">Progress</p>
         <ol className="space-y-2">
-          {STEPS.map((step, i) => {
+          {steps.map((step, i) => {
             const done = i < currentStep;
             const current = i === currentStep;
             return (
-              <li key={step} className="flex items-center gap-3 text-[0.8125rem]">
+              <li key={step.key} className="flex items-center gap-3 text-[0.8125rem]">
                 <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[0.6875rem] font-bold ${done ? "bg-emerald-500 text-white" : current ? "bg-[var(--accent)] text-black" : "bg-[var(--panel-strong)] text-[var(--ink-muted)]"}`}>
                   {done ? "✓" : i + 1}
                 </span>
-                <span className={current ? "font-semibold text-[var(--ink)]" : done ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}>{portalStatusLabel(step)}</span>
+                <span className={current ? "font-semibold text-[var(--ink)]" : done ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}>{step.label}</span>
               </li>
             );
           })}
@@ -190,7 +207,7 @@ export default async function PortalRepairDetail({
             <ul className="space-y-1">
               {history.map((h, i) => (
                 <li key={i} className="flex justify-between text-[0.75rem] text-[var(--ink-muted)]">
-                  <span>{portalStatusLabel(h.toStatus)}</span>
+                  <span>{historyLabel(h)}</span>
                   <span>{fmtDate(h.changedAt)}</span>
                 </li>
               ))}

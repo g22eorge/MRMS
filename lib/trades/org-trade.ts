@@ -10,6 +10,7 @@
 import { prisma } from "@/lib/prisma";
 import { tradeTemplate, type StagePhase, type TradeStage, type TradeTemplate } from "./templates";
 import { staffStatusWords } from "./status-words";
+import { clientStatusLabel, clientWordsFor } from "./client-words";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -66,4 +67,17 @@ export async function loadStatusWords(orgId: string | null | undefined): Promise
     .findUnique({ where: { id: orgId }, select: { tradeKey: true } })
     .catch(() => null);
   return staffStatusWords(org?.tradeKey);
+}
+
+/** A job's client words and status label, read from the database. */
+export async function loadJobClientView(orgId: string, jobId: string, status: string) {
+  // Best effort: a message is never held back for want of the trade's words.
+  const [trade, job] = await Promise.all([
+    loadOrgTrade(orgId).catch(() => resolveOrgTrade(null, [])),
+    (async () => prisma.job.findFirst({ where: { id: jobId, orgId }, select: { stageKey: true } }))().catch(() => null),
+  ]);
+  return {
+    words: clientWordsFor(trade.template),
+    statusLabel: clientStatusLabel(trade.stages, { status, stageKey: job?.stageKey ?? null }),
+  };
 }

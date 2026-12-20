@@ -12,6 +12,7 @@
  * functions in lib/notifications/index.ts decide which of the two an event
  * needs.
  */
+import { loadJobClientView } from "@/lib/trades/org-trade";
 import { jobRatingUrl } from "@/lib/feedback/job-rating";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { prisma } from "@/lib/prisma";
@@ -166,13 +167,13 @@ export function buildTrackingUrl(appUrl: string | undefined, jobNumber: string):
  * template pre-empts the fallback). A link already in the body — a custom
  * template that opts in — is skipped so it isn't duplicated.
  */
-function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string, trackingUrl?: string, companyName?: string): string {
+function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string, trackingUrl?: string, companyName?: string, work = "repair"): string {
   const extra: string[] = [];
   if (trackingUrl && !body.includes(trackingUrl)) {
-    extra.push(`Track your repair live: ${trackingUrl}`);
+    extra.push(`Track your ${work} live: ${trackingUrl}`);
   }
   if (ratingUrl && !body.includes(ratingUrl)) {
-    extra.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
+    extra.push(`How did we do? Rate your ${work}, it takes a few seconds: ${ratingUrl}`);
   }
   if (complaintUrl && !body.includes(complaintUrl)) {
     extra.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
@@ -218,9 +219,14 @@ export async function sendClientWhatsAppForStatusChange(input: {
   // Mid-repair updates carry just the
   // complaint link.
   const companyName = await businessNameFor(input.orgId);
-  const blocks = [`Hi ${client.fullName}, an update on your repair, job ${input.jobNumber}: ${portalStatusLabel(input.newStatus)}.`];
-  if (trackingUrl) blocks.push(`Track your repair live: ${trackingUrl}`);
-  if (ratingUrl) blocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
+  // A business with a trade names the job's stage in its client words
+  // (lib/trades): "Ready for your fitting" rather than a repair status.
+  const view = await loadJobClientView(input.orgId, input.jobId, input.newStatus);
+  const work = view.words.work;
+  const newStatusLabel = view.statusLabel;
+  const blocks = [`Hi ${client.fullName}, an update on your ${work}, job ${input.jobNumber}: ${newStatusLabel}.`];
+  if (trackingUrl) blocks.push(`Track your ${work} live: ${trackingUrl}`);
+  if (ratingUrl) blocks.push(`How did we do? Rate your ${work}, it takes a few seconds: ${ratingUrl}`);
   if (complaintUrl) blocks.push(`${ratingUrl ? "Something not right? Tell us" : "Not happy with something? Let us know"}: ${complaintUrl}`);
   const fallback = signedBy(blocks.join("\n\n"), companyName);
 
@@ -230,7 +236,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
     oldStatus: input.oldStatus,
     newStatus: input.newStatus,
     oldStatusLabel: portalStatusLabel(input.oldStatus),
-    newStatusLabel: portalStatusLabel(input.newStatus),
+    newStatusLabel,
     companyName,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
@@ -250,7 +256,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
     fallback: { body: fallback },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName, work);
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -295,13 +301,14 @@ export async function notifyClientJobCreated(input: {
     : "";
 
   const companyName = await businessNameFor(input.orgId);
+  const { item, items, work } = (await loadJobClientView(input.orgId, input.jobId, "RECEIVED")).words;
   const fallbackBlocks = [
     numbers.length > 1
-      ? `Hi ${input.customerName}, we have your devices. Their job numbers are ${jobNumber}.`
-      : `Hi ${input.customerName}, we have your device. Its job number is ${input.jobNumber}.`,
+      ? `Hi ${input.customerName}, we have your ${items}. Their job numbers are ${jobNumber}.`
+      : `Hi ${input.customerName}, we have your ${item}. Its job number is ${input.jobNumber}.`,
   ];
-  if (trackingUrl) fallbackBlocks.push(`Track your repair live: ${trackingUrl}`);
-  fallbackBlocks.push("We will message you as the repair moves on.");
+  if (trackingUrl) fallbackBlocks.push(`Track your ${work} live: ${trackingUrl}`);
+  fallbackBlocks.push(`We will message you as the ${work} moves on.`);
 
   const rendered = await renderCommunicationTemplate({
     orgId: input.orgId,
@@ -311,7 +318,7 @@ export async function notifyClientJobCreated(input: {
     fallback: { body: signedBy(fallbackBlocks.join("\n\n"), companyName) },
   });
 
-  const body = appendClientLinks(rendered.body, "", "", trackingUrl, companyName);
+  const body = appendClientLinks(rendered.body, "", "", trackingUrl, companyName, work);
 
   await sendMessage({
     channel: "WHATSAPP",
@@ -433,9 +440,10 @@ export async function scheduleReadyForPickupNudges(input: {
 
   const companyName = await businessNameFor(input.orgId);
   const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber, companyName };
+  const { item } = (await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP")).words;
 
   const makeRendered = async (key: string) => {
-    const fallback = signedBy(`Hi ${client.fullName}, a reminder that your device (job ${input.jobNumber}) is ready for collection.`, companyName);
+    const fallback = signedBy(`Hi ${client.fullName}, a reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`, companyName);
     return renderCommunicationTemplate({
       orgId: input.orgId,
       key,
@@ -510,13 +518,15 @@ export async function sendClientEmailForStatusChange(input: {
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
 
   const companyName = await businessNameFor(input.orgId);
+  const view = await loadJobClientView(input.orgId, input.jobId, input.newStatus);
+  const work = view.words.work;
   const vars = {
     customerName: client.fullName,
     jobNumber: input.jobNumber,
     oldStatus: input.oldStatus,
     newStatus: input.newStatus,
     oldStatusLabel: portalStatusLabel(input.oldStatus),
-    newStatusLabel: portalStatusLabel(input.newStatus),
+    newStatusLabel: view.statusLabel,
     companyName,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
@@ -528,10 +538,10 @@ export async function sendClientEmailForStatusChange(input: {
     trackingUrl,
   };
 
-  const fallbackSubject = `Your repair, job ${input.jobNumber}: ${vars.newStatusLabel}`;
-  const bodyBlocks = [`Hi ${client.fullName},`, `An update on your repair, job ${input.jobNumber}: ${vars.newStatusLabel}.`];
-  if (trackingUrl) bodyBlocks.push(`Track your repair live: ${trackingUrl}`);
-  if (ratingUrl) bodyBlocks.push(`How did we do? Rate your repair, it takes a few seconds: ${ratingUrl}`);
+  const fallbackSubject = `Your ${work}, job ${input.jobNumber}: ${vars.newStatusLabel}`;
+  const bodyBlocks = [`Hi ${client.fullName},`, `An update on your ${work}, job ${input.jobNumber}: ${vars.newStatusLabel}.`];
+  if (trackingUrl) bodyBlocks.push(`Track your ${work} live: ${trackingUrl}`);
+  if (ratingUrl) bodyBlocks.push(`How did we do? Rate your ${work}, it takes a few seconds: ${ratingUrl}`);
   if (complaintUrl) bodyBlocks.push(`${ratingUrl ? "Something not right? Tell us: " : "Not happy with something? Let us know: "}${complaintUrl}`);
   const fallbackBody = signedBy(bodyBlocks.join("\n\n"), companyName);
 
@@ -543,7 +553,7 @@ export async function sendClientEmailForStatusChange(input: {
     fallback: { subject: fallbackSubject, body: fallbackBody },
   });
 
-  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName);
+  const body = appendClientLinks(rendered.body, complaintUrl, ratingUrl, trackingUrl, companyName, work);
 
   await sendMessage({
     channel: "EMAIL",
@@ -588,9 +598,10 @@ export async function scheduleReadyForPickupEmailNudges(input: {
   const key2 = input.templateKey ? nudge2KeyFrom(baseKey) : OutboundMessageType.READY_FOR_PICKUP_NUDGE_2;
 
   const companyName = await businessNameFor(input.orgId);
+  const { item } = (await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP")).words;
   const makeEmail = async (key: string) => {
     const fallbackSubject = `Ready for collection: job ${input.jobNumber}`;
-    const fallbackBody = signedBy(`Hi ${client.fullName},\n\nA reminder that your device (job ${input.jobNumber}) is ready for collection.`, companyName);
+    const fallbackBody = signedBy(`Hi ${client.fullName},\n\nA reminder that your ${item} (job ${input.jobNumber}) is ready for collection.`, companyName);
     const rendered = await renderCommunicationTemplate({
       orgId: input.orgId,
       key,

@@ -1,4 +1,5 @@
-import { portalStatusLabel } from "@/lib/portal/status-label";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { clientStatusLabel } from "@/lib/trades/client-words";
 import Link from "next/link";
 
 import { requirePortalSession } from "@/lib/portal-auth";
@@ -17,6 +18,7 @@ export default async function PortalRepairsPage({
 }) {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
   const sections = await requirePortalSection(org.id, "repairs");
+  const tradeStages = (await loadOrgTrade(org.id).catch(() => null))?.stages ?? null;
   const { q, submitted } = await searchParams;
   const query = (q ?? "").trim();
 
@@ -46,7 +48,7 @@ export default async function PortalRepairsPage({
     },
     orderBy: { receivedAt: "desc" },
     take: 100,
-    select: { id: true, jobNumber: true, status: true, brand: true, model: true, serialOrImei: true, receivedAt: true },
+    select: { id: true, jobNumber: true, status: true, stageKey: true, brand: true, model: true, serialOrImei: true, receivedAt: true },
   });
 
   const companyName = client.organization || client.fullName;
@@ -113,7 +115,7 @@ export default async function PortalRepairsPage({
                     </span>
                   </div>
                   <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
-                    {portalStatusLabel(job.status)}
+                    {clientStatusLabel(tradeStages, job)}
                   </span>
                 </Link>
               </li>
