@@ -10,6 +10,7 @@ import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
 import { jobVatDefault } from "@/lib/commercial/vat";
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { movePhotosToJob } from "@/lib/repair-requests/photos";
+import { firstStageKeyFor } from "@/lib/trades/org-trade";
 
 /**
  * Turning a public repair request into a job, once.
@@ -95,6 +96,8 @@ export async function convertRepairRequest(input: {
             orgId,
             branchId,
             jobNumber,
+            // The first stage of the business's trade; null for repair.
+            stageKey: await firstStageKeyFor(orgId),
             clientId: client.id,
             createdById: actorUserId,
             deviceType: req.deviceType,

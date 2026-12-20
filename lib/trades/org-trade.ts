@@ -48,3 +48,8 @@ export async function loadOrgTrade(orgId: string): Promise<OrgTrade> {
   });
   return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? []);
 }
+
+/** The stage a new job starts in, or null for repair, whose jobs need none. */
+export async function firstStageKeyFor(orgId: string): Promise<string | null> {
+  return (await loadOrgTrade(orgId)).stages?.[0]?.key ?? null;
+}

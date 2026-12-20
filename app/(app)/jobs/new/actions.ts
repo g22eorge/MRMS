@@ -22,6 +22,7 @@ import { notifyClientJobCreated, notifyJobCreated } from "@/lib/notifications";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { firstStageKeyFor } from "@/lib/trades/org-trade";
 
 const deviceSchema = z
   .object({
@@ -347,6 +348,8 @@ export async function createJobAction(
             orgId,
             branchId,
             jobNumber,
+            // The first stage of the business's trade; null for repair.
+            stageKey: await firstStageKeyFor(orgId),
             clientId: clientId,
             createdById: session.user.id,
             ...(deviceId ? { deviceId } : {}),

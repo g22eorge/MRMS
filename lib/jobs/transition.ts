@@ -52,6 +52,9 @@ export type MoveFacts = {
 
 const HANDOVER: readonly JobStatus[] = FINISHED_JOB_STATUSES;
 
+/** Where a job goes from approval when the client did not say yes. */
+const NOT_APPROVED: readonly JobStatus[] = ["CLOSED", "RECEIVED", "DIAGNOSING", "REFERRED"];
+
 /**
  * The fields a move from `job.status` to `to` sets, to save in the same update
  * as anything else the form changed. Async only for the repair-log draft.
@@ -66,7 +69,10 @@ export async function jobTransitionFields(
   const now = new Date();
 
   if (job.status === "AWAITING_APPROVAL") {
-    data.clientApproved = to === "IN_REPAIR";
+    // Moving on from approval means the client said yes; closing, or going back
+    // to an earlier step, means they did not. Repair only ever moves on to
+    // IN_REPAIR; a trade's next stage can also wait for materials (lib/trades).
+    data.clientApproved = !NOT_APPROVED.includes(to);
     data.approvalDate = now;
   }
   if (to === "COMPLETED") data.completedAt = now;
@@ -124,6 +130,8 @@ export async function afterJobTransition(input: {
   mayNameClient: boolean;
   /** Shown on the status history line. */
   reason?: string | null;
+  /** The trade stages moved between, when the business has stages (lib/trades). */
+  stage?: { from: string | null | undefined; to: string };
 }): Promise<void> {
   const { orgId, jobId, from, to, actorUserId } = input;
   if (from === to) return;
@@ -169,7 +177,15 @@ export async function afterJobTransition(input: {
     console.error("[jobs] status change notifications failed (the move is committed)", { jobId, error });
   }
   // The repair timeline the client portal and staff see.
-  await writeJobStatusHistory({ orgId, jobId, fromStatus: from, toStatus: to, changedById: actorUserId, reason: input.reason ?? null });
+  await writeJobStatusHistory({
+    orgId,
+    jobId,
+    fromStatus: from,
+    toStatus: to,
+    changedById: actorUserId,
+    reason: input.reason ?? null,
+    metadata: input.stage ? { fromStage: input.stage.from ?? null, toStage: input.stage.to } : undefined,
+  });
 }
 
 export type TransitionJobResult = { ok: true; from: JobStatus; to: JobStatus } | { ok: false; error: string };

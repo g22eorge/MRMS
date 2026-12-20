@@ -48,6 +48,9 @@ import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/curre
 import { checkJobMove, techBillOpen } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
+import { checkStageMove, mayCancel, nextStages } from "@/lib/trades/stage-moves";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 const workflowReasonValues = [
@@ -129,6 +132,11 @@ const updateSchema = z.object({
   workDone: z.string().optional(),
   partsReplaced: z.string().optional(),
   nextStatus: z.nativeEnum(JobStatus).optional(),
+  // A trade stage to move to (lib/trades). Its status follows from the stage.
+  nextStage: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().regex(/^[a-z0-9_]{1,40}$/).optional(),
+  ),
   deliveryMethod: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["PICKUP", "DELIVERY", "COURIER"]).optional(),
@@ -271,6 +279,7 @@ export async function updateJobAction(formData: FormData) {
     id: true,
     updatedAt: true,
     status: true,
+    stageKey: true,
     assignedToId: true,
     repairPath: true,
     // billing + payouts
@@ -324,7 +333,36 @@ export async function updateJobAction(formData: FormData) {
     }
   }
 
-  if (payload.nextStatus) {
+  // A business with trade stages moves a job by its stage list; repair keeps
+  // the status table in lib/jobs/lifecycle.ts. Either way the status a move
+  // lands on is set in payload.nextStatus, so everything below is the same.
+  const trade = await loadOrgTrade(orgId);
+  let nextStageKey: string | undefined;
+  if (trade.stages) {
+    const stageJob = { stageKey: existing.stageKey, status: existing.status };
+    if (payload.nextStage) {
+      const check = checkStageMove(trade.stages, stageJob, payload.nextStage, permissionUser);
+      if (!check.ok) {
+        return {
+          error: check.error === "FORBIDDEN" ? "You do not have permission for this status change" : "Invalid status transition",
+        };
+      }
+      nextStageKey = check.stage.key;
+      payload.nextStatus = check.changesStatus ? check.status : undefined;
+    } else if (payload.nextStatus && payload.nextStatus !== existing.status) {
+      if (payload.nextStatus === JobStatus.CLOSED) {
+        if (!mayCancel(stageJob, permissionUser)) {
+          return { error: "You do not have permission for this status change" };
+        }
+      } else {
+        // A screen that names a status rather than a stage: the reachable
+        // stage that sits on it.
+        const stage = nextStages(trade.stages, stageJob, permissionUser).find((s) => s.phase === payload.nextStatus);
+        if (!stage) return { error: "Invalid status transition" };
+        nextStageKey = stage.key;
+      }
+    }
+  } else if (payload.nextStatus) {
     const refusal = checkJobMove(existing.status, payload.nextStatus, permissionUser);
     if (refusal === "INVALID_TRANSITION") {
       return { error: "Invalid status transition" };
@@ -579,10 +617,12 @@ export async function updateJobAction(formData: FormData) {
   // A status move is written only if the status is still the one this save
   // started from: of two saves at once, the second finds it moved and stops,
   // so the client is not told twice (finding 75).
-  if (moving) {
+  const stageMoving = nextStageKey !== undefined && nextStageKey !== existing.stageKey;
+  if (stageMoving) data.stageKey = nextStageKey;
+  if (moving || stageMoving) {
     const claimed = await prisma.job.updateMany({
-      where: { id: payload.jobId, orgId, status: existing.status },
-      data: { status: payload.nextStatus! },
+      where: { id: payload.jobId, orgId, status: existing.status, ...(trade.stages ? { stageKey: existing.stageKey } : {}) },
+      data: { ...(moving ? { status: payload.nextStatus! } : {}), ...(stageMoving ? { stageKey: nextStageKey } : {}) },
     });
     if (!claimed.count) {
       return { error: "This job's status changed since you opened it. Refresh and review latest updates before saving." };
@@ -597,8 +637,13 @@ export async function updateJobAction(formData: FormData) {
       orgId,
       jobId: updated.id,
       userId: session.user.id,
-      action: data.status ? "STATUS_CHANGED" : "JOB_UPDATED",
-      detail: JSON.stringify({ requestedStatus: payload.nextStatus ?? null, fromStatus: existing.status, toStatus: data.status ?? existing.status }),
+      action: data.status || stageMoving ? "STATUS_CHANGED" : "JOB_UPDATED",
+      detail: JSON.stringify({
+        requestedStatus: payload.nextStatus ?? null,
+        fromStatus: existing.status,
+        toStatus: data.status ?? existing.status,
+        ...(stageMoving ? { fromStage: existing.stageKey, toStage: nextStageKey } : {}),
+      }),
     });
 
   // What follows the move: invoices, parts, the client's message and the
@@ -612,6 +657,18 @@ export async function updateJobAction(formData: FormData) {
       to: payload.nextStatus!,
       actorUserId: session.user.id,
       mayNameClient: user.role !== "TECHNICIAN_EXTERNAL",
+      stage: stageMoving ? { from: existing.stageKey, to: nextStageKey! } : undefined,
+    });
+  } else if (stageMoving) {
+    // A move between two stages on the same status: no status effects, but
+    // the job's timeline shows the step.
+    await writeJobStatusHistory({
+      orgId,
+      jobId: payload.jobId,
+      fromStatus: existing.status,
+      toStatus: existing.status,
+      changedById: session.user.id,
+      metadata: { fromStage: existing.stageKey, toStage: nextStageKey },
     });
   }
 
