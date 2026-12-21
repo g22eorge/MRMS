@@ -71,8 +71,11 @@ export default async function FeedbackPage({
         .then((o) => { tradeBusiness = Boolean(o?.tradeKey && o.tradeKey !== "repair"); return o?.name?.trim() || null; })
         .catch(readFailed("(public)/feedback/page.tsx", null))
     : null;
-  const shopName =
-    orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Feedback");
+  const shopName = orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Feedback");
+  const careHost = shopName === "Eagle Info Solutions" && !orgName;
+  // Duukar's shared form, before a job is known, serves every trade: its
+  // categories use plain words. A repair shop's job, and care, keep theirs.
+  const plainCategories = tradeBusiness || (!orgName && !careHost);
 
   async function submitComplaintAction(_previous: ComplaintFormState, formData: FormData): Promise<ComplaintFormState> {
     "use server";
@@ -198,7 +201,7 @@ export default async function FeedbackPage({
         <ComplaintForm
           action={submitComplaintAction}
           jobNumber={ref}
-          categories={CATEGORIES.map((c) => ({ value: c, label: complaintCategoryLabels(tradeBusiness)[c] }))}
+          categories={CATEGORIES.map((c) => ({ value: c, label: complaintCategoryLabels(plainCategories)[c] }))}
         />
       </div>
     </div>

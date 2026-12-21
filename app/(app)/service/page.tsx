@@ -170,7 +170,7 @@ export default async function ServiceHubPage() {
         href="/jobs"
         className={`${cardClass} flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-[0.8125rem] transition hover:bg-[var(--panel-strong)]/50`}
       >
-        <span className="font-semibold text-[var(--ink)]">Technician payouts not yet paid</span>
+        <span className="font-semibold text-[var(--ink)]">{sw.staged ? "Outside work not yet paid" : "Technician payouts not yet paid"}</span>
         {payoutCount > 0 ? (
           <span className="text-[var(--ink-muted)]">
             <span className="font-semibold tabular-nums text-red-600 dark:text-red-400">{formatMoneyCompact(payoutOwed, currency)}</span>

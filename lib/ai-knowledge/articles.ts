@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { loadScreenWords, type ScreenWords } from "@/lib/trades/screen-words";
+import { inTradeWords } from "@/lib/help/trade-guides";
 import { cosineSimilarity, createTextEmbedding, getAiSettings, redactPii } from "@/lib/ai-governance";
 
 export type AiKnowledgeHit = {
@@ -40,6 +42,17 @@ export const DEFAULT_AI_KNOWLEDGE = [
     content: "Roles control data access. ADMIN has full workspace access. OPS and FRONT_DESK manage intake and client communication. FINANCE handles billing and reports. Internal technicians update repair work. External technicians only see assigned job device details and safe diagnosis summaries, never client PII or pricing history.",
   },
 ] as const;
+
+/**
+ * A shared article as a trade business reads it: in its trade's words, with
+ * the two phrases that would double up ("jobs track jobs") said plainly.
+ */
+export function sharedArticleInTradeWords<T extends { title: string; content: string }>(article: T, sw: ScreenWords): T {
+  if (!sw.staged) return article;
+  const title = article.title.replace("Jobs and repair workflow", "Jobs workflow");
+  const content = article.content.replace("Jobs track repairs from intake", "Jobs track the work from intake");
+  return { ...article, title: inTradeWords(title, sw), content: inTradeWords(content, sw) };
+}
 
 function tokens(text: string) {
   return text
@@ -102,7 +115,7 @@ export async function retrieveAiKnowledge(query: string, orgId?: string | null, 
       orderBy: { updatedAt: "desc" },
     });
 
-    return rows
+    const hits = rows
       .map((row) => {
         const safeText = redactPii(`${row.title} ${row.module} ${row.content}`);
         const haystack = safeText.toLowerCase();
@@ -119,7 +132,18 @@ export async function retrieveAiKnowledge(query: string, orgId?: string | null, 
       .filter((row) => row.score > 0.05)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
-      .map(({ score: _score, orgId: _orgId, embeddingJson: _embeddingJson, ...row }) => ({ ...row, content: redactPii(row.content) }));
+      .map(async ({ score: _score, orgId: rowOrgId, embeddingJson: _embeddingJson, ...row }) => {
+        // A shared article, read for a trade business, in that trade's words.
+        if (rowOrgId === null && orgId) {
+          const sw = await loadScreenWords(orgId).catch(() => null);
+          if (sw?.staged) {
+            const shown = sharedArticleInTradeWords(row, sw);
+            return { ...row, title: shown.title, content: redactPii(shown.content) };
+          }
+        }
+        return { ...row, content: redactPii(row.content) };
+      });
+    return await Promise.all(hits);
   } catch {
     return [];
   }

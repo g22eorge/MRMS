@@ -44,7 +44,7 @@ mock.module("@/lib/notifications/whatsapp-outbox", () => ({
 }));
 
 const { createJobAction } = await import("../../app/(app)/jobs/new/actions");
-const { updateJobAction, recordClientPaymentAction } = await import("../../app/(app)/jobs/[id]/actions");
+const { updateJobAction, recordClientPaymentAction, clearCancelledBillAction } = await import("../../app/(app)/jobs/[id]/actions");
 const { recordInsurerApprovalAction, setAppointmentAction, setPassThroughCostsAction } = await import("../../app/(app)/jobs/[id]/trade-actions");
 const { tradeWorkspace } = await import("@/lib/trades/workspace");
 const { loadOrgTrade } = await import("@/lib/trades/org-trade");
@@ -271,6 +271,23 @@ describe("a trade job cancelled after a deposit", () => {
     const { CANCEL_CREDIT_REASON } = await import("@/lib/trades/cancel-credit");
     expect(invoice.creditNotes.map((c) => c.reason)).toContain(CANCEL_CREDIT_REASON);
     expect(invoice.status).toBe("PAID");
+  });
+
+  it("lets a manager clear the bill of a job cancelled without the credit", async () => {
+    const orgId = `org_trade_gaps_furniture_${RUN}`;
+    await asAdminOf(orgId, "furniture");
+    const { jobId } = await bookFor(orgId);
+    await save(jobId, { clientBill: String(BILL) });
+    await pay(jobId, DEPOSIT, "DEPOSIT");
+    // Closed before the credit existed: the invoice still asks for money.
+    await prisma.job.update({ where: { id: jobId }, data: { status: "CLOSED" } });
+    const fd = new FormData();
+    fd.set("jobId", jobId);
+    expect(await clearCancelledBillAction(fd)).toEqual({ ok: true });
+    const invoice = await prisma.invoice.findFirstOrThrow({ where: { jobId }, select: { status: true } });
+    expect(invoice.status).toBe("PAID");
+    // A second press finds nothing left to clear.
+    expect((await clearCancelledBillAction(fd)).ok).toBe(false);
   });
 
   it("leaves the bill alone when someone who cannot issue credit notes cancels", async () => {

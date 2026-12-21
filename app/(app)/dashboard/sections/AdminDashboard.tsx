@@ -78,7 +78,7 @@ export async function AdminDashboard({
     readyForPickupCount,
     statusData, activeJobsCount, receivedMtdCount, completedMtdCount,
     repairsMtd, productsMtd, corporateMtd, totalMtd, revenueTrend,
-    totalBankBalance, payablesValue, expensesValue, technicianPayoutsDue,
+    totalBankBalance, payablesValue, expensesValue, technicianPayoutsDue, outsideWorkOwed,
   } = data;
 
   // Mobile has no floating FAB — New Job is the primary tile here (and in the
@@ -151,10 +151,11 @@ export async function AdminDashboard({
   const rev = revenueTrend.length ? revenueTrend : [{ key: "", revenue: 0, margin: 0 }];
   const maxRev = Math.max(...rev.map((m) => m.revenue), 1);
   const ytdRevenue = rev.reduce((s, m) => s + (m.revenue || 0), 0);
-  const ytdMargin = rev.reduce((s, m) => s + (m.margin || 0), 0);
+  // A trade's outside work still to be paid out counts against its margin.
+  const ytdMargin = rev.reduce((s, m) => s + (m.margin || 0), 0) - (staged ? outsideWorkOwed : 0);
   const marginPct = ytdRevenue > 0 ? Math.round(ytdMargin / ytdRevenue * 100) : 0;
-  // A trade business's costs count once a job's bill is paid in full and its
-  // materials came from stock; until then a 100% margin would mislead.
+  // Parts count once a job's bill is paid in full; with no cost of any kind
+  // yet, a 100% margin would mislead.
   const noCostsYet = staged && ytdRevenue > 0 && ytdMargin >= ytdRevenue;
   const monthName = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1] ?? "";
   const thisMonthRev = rev[rev.length - 1]?.revenue ?? 0;

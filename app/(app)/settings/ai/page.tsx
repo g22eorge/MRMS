@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ensureDefaultAiKnowledge } from "@/lib/ai-knowledge";
+import { sharedArticleInTradeWords } from "@/lib/ai-knowledge/articles";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { createTextEmbedding } from "@/lib/ai-governance";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -117,7 +119,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
 
   await ensureDefaultAiKnowledge();
 
-  const [articles, feedback, promptLogs, settings] = await Promise.all([
+  const [storedArticles, feedback, promptLogs, settings] = await Promise.all([
     prisma.aiKnowledgeArticle.findMany({
       where: { OR: [{ orgId }, { orgId: null }] },
       orderBy: [{ orgId: "desc" }, { updatedAt: "desc" }],
@@ -135,6 +137,9 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
     }).catch(readFailed("(app)/settings/ai/page.tsx", [])),
     prisma.aiOrgSettings.upsert({ where: { orgId }, update: {}, create: { orgId } }).catch(readFailed("(app)/settings/ai/page.tsx", null)),
   ]);
+  // Shared articles read in this business's trade words; its own stay as written.
+  const sw = await loadScreenWords(orgId);
+  const articles = storedArticles.map((a) => (a.orgId === null ? sharedArticleInTradeWords(a, sw) : a));
 
   const helpful = feedback.filter((item) => item.rating === "HELPFUL").length;
   const notHelpful = feedback.filter((item) => item.rating === "NOT_HELPFUL").length;

@@ -287,7 +287,7 @@ export default async function JobCardsPage({
             className: "hidden md:table-cell",
             cell: (job) => (
               <span className="inline-flex items-center gap-1.5">
-                <DeviceIcon type={job.deviceType} />
+                <DeviceIcon type={sw.staged ? "OTHER" : job.deviceType} />
                 <span className="text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || (sw.staged ? sw.Item : "Device")}</span>
               </span>
             ),

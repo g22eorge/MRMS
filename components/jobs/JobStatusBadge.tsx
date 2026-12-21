@@ -70,10 +70,14 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
 };
 
 /** `label`: a trade stage's name to show in place of the status word (lib/trades). */
-export function JobStatusBadge({ status, label }: { status: JobStatus; label?: string }) {
+export function JobStatusBadge({ status, label, staged }: { status: JobStatus; label?: string; staged?: boolean }) {
   const key = normalizeJobStatus(status);
   // A trade stage speaks for itself; the repair status's help would name repairs.
-  const cfg = label ? { ...statusConfig[key], label, help: `Stage: ${label}.` } : statusConfig[key];
+  const cfg = label
+    ? { ...statusConfig[key], label, help: `Stage: ${label}.` }
+    : staged
+      ? { ...statusConfig[key], help: key === "CLOSED" ? "Job closed, not going ahead." : `Status: ${statusConfig[key].label}.` }
+      : statusConfig[key];
   return (
     <span
       title={cfg.help}

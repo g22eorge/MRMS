@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
@@ -9,6 +10,9 @@ import { planLabel } from "@/lib/plan-labels";
 export const metadata: Metadata = {
   title: "Terms of Service — Duukar",
   description: "Terms and conditions governing use of the Duukar platform.",
+  // Its own link preview words, not the site default's.
+  openGraph: { title: "Terms of Service — Duukar", description: "Terms and conditions governing use of the Duukar platform.", images: [DUUKAR_SHARE_IMAGE] },
+  twitter: { card: "summary_large_image", title: "Terms of Service — Duukar", description: "Terms and conditions governing use of the Duukar platform.", images: [DUUKAR_SHARE_IMAGE] },
   alternates: { canonical: "/terms" },
 };
 

@@ -257,7 +257,7 @@ export default async function WarrantyClaimsPage({
         }}
         clearHref={`/warranty?tab=${tab.key}${filters.cost ? `&cost=${filters.cost}` : ""}${branchQuery(branchView)}`}
         label="Search claims"
-        placeholder="Search client, device or job number"
+        placeholder={tradeBusiness ? "Search client, item or job number" : "Search client, device or job number"}
         phonePlaceholder="Search claims"
         navLabel="Filter claims"
         tabs={STATUS_TABS.map((t) => ({

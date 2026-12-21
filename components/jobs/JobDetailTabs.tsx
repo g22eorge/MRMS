@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { markMessagesReadAction, sendManualReplyAction, sendQuotationViaWhatsAppAction, sendInvoiceViaWhatsAppAction, sendJobCardViaWhatsAppAction, sendQuotationViaEmailAction, sendInvoiceViaEmailAction, sendJobCardViaEmailAction, updateJobAction, updateOneTimeExternalAssignmentAction, recordClientPaymentAction, recordTechnicianPayoutAction, generateJobDeliveryNoteAction } from "@/app/(app)/jobs/[id]/actions";
+import { markMessagesReadAction, sendManualReplyAction, sendQuotationViaWhatsAppAction, sendInvoiceViaWhatsAppAction, sendJobCardViaWhatsAppAction, sendQuotationViaEmailAction, sendInvoiceViaEmailAction, sendJobCardViaEmailAction, updateJobAction, updateOneTimeExternalAssignmentAction, recordClientPaymentAction, recordTechnicianPayoutAction, generateJobDeliveryNoteAction, clearCancelledBillAction } from "@/app/(app)/jobs/[id]/actions";
 import { CheckboxField, LineItemTotals } from "@/components/forms";
 import { DataTable } from "@/components/ui/DataTable";
 import { JobCompletionFlowModal } from "@/components/jobs/JobCompletionFlowModal";
@@ -719,6 +719,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   const setActive = (t: string) => setSegment(tabToSegment(t));
   const [savedSection, setSavedSection] = useState<string | null>(null);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [clearingBill, setClearingBill] = useState(false);
   // Live billing editor state so the VAT breakdown recomputes as you type/toggle
   // (before saving). Saved figures elsewhere still read from `job`.
   const [billInput, setBillInput] = useState<string>(job.clientBill != null ? String(job.clientBill) : "");
@@ -1279,7 +1280,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
-              <JobStatusBadge status={job.status} label={hereStage && job.status !== "CLOSED" ? hereStage.label : undefined} />
+              <JobStatusBadge status={job.status} label={hereStage && job.status !== "CLOSED" ? hereStage.label : undefined} staged={staged} />
               <span className="mono text-[0.8125rem] text-[var(--ink-muted)]">{docNo(job.jobNumber)}</span>
             </div>
             <h1 className="text-[1.375rem] font-black leading-tight tracking-tight text-[var(--ink)]">
@@ -1482,11 +1483,16 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/photos/${job.photos[0].id}`} alt={tradeWords ? tradeWords.item : "Device"} className="h-full w-full object-cover" />
               ) : (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                staged ? (
+                  // A trade's job is not a phone: a plain box for its item.
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="M3 8l9 5 9-5"/><line x1="12" y1="13" x2="12" y2="21"/></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                )
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-[0.875rem] font-bold text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || job.deviceType}</p>
+              <p className="text-[0.875rem] font-bold text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || (staged ? (tradeWords?.item ?? "Item") : job.deviceType)}</p>
               <p className="mt-0.5 text-[0.71875rem] leading-snug text-[var(--ink-muted)] [overflow-wrap:anywhere]">{previewText(job.issueDescription, 90)}</p>
             </div>
           </div>
@@ -2025,7 +2031,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           It also sits outside the repair-log form: this panel submits its own
           forms, and a form cannot be nested inside another. */}
       {segment === "work" && partsSlot ? (
-        <FoldSection always title="Parts used" open={openSections.includes("parts")}><div className={panelShellClass}>{partsSlot}</div></FoldSection>
+        <FoldSection always title={staged ? "Materials used" : "Parts used"} open={openSections.includes("parts")}><div className={panelShellClass}>{partsSlot}</div></FoldSection>
       ) : null}
 
       {segment === "work" ? (
@@ -2130,6 +2136,33 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   style={{ width: `${Math.min(100, clientBillValue > 0 ? (totalClientPaid / clientBillValue) * 100 : 0)}%` }}
                 />
               </div>
+            </div>
+          ) : null}
+
+          {/* A cancelled trade job still asking for money: a manager clears
+              the bill, as a manager's cancel does (lib/trades/cancel-credit). */}
+          {staged && job.status === "CLOSED" && clientBalanceDue > 0 && ["ADMIN", "OPS", "MANAGER", "OPERATIONS_MANAGER"].includes(role) ? (
+            // Not a form: this panel sits inside the job's own form.
+            <div className="dc-card flex flex-wrap items-center justify-between gap-3 p-3">
+              <p className="text-[0.8125rem] text-[var(--ink)]">
+                This job is cancelled, but its bill still asks for {formatMoney(clientBalanceDue, orgBaseCurrency)}.
+              </p>
+              <button
+                type="button"
+                disabled={clearingBill}
+                onClick={async () => {
+                  setClearingBill(true);
+                  const fd = new FormData();
+                  fd.set("jobId", job.id);
+                  const res = await clearCancelledBillAction(fd).catch(() => ({ ok: false, error: undefined }));
+                  setClearingBill(false);
+                  if (res.ok) toast.success("Bill cleared. What the client paid stays with them as credit.");
+                  else toast.error(res.error ?? "The bill could not be cleared.");
+                }}
+                className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] hover:bg-[var(--panel-strong)] disabled:opacity-60"
+              >
+                {clearingBill ? "Clearing" : "Clear the bill"}
+              </button>
             </div>
           ) : null}
 

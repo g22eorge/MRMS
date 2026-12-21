@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import Link from "next/link";
 
 import { SiteName } from "@/components/layout/SiteBrand";
@@ -10,6 +11,9 @@ import { DUUKAR_HOSTS } from "@/lib/visitor-count";
 export const metadata: Metadata = {
   title: "Privacy Policy — Duukar",
   description: "How Duukar collects, uses, and protects your personal data.",
+  // Its own link preview words, not the site default's.
+  openGraph: { title: "Privacy Policy — Duukar", description: "How Duukar collects, uses, and protects your personal data.", images: [DUUKAR_SHARE_IMAGE] },
+  twitter: { card: "summary_large_image", title: "Privacy Policy — Duukar", description: "How Duukar collects, uses, and protects your personal data.", images: [DUUKAR_SHARE_IMAGE] },
   alternates: { canonical: "/privacy" },
 };
 

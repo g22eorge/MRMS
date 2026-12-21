@@ -10,6 +10,7 @@ import {
   PaymentMethod,
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { creditCancelledTradeJob } from "@/lib/trades/cancel-credit";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
@@ -1695,4 +1696,27 @@ export async function sendAssessmentViaEmailAction(
     auditAction: "ASSESSMENT_SENT_EMAIL",
     auditDetail: { jobNumber: job?.jobNumber ?? "" },
   });
+}
+
+/**
+ * A cancelled trade job whose bill still asks for money: a manager clears it
+ * with the same credit a manager's cancel issues (lib/trades/cancel-credit).
+ * For jobs cancelled before that credit existed, or by a technician.
+ */
+export async function clearCancelledBillAction(formData: FormData): Promise<{ ok: boolean; error?: string }> {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
+  const jobId = String(formData.get("jobId") ?? "");
+  const job = await prisma.job.findFirst({ where: { id: jobId, orgId, status: "CLOSED" }, select: { id: true, jobNumber: true } });
+  if (!job) return { ok: false, error: "This job is not cancelled." };
+  const result = await creditCancelledTradeJob({ orgId, jobId: job.id, actorUserId: user.id });
+  if (result === "NOT_ALLOWED") return { ok: false, error: "Only a manager can clear a cancelled job's bill." };
+  if (result === "FAILED") return { ok: false, error: "The bill could not be cleared. Try again, or credit the invoice from Credit notes." };
+  if (result !== "CREDITED") return { ok: false, error: "This job has no open invoice to clear." };
+  revalidatePath(`/jobs/${job.jobNumber}`);
+  revalidatePath(`/jobs/${job.id}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+  return { ok: true };
 }

@@ -1,4 +1,5 @@
 import { loadOrgTrade, loadStatusWords } from "@/lib/trades/org-trade";
+import { loadOutsideWorkOwed } from "@/lib/finance/payables";
 import { getClientBill } from "@/lib/billing";
 import { getAppCurrency, normalizeCurrency, sumGroupsToBase } from "@/lib/currency";
 import { loadPayables, technicianAmountDue, TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
@@ -297,6 +298,8 @@ export async function loadAdminDashboardData(
       return { key: status, name: onPhase.length === 1 ? onPhase[0].label : statusLabel[status], value: statusCount.get(status) ?? 0 };
     });
   const staged = Boolean(tradeStages);
+  // A trade business's margin counts outside work still to be paid out.
+  const outsideWorkOwed = staged && orgId ? await loadOutsideWorkOwed(orgId, branch.branchId).catch(() => 0) : 0;
 
   // Sales funnel counts
   const leadCountMap = new Map<string, number>();
@@ -368,6 +371,7 @@ export async function loadAdminDashboardData(
     expensesValue,
     payablesValue,
     technicianPayoutsDue,
+    outsideWorkOwed,
     // Sales funnel
     leadFunnel,
     leadCountMap,

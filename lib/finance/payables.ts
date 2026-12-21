@@ -68,3 +68,24 @@ export async function loadTechnicianCostsDue(orgId: string, branchId?: string | 
   }
   return { total, count };
 }
+
+/**
+ * Outside work recorded on jobs that are not cancelled and not yet paid out,
+ * whatever their stage: a trade business's dashboard margin counts it, so
+ * a job in progress does not read as pure profit before its worker is paid.
+ */
+export async function loadOutsideWorkOwed(orgId: string, branchId?: string | null): Promise<number> {
+  const jobs = await prisma.job.findMany({
+    where: {
+      orgId,
+      ...(branchId ? { branchId } : {}),
+      externalPaid: false,
+      status: { not: "CLOSED" },
+      OR: [{ externalTechFee: { not: null } }, { externalTechBill: { not: null } }],
+    },
+    select: { id: true, externalTechFee: true, externalTechBill: true },
+  });
+  if (!jobs.length) return 0;
+  const paid = await getTechnicianPayoutTotalsByJobIds(jobs.map((job) => job.id), orgId);
+  return jobs.reduce((sum, job) => sum + technicianAmountDue({ ...job, externalPaid: false }, paid.get(job.id)?.paidAmount ?? 0), 0);
+}

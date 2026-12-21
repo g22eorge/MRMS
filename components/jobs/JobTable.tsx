@@ -354,7 +354,7 @@ export function JobTable({
       cell: (job) => (
         <Link href={`/jobs/${linkRef(job.jobNumber, job.id)}`} className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--panel-strong)] text-[var(--ink-muted)] [&_svg]:h-4 [&_svg]:w-4">
-            <DeviceIcon type={job.deviceType} />
+            <DeviceIcon type={staged ? "OTHER" : job.deviceType} />
           </span>
           <span className="min-w-0">
             <span className="block max-w-[12rem] truncate 2xl:max-w-[15rem] font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">
@@ -387,7 +387,7 @@ export function JobTable({
       key: "status",
       header: "Status",
       sortKey: "status",
-      cell: (job) => <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} />,
+      cell: (job) => <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} staged={staged} />,
     },
     ...(canSeeClient
       ? [{
@@ -607,7 +607,7 @@ export function JobTable({
                       )}
                     </p>
                     <div className="shrink-0">
-                      <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} />
+                      <JobStatusBadge status={job.status} label={job.stageLabel ?? undefined} staged={staged} />
                     </div>
                   </div>
                 </div>

@@ -469,6 +469,7 @@ export default async function JobDetailPage({
 
   const partsPanel = (
     <JobPartsPanel
+      staged={Boolean(orgTrade.stages)}
       jobId={job.id}
       locationId={stockLocation?.id ?? null}
       locationName={stockLocation?.name ?? null}

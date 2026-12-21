@@ -14,7 +14,7 @@ export const CARE_SHARE_IMAGE = {
 export const DUUKAR_SHARE_IMAGE = {
   url: "/share/duukar-home.jpg",
   ...SIZE,
-  alt: "Duukar: know where your shop's money is. The Duukar dashboard with today's revenue, the repair pipeline and jobs that need action.",
+  alt: "Duukar: know where your shop's money is. The Duukar dashboard with today's revenue, the job pipeline and jobs that need action.",
 };
 
 /** The card for one of Duukar's pages for a kind of business (app/(public)/for). */

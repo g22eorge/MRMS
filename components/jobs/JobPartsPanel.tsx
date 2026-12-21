@@ -37,6 +37,19 @@ type Props = {
   parts: JobPartOption[];
   lines: JobPartLine[];
   readOnly?: boolean;
+  /** A trade business: its jobs use materials, not fitted parts. */
+  staged?: boolean;
+};
+
+const REPAIR_WORDS = {
+  title: "Parts used", sub: "Taken from inventory as you fit each part.", choose: "Choose a part…", add: "Add part",
+  note: "Adding reserves the part; it leaves stock when you mark it fitted.", empty: "No parts recorded on this job yet.",
+  mark: "Mark fitted", done: "fitted, removed from stock", badge: "Fitted",
+};
+const TRADE_WORDS = {
+  title: "Materials used", sub: "Taken from stock as you use each one.", choose: "Choose a material…", add: "Add material",
+  note: "Adding reserves it; it leaves stock when you mark it used.", empty: "No materials recorded on this job yet.",
+  mark: "Mark used", done: "used, removed from stock", badge: "Used",
 };
 
 const rowClass = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] px-3 py-2.5";
@@ -49,7 +62,8 @@ const fieldClass = "rounded-lg border border-[var(--line)] bg-[var(--panel)] px-
  * out of stock for good. Both numbers are shown per line so a technician can
  * see which state a part is in without learning the vocabulary.
  */
-export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, readOnly }: Props) {
+export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, readOnly, staged }: Props) {
+  const w = staged ? TRADE_WORDS : REPAIR_WORDS;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [partId, setPartId] = useState("");
@@ -89,9 +103,9 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Parts used</p>
+        <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">{w.title}</p>
         <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-          Taken from inventory as you fit each part.
+          {w.sub}
         </p>
       </div>
 
@@ -116,7 +130,7 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                 className={`${fieldClass} w-full`}
                 required
               >
-                <option value="">Choose a part…</option>
+                <option value="">{w.choose}</option>
                 {parts.map((p) => (
                   <option key={p.id} value={p.id} disabled={p.qtyOnHand - p.qtyReserved <= 0}>
                     {p.name} · {p.sku} ({p.qtyOnHand - p.qtyReserved} available)
@@ -138,18 +152,17 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
               />
             </label>
             <SubmitButton variant="secondary" disabled={pending || !partId} pendingLabel="Adding…">
-              Add part
+              {w.add}
             </SubmitButton>
           </div>
           <p className="text-xs text-[var(--ink-muted)]">
-            Drawn from {locationName ?? "your stock location"}. Adding reserves the part; it leaves
-            stock when you mark it fitted.
+            Drawn from {locationName ?? "your stock location"}. {w.note}
           </p>
         </form>
       )}
 
       {lines.length === 0 ? (
-        <p className="text-sm text-[var(--ink-muted)]">No parts recorded on this job yet.</p>
+        <p className="text-sm text-[var(--ink-muted)]">{w.empty}</p>
       ) : (
         <div className="space-y-2">
           {reserved.map((line) => (
@@ -173,7 +186,7 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                     }}
                   >
                     <SubmitButton size="sm" disabled={pending} pendingLabel="Saving…">
-                      Mark fitted
+                      {w.mark}
                     </SubmitButton>
                   </form>
                   <form
@@ -199,10 +212,10 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                 <p className="truncate text-sm font-medium">
                   {line.quantity} × {line.name}
                 </p>
-                <p className="text-xs text-[var(--ink-muted)]">{line.sku} · fitted, removed from stock</p>
+                <p className="text-xs text-[var(--ink-muted)]">{line.sku} · {w.done}</p>
               </div>
               <span className="shrink-0 rounded-full bg-[var(--panel-strong)] px-2.5 py-1 text-xs font-medium">
-                Fitted
+                {w.badge}
               </span>
             </div>
           ))}
