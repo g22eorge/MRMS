@@ -78,3 +78,19 @@ test("keys saved plain before encryption are sealed by the startup pass", async 
   expect(raw?.atApiKey?.startsWith("enc:v1:")).toBe(true);
   expect((await getOrgWhatsAppConfig(second))?.atApiKey).toBe("old-plain-key");
 });
+
+test("a sealed key that cannot be opened is kept, not erased, when settings are saved again", async () => {
+  const { keepUnreadable } = await import("@/lib/org-whatsapp-config");
+  const { seal } = await import("@/lib/crypto/secret-box");
+  const saved = process.env.BETTER_AUTH_SECRET;
+  const sealedWithOldKey = seal("token-under-old-key");
+  process.env.BETTER_AUTH_SECRET = "a-different-secret-entirely-0123456789";
+  try {
+    expect(keepUnreadable(sealedWithOldKey, "")).toBe(sealedWithOldKey);
+    expect(keepUnreadable(sealedWithOldKey, null)).toBe(sealedWithOldKey);
+    expect(keepUnreadable(sealedWithOldKey, "enc:v1:new")).toBe("enc:v1:new");
+    expect(keepUnreadable("plain-old", "")).toBe("");
+  } finally {
+    process.env.BETTER_AUTH_SECRET = saved;
+  }
+});

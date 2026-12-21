@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { SignOutButton } from "@/components/shared/SignOutButton";
 import { confirmEmailCode, sendEmailCodeAgain, type EmailCheckState } from "./email-check-actions";
 
 function ConfirmButton() {
@@ -28,10 +29,15 @@ function SendAgainButton() {
 }
 
 /** Shown in onboarding until the new account proves it owns its email (lib/auth/sign-up-email-check.ts). */
-export function EmailCheckForm({ email, minutes, mailFailed }: { email: string; minutes: number; mailFailed: boolean }) {
+/** firstSend: why the page could not send a code on arrival, if it could not. */
+export function EmailCheckForm({ email, minutes, firstSend }: { email: string; minutes: number; firstSend: "wait" | "mail_failed" | null }) {
   const [checkState, confirm] = useActionState<EmailCheckState, FormData>(confirmEmailCode, {});
   const [sendState, sendAgain] = useActionState<EmailCheckState>(sendEmailCodeAgain, {});
-  const error = checkState.error ?? sendState.error ?? (mailFailed && !sendState.notice ? "The email did not go out. Send a new code." : undefined);
+  const arrival =
+    firstSend === "mail_failed" ? "The email did not go out. Send a new code."
+      : firstSend === "wait" ? "A code was sent a moment ago. Wait a minute, then send a new one."
+        : undefined;
+  const error = checkState.error ?? sendState.error ?? (sendState.notice ? undefined : arrival);
 
   return (
     <div className="space-y-5 rounded-xl border border-[var(--border)] bg-[var(--panel-strong)] p-6">
@@ -74,6 +80,11 @@ export function EmailCheckForm({ email, minutes, mailFailed }: { email: string; 
       <form action={sendAgain} className="text-center">
         <SendAgainButton />
       </form>
+
+      <div className="flex items-center justify-center gap-2 border-t border-[var(--border)] pt-4 text-sm text-[var(--ink-muted)]">
+        <span>Wrong email?</span>
+        <SignOutButton />
+      </div>
     </div>
   );
 }

@@ -28,14 +28,13 @@ export default async function OnboardingPage() {
   if (user && signUpEmailCheckOn()) {
     const account = await prisma.user.findUnique({ where: { id: user.id }, select: { emailVerified: true } });
     if (!account?.emailVerified) {
-      const mailFailed = (await hasLiveCode(user.id))
-        ? false
-        : !(await sendSignUpCode({ id: user.id, email: user.email, name: user.name })).sent;
+      const sent = (await hasLiveCode(user.id)) ? null : await sendSignUpCode({ id: user.id, email: user.email, name: user.name });
+      const firstSend = sent && !sent.sent ? sent.reason : null;
       return (
         <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-16">
           <div className="w-full max-w-md space-y-6">
             <h1 className="text-center text-2xl font-bold tracking-tight">Set up your business</h1>
-            <EmailCheckForm email={user.email} minutes={CODE_MINUTES} mailFailed={mailFailed} />
+            <EmailCheckForm email={user.email} minutes={CODE_MINUTES} firstSend={firstSend} />
           </div>
         </div>
       );

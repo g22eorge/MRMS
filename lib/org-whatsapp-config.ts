@@ -1,7 +1,7 @@
 import { EIS_ORG_ID } from "@/lib/org";
 import { Prisma } from "@prisma/client";
 
-import { isSealedWithCurrentKey, reseal, seal, unseal } from "@/lib/crypto/secret-box";
+import { isSealed, isSealedWithCurrentKey, reseal, seal, unseal } from "@/lib/crypto/secret-box";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -51,6 +51,18 @@ function openKey(orgId: string, field: string, stored: string | null): string | 
   } catch (error) {
     console.error(`[org-keys] could not open ${field} for org ${orgId}:`, error instanceof Error ? error.message : error);
     return stored === null ? null : "";
+  }
+}
+
+/** The stored value when it is sealed but cannot be opened and nothing new was typed; otherwise the new one. */
+export function keepUnreadable(stored: string | null, next: string | null): string | null {
+  if (next) return next;
+  if (!stored || !isSealed(stored)) return next;
+  try {
+    unseal(stored);
+    return next;
+  } catch {
+    return stored;
   }
 }
 
@@ -128,13 +140,18 @@ export async function saveOrgWhatsAppConfig(
     const holder = await prisma.orgWhatsAppConfig.findUnique({ where: { phoneNumberId }, select: { orgId: true } });
     if (holder && holder.orgId !== orgId) throw new WhatsAppNumberTaken();
   }
+  // A stored key that cannot be opened (the server's key changed) reads as
+  // empty, and the settings pages save back what they read. Saving that empty
+  // value would erase the sealed key for good, so it is kept instead: it opens
+  // again once the right key is back, and a newly typed key still replaces it.
+  const stored = await prisma.orgWhatsAppConfig.findUnique({ where: { orgId }, select: { accessToken: true, atApiKey: true } });
   const data = {
     businessNumber: config.businessNumber,
     phoneNumberId,
-    accessToken: seal(config.accessToken),
+    accessToken: keepUnreadable(stored?.accessToken ?? null, seal(config.accessToken)) ?? "",
     businessAccountId: config.businessAccountId || null,
     provider: config.provider,
-    atApiKey: seal(config.atApiKey ?? null),
+    atApiKey: keepUnreadable(stored?.atApiKey ?? null, seal(config.atApiKey ?? null)),
     atUsername: config.atUsername ?? null,
     atSenderId: config.atSenderId ?? null,
     smsFallback: config.smsFallback,

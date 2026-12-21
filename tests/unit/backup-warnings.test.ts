@@ -55,3 +55,10 @@ test("a restore test that has not run for over a week is named", () => {
   const status = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=ok\nrestore_at=20261201T020000Z");
   expect(backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now }).join(" ")).toContain("No restore test has passed in 19 days");
 });
+
+test("the restore test warning follows the service's own interval, and is quiet when the test is off", () => {
+  const monthly = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=ok\nrestore_at=20261201T020000Z\nrestore_every_days=30");
+  expect(backupWarnings({ newest: hoursAgo(2), status: monthly, remote: "offsite:b", now })).toEqual([]);
+  const off = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=off\nrestore_at=20261101T020000Z\nrestore_every_days=0");
+  expect(backupWarnings({ newest: hoursAgo(2), status: off, remote: "offsite:b", now })).toEqual([]);
+});

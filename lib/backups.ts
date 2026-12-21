@@ -83,6 +83,8 @@ export type BackupRunStatus = {
   /** The last restore test: ok, failed, or never. Null from a service older than the test. */
   restore: string | null;
   restoreAt: string | null;
+  /** How often the service tests a restore, in days (BACKUP_RESTORE_TEST_DAYS). */
+  restoreEveryDays: number | null;
 };
 
 /** Reads `at=… dump=… offsite=…` lines. Pure: the caller reads the file. */
@@ -100,6 +102,7 @@ export function parseBackupStatus(text: string | null | undefined): BackupRunSta
     offsiteEncrypted: values.get("offsite_encrypted") ?? null,
     restore: values.get("restore") ?? null,
     restoreAt: values.get("restore_at") || null,
+    restoreEveryDays: Number(values.get("restore_every_days")) > 0 ? Number(values.get("restore_every_days")) : null,
   };
 }
 
@@ -130,7 +133,9 @@ export function backupWarnings(input: { newest: Date | null; status: BackupRunSt
     out.push("The last restore test failed, so the newest backup may not bring the data back. Check the backup service's log.");
   } else if (input.status?.restore === "ok" && input.status.restoreAt) {
     const tested = stampToDate(input.status.restoreAt);
-    if (tested && now.getTime() - tested.getTime() > 9 * day) {
+    // Two days of slack past the service's own interval (7 unless set).
+    const allowed = ((input.status.restoreEveryDays ?? 7) + 2) * day;
+    if (tested && now.getTime() - tested.getTime() > allowed) {
       out.push(`No restore test has passed in ${Math.floor((now.getTime() - tested.getTime()) / day)} days.`);
     }
   }

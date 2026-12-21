@@ -125,7 +125,9 @@ while true; do
     fi
 
     # A backup nobody has restored is a hope, not a backup.
-    if [ "$BACKUP_RESTORE_TEST_DAYS" != "0" ] && [ "$(days_since_restore)" -ge "$BACKUP_RESTORE_TEST_DAYS" ]; then
+    if [ "$BACKUP_RESTORE_TEST_DAYS" = "0" ]; then
+      restore_state="off"
+    elif [ "$(days_since_restore)" -ge "$BACKUP_RESTORE_TEST_DAYS" ]; then
       if result="$(restore_check "$target")"; then
         restore_state="ok"
         log "restore test passed: ${result}"
@@ -143,8 +145,8 @@ while true; do
   # What the last run did, for Settings → Backups and the platform health
   # check: a failure was only ever written to this container's log, where
   # nobody looks (owner, 2026-12-20). Written whole, then moved into place.
-  printf 'at=%s\ndump=%s\noffsite=%s\noffsite_encrypted=%s\nrestore=%s\nrestore_at=%s\n' \
-    "$stamp" "$dump_state" "$offsite_state" "$offsite_encrypted" "$restore_state" "${restore_at:-}" > "${BACKUP_DIR}/backup-status.tmp" \
+  printf 'at=%s\ndump=%s\noffsite=%s\noffsite_encrypted=%s\nrestore=%s\nrestore_at=%s\nrestore_every_days=%s\n' \
+    "$stamp" "$dump_state" "$offsite_state" "$offsite_encrypted" "$restore_state" "${restore_at:-}" "$BACKUP_RESTORE_TEST_DAYS" > "${BACKUP_DIR}/backup-status.tmp" \
     && mv "${BACKUP_DIR}/backup-status.tmp" "${BACKUP_DIR}/backup-status.txt"
 
   deleted="$(find "$BACKUP_DIR" -name 'mrms-*.dump' -type f -mtime "+${BACKUP_KEEP_DAYS}" -print -delete | wc -l | tr -d ' ')"

@@ -442,7 +442,7 @@ restores the newest dump into a scratch database, `<db>_restore_check`, checks
 that it has the same tables as the live one and at least one business, and
 drops it. The live database is never touched. The result is written to
 `backup-status.txt` (`restore=ok|failed`, `restore_at=`) and Settings -> Backups
-warns when a test failed or none has passed for over nine days. Logs:
+warns when a test failed or none has passed within two days of its interval; 0 writes restore=off and no warning. Logs:
 `restore test passed` or `RESTORE TEST FAILED`.
 
 ### Restore drill — do this before you need it

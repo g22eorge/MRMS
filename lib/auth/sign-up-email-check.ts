@@ -55,7 +55,7 @@ export function parseStored(value: string): { hash: string; tries: number } | nu
   return { hash: value.slice(0, dot), tries };
 }
 
-export type CodeCheck = "ok" | "wrong" | "expired" | "too_many" | "none";
+export type CodeCheck = "ok" | "wrong" | "expired" | "too_many" | "none" | "slow_down";
 
 /** Pure comparison, so it can be tested without a database. */
 export function compareCode(
@@ -111,26 +111,37 @@ export async function hasLiveCode(userId: string): Promise<boolean> {
   return Boolean(parsed && parsed.tries < MAX_TRIES);
 }
 
-/** Check a typed code. On success the email is marked confirmed and the code removed. */
+/**
+ * Check a typed code. On success the email is marked confirmed and the code
+ * removed. Each try is claimed in the database before the code is compared, so
+ * many guesses sent at once still use up the five tries: only one of them can
+ * claim a given count, and the others are refused without being compared.
+ */
 export async function confirmSignUpCode(userId: string, typed: string): Promise<CodeCheck> {
+  const { checkRateLimit } = await import("@/lib/rate-limit");
+  const pace = await checkRateLimit(`signup-code-check:${userId}`, { limit: 10, windowMs: 60_000 });
+  if (!pace.allowed) return "slow_down";
+
   const { prisma } = await import("@/lib/prisma");
   const identifier = identifierFor(userId);
   const row = await prisma.verification.findFirst({ where: { identifier }, orderBy: { createdAt: "desc" } });
+  const parsed = row ? parseStored(row.value) : null;
+  if (!row || !parsed) return "none";
+  if (row.expiresAt.getTime() <= Date.now()) return "expired";
+  if (parsed.tries >= MAX_TRIES) return "too_many";
+
+  const claim = await prisma.verification.updateMany({
+    where: { id: row.id, value: row.value },
+    data: { value: `${parsed.hash}.${parsed.tries + 1}` },
+  });
+  if (claim.count !== 1) return "wrong";
+
   const result = compareCode(userId, typed, row);
   if (result === "ok") {
     await prisma.$transaction([
       prisma.user.update({ where: { id: userId }, data: { emailVerified: true } }),
       prisma.verification.deleteMany({ where: { identifier } }),
     ]);
-  } else if (result === "wrong" && row) {
-    const parsed = parseStored(row.value);
-    // Written only if no other try changed the row first; a lost count only ever favours caution.
-    if (parsed) {
-      await prisma.verification.updateMany({
-        where: { id: row.id, value: row.value },
-        data: { value: `${parsed.hash}.${parsed.tries + 1}` },
-      });
-    }
   }
   return result;
 }

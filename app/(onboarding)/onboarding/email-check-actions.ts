@@ -12,6 +12,7 @@ const REFUSALS: Record<string, string> = {
   expired: "That code has run out. Send a new one.",
   too_many: "Too many wrong tries. Send a new code.",
   none: "There is no code waiting. Send a new one.",
+  slow_down: "Too many tries in a minute. Wait a moment, then try again.",
 };
 
 export async function confirmEmailCode(_prev: EmailCheckState, formData: FormData): Promise<EmailCheckState> {

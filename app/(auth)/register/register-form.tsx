@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
@@ -10,8 +10,28 @@ import Link from "next/link";
 import Script from "next/script";
 
 /** Cloudflare's robot check, put on the page by its script (lib/auth/robot-check.ts). */
-type TurnstileApi = { reset: () => void };
+type TurnstileApi = {
+  render: (el: HTMLElement, options: { sitekey: string; theme?: string }) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+};
 const turnstile = () => (globalThis as { turnstile?: TurnstileApi }).turnstile;
+
+/**
+ * The page's security policy lets Cloudflare's script run only when /register
+ * itself was the page the browser loaded (next.config.ts). Arriving by an
+ * in-app link keeps the previous page's policy, which blocks the check, so the
+ * page loads itself once more.
+ */
+function loadedAsRegisterPage(): boolean {
+  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  if (!entry) return true;
+  try {
+    return new URL(entry.name).pathname === "/register";
+  } catch {
+    return true;
+  }
+}
 
 /** The sign-in library's refusals in plain words; the app's own refusals as they are. */
 const LIBRARY_REFUSALS: Record<string, string> = {
@@ -32,6 +52,28 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const robotBox = useRef<HTMLDivElement>(null);
+  const robotWidget = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (robotCheckSiteKey && !loadedAsRegisterPage()) window.location.reload();
+  }, [robotCheckSiteKey]);
+
+  // Drawn by hand, not by the script's own page scan, so it draws again when
+  // the form is shown a second time without the script loading again.
+  const drawRobotCheck = useCallback(() => {
+    const api = turnstile();
+    if (!api || !robotCheckSiteKey || !robotBox.current || robotWidget.current) return;
+    robotWidget.current = api.render(robotBox.current, { sitekey: robotCheckSiteKey, theme: "dark" });
+  }, [robotCheckSiteKey]);
+
+  useEffect(() => {
+    drawRobotCheck();
+    return () => {
+      if (robotWidget.current) turnstile()?.remove(robotWidget.current);
+      robotWidget.current = null;
+    };
+  }, [drawRobotCheck]);
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -69,7 +111,7 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
       if (error) {
         toast.error(signUpRefusal(error));
         // Each answer works once; a new try needs a new check.
-        turnstile()?.reset();
+        if (robotWidget.current) turnstile()?.reset(robotWidget.current);
         return;
       }
 
@@ -156,8 +198,8 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
 
       {robotCheckSiteKey ? (
         <>
-          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
-          <div className="cf-turnstile" data-sitekey={robotCheckSiteKey} data-theme="dark" />
+          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={drawRobotCheck} />
+          <div ref={robotBox} />
         </>
       ) : null}
 
