@@ -7,6 +7,7 @@ import Image from "next/image";
 // Imported, not named by path: the address then changes with the picture, so a
 // retaken screenshot is never hidden behind a browser's or the server's saved copy.
 import dashboardShot from "@/public/landing/dashboard.png";
+import tradesDashboardShot from "@/public/landing/dashboard-trades.png";
 import phoneShot from "@/public/landing/phone.png";
 import portalShot from "@/public/landing/portal.png";
 import Link from "next/link";
@@ -540,9 +541,11 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
         </div>
         <div className="dl-shot">
           <Image
-            src={dashboardShot} priority
+            src={many ? tradesDashboardShot : dashboardShot} priority
             sizes="(min-width: 64rem) 680px, 100vw"
-            alt="The Duukar dashboard: today's revenue, the job pipeline, jobs that need action and the money position"
+            alt={many
+              ? "The Duukar dashboard of a furniture workshop: today's revenue, its own job stages, cash this month and the money position"
+              : "The Duukar dashboard: today's revenue, the job pipeline, jobs that need action and the money position"}
           />
         </div>
       </section>
