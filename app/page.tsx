@@ -18,6 +18,7 @@ import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
 import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import { TRADE_TEMPLATES } from "@/lib/trades/templates";
+import { tradesOfferedAtSignUp } from "@/lib/trades/release";
 import { tradeLook, type IconShape } from "@/lib/trades/look";
 import { TradeIcon } from "@/components/trades/TradeIcon";
 import "./landing.css";
@@ -25,8 +26,17 @@ import "./landing.css";
 // Reads the live session and request headers; never prerender.
 export const dynamic = "force-dynamic";
 
+// The many-trades words show only once trades besides repair are Live
+// (lib/trades/release): until then the page reads as it did.
 const COMMERCIAL_DESCRIPTION =
+  "Know what you sold, what you are owed and what is stuck. Sales, stock, repairs, invoices and expenses in one place, on your phone. Made in Kampala.";
+const TRADES_DESCRIPTION =
   "Job and business software for every trade. Garages, printers, tailors, installers, repair shops and more track each job in their own stages, with sales, stock, invoices and expenses in one place. Made in Kampala.";
+
+/** The trades offered at sign up besides repair, for the landing page. */
+async function liveTrades() {
+  return (await tradesOfferedAtSignUp().catch(() => [])).filter((t) => t.key !== "repair");
+}
 
 // Structured data that tells search engines what each home page is.
 // The shop's @id matches the business on www.eagleinfosolutions.com, so
@@ -78,9 +88,11 @@ const ldJson = (data: object) => ({ __html: JSON.stringify(data).replace(/</g, "
 
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
+    const many = (await liveTrades()).length > 0;
+    const description = many ? TRADES_DESCRIPTION : COMMERCIAL_DESCRIPTION;
     return {
-      title: "Duukar: job, sales and stock software for every trade, made in Uganda",
-      description: COMMERCIAL_DESCRIPTION,
+      title: many ? "Duukar: job, sales and stock software for every trade, made in Uganda" : "Duukar: shop, stock and repair software made in Uganda",
+      description,
       // The app-wide base is the repair shop's address, which made a shared
       // Duukar link point at the shop's site and show the shop's picture.
       metadataBase: new URL(commercialOrigin()),
@@ -89,7 +101,7 @@ export async function generateMetadata(): Promise<Metadata> {
       // about repairs first.
       openGraph: {
         title: "Duukar",
-        description: COMMERCIAL_DESCRIPTION,
+        description,
         url: "/",
         siteName: "Duukar",
         type: "website",
@@ -98,7 +110,7 @@ export async function generateMetadata(): Promise<Metadata> {
       twitter: {
         card: "summary_large_image",
         title: "Duukar",
-        description: COMMERCIAL_DESCRIPTION,
+        description,
         images: [DUUKAR_SHARE_IMAGE],
       },
     };
@@ -256,7 +268,7 @@ const REPAIR_FLOW = ["Received", "Diagnosing", "Awaiting approval", "In repair",
 const WRENCH: readonly IconShape[] = [
   { el: "path", d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" },
 ];
-const SHOWN_TRADES = TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key]).map((t) => {
+const shownTrades = (live: readonly { key: string }[]) => TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key] && (t.key === "repair" || live.some((l) => l.key === t.key))).map((t) => {
   const look = tradeLook(t.key);
   const flow = t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW;
   // Long flows show their start and their end: the middle is the trade's own.
@@ -477,7 +489,12 @@ async function PricingPlans() {
  * nobody had measured. Styles are app/landing.css, scoped to this
  * page so the app's own system is untouched.
  */
-function DuukarSaasLanding() {
+function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: boolean }[] }) {
+  // Trades beyond repair show only once they are Live; until then the page
+  // reads as it did.
+  const many = live.length > 0;
+  const trades = shownTrades(live);
+  const typedTrades = live.some((t) => t.custom);
   return (
     <main className="duuka-landing">
       <script type="application/ld+json" dangerouslySetInnerHTML={ldJson(DUUKAR_LD)} />
@@ -497,12 +514,23 @@ function DuukarSaasLanding() {
 
       <section className="dl-container dl-hero">
         <div>
-          <p className="dl-hero__kicker">For every trade that takes on jobs</p>
-          <h1>Run every job and every shilling in one place.</h1>
-          <p className="dl-hero__lead">
-            Garages, printers, tailors, installers, repair shops and more. Each trade gets its own stages, words and documents,
-            with your sales, stock and money beside them, on your phone.
-          </p>
+          {many ? (
+            <>
+              <p className="dl-hero__kicker">For every trade that takes on jobs</p>
+              <h1>Run every job and every shilling in one place.</h1>
+              <p className="dl-hero__lead">
+                Garages, printers, tailors, installers, repair shops and more. Each trade gets its own stages, words and documents,
+                with your sales, stock and money beside them, on your phone.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Know where your shop&apos;s money is.</h1>
+              <p className="dl-hero__lead">
+                What you sold, what you are owed, what is running low and which jobs are stuck. All in one place, on your phone.
+              </p>
+            </>
+          )}
           <div className="dl-actions">
             <Link href="/register" className="dl-btn">
               Create Workspace
@@ -528,12 +556,15 @@ function DuukarSaasLanding() {
             ))}
           </ul>
           <p className="dl-small dl-muted">
-            Built for workshops, studios, service centres, installers, agents, retail shops and wholesalers. Any team that takes on jobs, sells or stocks.
+            {many
+              ? "Built for workshops, studios, service centres, installers, agents, retail shops and wholesalers. Any team that takes on jobs, sells or stocks."
+              : "Built for retail shops, service centres, wholesalers, clinics, workshops — any team that sells, stocks, or serves."}
           </p>
         </div>
       </section>
 
-      {/* ── Trades: each one with its own stages, read from the templates ── */}
+      {/* ── Trades: each Live one with its own stages, read from the templates ── */}
+      {many ? (
       <section className="dl-container dl-section">
         <div className="dl-section__grid">
           <div>
@@ -544,7 +575,7 @@ function DuukarSaasLanding() {
               same for everyone.
             </p>
             <ul className="dl-section__body dl-trades">
-              {SHOWN_TRADES.map((t) => (
+              {trades.map((t) => (
                 <li key={t.key} className="dl-trade" style={{ ["--dl-trade" as string]: t.accent }}>
                   <span className="dl-trade__icon"><TradeIcon shapes={t.icon} size={22} /></span>
                   <p className="dl-trade__name">{t.name}</p>
@@ -556,6 +587,7 @@ function DuukarSaasLanding() {
                   {t.more > 0 ? <p className="dl-trade__more">and {t.more} more {t.more === 1 ? "stage" : "stages"} in between</p> : null}
                 </li>
               ))}
+              {typedTrades ? (
               <li className="dl-trade dl-trade--own">
                 <span className="dl-trade__icon"><TradeIcon shapes={[{ el: "path", d: "M12 5v14M5 12h14" }]} size={22} /></span>
                 <p className="dl-trade__name">Your trade is not listed?</p>
@@ -564,6 +596,7 @@ function DuukarSaasLanding() {
                   sharper as businesses like yours use it.
                 </p>
               </li>
+              ) : null}
             </ul>
             <div className="dl-actions">
               <Link href="/register" className="dl-btn">
@@ -574,6 +607,7 @@ function DuukarSaasLanding() {
           <p className="dl-section__name">Trades</p>
         </div>
       </section>
+      ) : null}
 
       {/* ── The problems it solves, in a shop owner's words ── */}
       <section className="dl-container dl-section">
@@ -754,12 +788,24 @@ function DuukarSaasLanding() {
       <section className="dl-container dl-section">
         <div className="dl-section__grid">
           <div>
-            <h2>Proven in a working shop, made for every trade</h2>
-            <p className="dl-section__intro">
-              Duukar is made in Kampala by people who run a service business here. We book in jobs, sell at the counter and
-              send invoices on it every day. That same engine now carries each trade in its own words, so a garage, a print
-              studio or a tailor works the way their trade really works.
-            </p>
+            {many ? (
+              <>
+                <h2>Proven in a working shop, made for every trade</h2>
+                <p className="dl-section__intro">
+                  Duukar is made in Kampala by people who run a service business here. We book in jobs, sell at the counter and
+                  send invoices on it every day. That same engine now carries each trade in its own words, so a garage, a print
+                  studio or a tailor works the way their trade really works.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>We run our own repair shop on it</h2>
+                <p className="dl-section__intro">
+                  Duukar is made in Kampala by people who run a device repair shop here. We book in repairs, sell at the counter
+                  and send invoices on it every day, so it is built around how a shop really works.
+                </p>
+              </>
+            )}
             <div className="dl-actions">
               <TalkToSales />
               <span className="dl-small dl-muted">Ask us anything. We will help you set it up.</span>
@@ -815,7 +861,7 @@ export default async function Page() {
   if (session?.user) redirect("/dashboard");
   const isSaasLanding = isCommercialHost((await headers()).get("host"));
 
-  if (isSaasLanding) return <DuukarSaasLanding />;
+  if (isSaasLanding) return <DuukarSaasLanding live={await liveTrades()} />;
 
   const WA_LINK =
     "https://wa.me/256772006344?text=Hi%20Eagle%20Info%2C%20I%20have%20a%20device%20I%20need%20repaired.";

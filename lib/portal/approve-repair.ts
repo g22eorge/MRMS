@@ -90,6 +90,11 @@ async function moveToRepair(
   const step = trade?.stages ? approvalStepFor(trade.stages, [currentStage(trade.stages, { status: "AWAITING_APPROVAL", stageKey: job.stageKey })?.key ?? ""], { status: "AWAITING_APPROVAL", stageKey: job.stageKey }) : null;
   const to: JobStatus = step ? (step.next.phase as JobStatus) : "IN_REPAIR";
   const data: Record<string, unknown> = await jobTransitionFields(orgId, { ...job, status: "AWAITING_APPROVAL" }, to);
+  if (trade?.stages && !step) {
+    // No stage follows the approval in this list: the job goes on by its
+    // status, not left on the approval stage.
+    data.stageKey = null;
+  }
   if (step) {
     data.stageKey = step.next.key;
     // A move to a stage on the same status still records the client's yes.

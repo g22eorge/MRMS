@@ -28,7 +28,9 @@ export type Suggestion = { field: string; fingerprint: string; value: unknown };
 const PRIVATE = /(https?:|www\.|@|\.com\b|\.ug\b|\d{4,})/i;
 
 function usable(text: string, max: number): boolean {
-  return Boolean(text.trim()) && text.length <= max && !PRIVATE.test(text);
+  // Digits split by spaces, dots or dashes ("0772 006 344") are still a number.
+  const joined = text.replace(/(\d)[\s.\-()]+(?=\d)/g, "$1");
+  return Boolean(text.trim()) && text.length <= max && !PRIVATE.test(text) && !PRIVATE.test(joined);
 }
 
 function plain(text: string): string {

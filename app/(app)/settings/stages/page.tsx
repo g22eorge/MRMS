@@ -106,7 +106,17 @@ async function saveStagesAction(formData: FormData) {
 async function resetStagesAction() {
   "use server";
   const { user, orgId } = await adminSession();
-  await prisma.orgJobStage.deleteMany({ where: { orgId } });
+  const trade = await loadOrgTrade(orgId);
+  // Open jobs on a stage the trade's own list does not have go back to the
+  // trade's stage for their status, so none is left on a stage that is gone.
+  const ownKeys = (trade.template.stages ?? []).map((s) => s.key);
+  await prisma.$transaction([
+    prisma.job.updateMany({
+      where: { orgId, stageKey: { notIn: ownKeys }, NOT: { stageKey: null }, status: { notIn: ["COMPLETED", "DELIVERED", "CLOSED"] } },
+      data: { stageKey: null },
+    }),
+    prisma.orgJobStage.deleteMany({ where: { orgId } }),
+  ]);
   await writeSystemAuditEvent({
     orgId,
     actorUserId: user.id,

@@ -45,6 +45,15 @@ describe("suggestions from a business's settings", () => {
     expect(out).toEqual([]);
   });
 
+  it("leaves out a phone number written with spaces or dashes", () => {
+    const out = suggestionsFrom(shared, {
+      words: { ...shared.words, messages: { booked: "Call 077 200 63 44 for your {item}.", ready: "Ring 077-200-634" } },
+      stages: shared.stages,
+      intakeFields: null,
+    });
+    expect(out).toEqual([]);
+  });
+
   it("puts an added stage after the last stage of its group", () => {
     const next = applySuggestion(shared, { field: "stage.add", value: { label: "Editing", clientLabel: "Being edited", phase: "IN_REPAIR" } })!;
     const at = next.stages.findIndex((s) => s.label === "Editing");
