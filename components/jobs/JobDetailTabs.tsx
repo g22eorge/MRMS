@@ -1144,7 +1144,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
       Boolean(oneTimeExternal)
     );
   const oneTimeStatusOptions: Array<{ value: JobStatus; label: string }> = [
-    { value: "REFERRED", label: "Sent to another technician" },
+    { value: "REFERRED", label: `Sent to another ${workerWord}` },
     { value: "COMPLETED", label: "Completed" },
   ];
 
@@ -1807,7 +1807,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   id="diagnosisNotes"
                   name="diagnosisNotes"
                   defaultValue={job.diagnosisNotes ?? ""}
-                  placeholder="Internal diagnosis notes"
+                  placeholder={staged ? "Internal notes" : "Internal diagnosis notes"}
                   className={areaClass}
                 />
               </div>
@@ -1823,7 +1823,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   id="externalDiagnosis"
                   name="externalDiagnosis"
                   defaultValue={job.externalDiagnosis ?? ""}
-                  placeholder="Outside technician's diagnosis"
+                  placeholder={staged ? `${outsideWord}'s notes` : "Outside technician's diagnosis"}
                   className={areaClass}
                 />
               </div>
@@ -1890,7 +1890,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 toast.error(res.error);
                 return;
               }
-              toast.success("One-time external technician saved");
+              toast.success(staged ? `One-time ${outsideWord.toLowerCase()} saved` : "One-time external technician saved");
               acceptFreshTimestamp(res);
               setSavedSection("oneTimeExternal");
               router.refresh();
@@ -1917,7 +1917,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="f-technicianName" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Technician name *</label>
+                  <label htmlFor="f-technicianName" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{Worker} name *</label>
                   <input id="f-technicianName" name="technicianName" required defaultValue={oneTimeExternal?.technicianName ?? ""} className={fieldClass} />
                 </div>
                 <div>
@@ -1925,7 +1925,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   <input id="f-phone" name="phone" required defaultValue={oneTimeExternal?.phone ?? ""} className={fieldClass} />
                 </div>
                 <div>
-                  <label htmlFor="f-agreedRepairCost" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Agreed repair cost</label>
+                  <label htmlFor="f-agreedRepairCost" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Agreed cost" : "Agreed repair cost"}</label>
                   <input id="f-agreedRepairCost" name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
                 </div>
                 <div>
@@ -1972,7 +1972,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <label htmlFor="f-instructions" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Notes / diagnosis / work instructions</label>
+                    <label htmlFor="f-instructions" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Notes and work instructions" : "Notes / diagnosis / work instructions"}</label>
                     <textarea id="f-instructions" name="instructions" defaultValue={oneTimeExternal?.instructions ?? ""} className={areaClass} />
                   </div>
                   <div className="sm:col-span-2">
@@ -2058,7 +2058,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             {savedSection === "repair" ? <p className="text-center text-xs text-[var(--accent)]">✓ Saved</p> : null}
           </div>
           ) : (
-            <p className="text-xs text-[var(--ink-muted)]">Written by the technician. You can read it here.</p>
+            <p className="text-xs text-[var(--ink-muted)]">Written by the {workerWord}. You can read it here.</p>
           )}
         </form>
         </FoldSection>
@@ -2092,7 +2092,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               { label: "Amount paid",  value: formatMoney(totalClientPaid, orgBaseCurrency),  tone: "text-emerald-600" },
               { label: "Balance due",  value: formatMoney(clientBalanceDue, orgBaseCurrency), tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
               { label: repairCostLabel, value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
-              { label: "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
+              { label: staged ? `${Worker} paid` : "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
               { label: "Margin",       value: formatMoney(clientBillValue - technicianCost, orgBaseCurrency), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
             ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
               <div key={label} className="bg-[var(--panel)] px-3 py-2.5">
@@ -2174,7 +2174,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 />
               ) : null}
               {clientBillValue > 0 && technicianCost > 0 && clientBillValue < technicianCost ? (
-                <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600">Warning: amount charged to client is lower than technician cost.</p>
+                <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600">Warning: amount charged to client is lower than {workerWord} cost.</p>
               ) : null}
               <div className="space-y-2 pt-1">
                 <SubmitButton bare disabled={isFinancialPending || (isTerminal && !canManageFinancials)}
@@ -2428,7 +2428,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               </div>
               <div className="space-y-3 p-3">
                 {technicianCost > 0 && technicianPaid > technicianCost ? (
-                  <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-600">Warning: technician payout is higher than technician cost.</p>
+                  <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-600">Warning: {workerWord} payout is higher than {workerWord} cost.</p>
                 ) : null}
                 {showPayoutForm ? (
                   <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-3">
@@ -2460,7 +2460,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                         <textarea id="f-payout_note" name="payout_note" placeholder="Optional notes" className={`${fieldClass} min-h-[60px]`} />
                       </div>
                       <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-                        <input type="checkbox" name="payout_confirmOverpayment" value="true" /> Confirm payout higher than technician cost
+                        <input type="checkbox" name="payout_confirmOverpayment" value="true" /> Confirm payout higher than {workerWord} cost
                       </label>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -2482,7 +2482,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                             startFinancialTransition(async () => {
                               const res = await recordTechnicianPayoutAction(fd);
                               if (res.error) { toast.error(res.error); return; }
-                              toast.success("Technician payout recorded");
+                              toast.success(`${Worker} payout recorded`);
                               acceptFreshTimestamp(res);
                               setShowPayoutForm(false);
                               router.refresh();
@@ -2500,7 +2500,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   className="overflow-hidden rounded-lg border border-[var(--line)]"
                   rows={technicianPayouts}
                   getRowKey={(payout) => payout.id}
-                  empty="No technician payouts recorded yet."
+                  empty={`No ${workerWord} payouts recorded yet.`}
                   columns={[
                     { key: "date", header: "Date", cell: (payout) => formatUtcDateTime(payout.paidAt) },
                     { key: "method", header: "Method", cell: (payout) => prettyEnum(payout.method) },

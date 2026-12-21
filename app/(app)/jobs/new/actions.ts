@@ -157,7 +157,16 @@ export async function createJobAction(
     }
     const devices = parsedDevices.devices;
     const serials = devices.map((device) => sanitizeOptionalText(device.serialOrImei));
-    if (devices.some((_, i) => repeatsSerial(serials, i))) return { error: "Two of the devices have the same serial number or IMEI." };
+    if (devices.some((_, i) => repeatsSerial(serials, i))) {
+      // A trade names its own identifier: a plate, a bill of lading.
+      const trade = await loadOrgTrade(orgId);
+      const idField = trade.template.identifierField ? trade.template.intakeFields?.find((f) => f.key === trade.template.identifierField) : undefined;
+      return {
+        error: trade.stages
+          ? `Two of the ${trade.template.words.items} have the same ${(idField?.label ?? "number").toLowerCase()}.`
+          : "Two of the devices have the same serial number or IMEI.",
+      };
+    }
     const dateProblem = receivedDateProblem(parsed.data.receivedAt);
     if (dateProblem) return { error: dateProblem };
     const receivedAt = parsed.data.receivedAt ? new Date(parsed.data.receivedAt) : new Date();

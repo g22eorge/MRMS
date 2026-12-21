@@ -26,7 +26,7 @@ const METHOD_LABEL: Record<string, string> = {
 const VISIT_LABEL: Record<string, string> = {
   COLLECTION: "Collection",
   DELIVERY: "Delivery",
-  ONSITE_REPAIR: "On-site repair",
+  ONSITE_REPAIR: "On-site work",
   ASSESSMENT: "Assessment",
   FOLLOWUP: "Follow-up",
 };

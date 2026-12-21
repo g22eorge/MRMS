@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { tradeWordsFor } from "@/lib/trades/words";
 import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -92,6 +93,7 @@ export default async function TechniciansPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   const statusOptionLabel = staffStatusWords(org.tradeKey);
   const words = tradeWordsFor(org.tradeKey);
   const filters = await searchParams;
@@ -322,7 +324,7 @@ export default async function TechniciansPage({
           { key: "active", label: "Active jobs", value: assignedCount, sub: "Assigned and still open", tone: "accent", muted: assignedCount === 0 },
           // "Approved": the client agreed and the repair is under way. It was "Ready
           // to finish", beside the status "Ready" for pickup (AL3a).
-          { key: "ready", label: "Approved", value: readyCount, sub: "Client agreed, in repair", tone: "good", muted: readyCount === 0 },
+          { key: "ready", label: "Approved", value: readyCount, sub: sw.staged ? "Client agreed, under way" : "Client agreed, in repair", tone: "good", muted: readyCount === 0 },
           { key: "overdue", label: "Overdue", value: overdueCount, sub: `Past the promised time, or over ${OVERDUE_FALLBACK_DAYS} days`, tone: "crit", muted: overdueCount === 0 },
         ]}
       />
@@ -386,7 +388,7 @@ export default async function TechniciansPage({
               name="q"
               defaultValue={filters.q}
               aria-label="Search jobs"
-              placeholder="Search job number or device"
+              placeholder={`Search job number or ${sw.item}`}
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </form>
@@ -498,7 +500,7 @@ export default async function TechniciansPage({
             },
             {
               key: "device",
-              header: "Device",
+              header: sw.Item,
               cell: (job) => (
                 <div className="min-w-0 max-w-[18rem]">
                   <Link

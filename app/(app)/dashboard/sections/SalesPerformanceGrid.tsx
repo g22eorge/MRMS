@@ -35,6 +35,7 @@ export function SalesPerformanceGrid({
   invoicesCount,
   quotedJobs,
   readyPickup,
+  worksLabel = "Repairs",
 }: {
   /** Reports opens only for those who see the accounts summary. */
   showReportLink?: boolean;
@@ -52,6 +53,8 @@ export function SalesPerformanceGrid({
   invoicesCount: number;
   quotedJobs: Array<{ id: string; jobNumber: string; clientBill: number | null; client: { fullName: string; organization: string | null } | null; receivedAt: Date }>;
   readyPickup: number;
+  /** What the business calls its jobs: "Repairs", or "Jobs" for another trade. */
+  worksLabel?: string;
 }) {
   return (
     <div className="grid gap-3 lg:grid-cols-2">
@@ -117,9 +120,9 @@ export function SalesPerformanceGrid({
         <section className="dc-card px-3 py-2.5">
           <p className="mb-3 text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Money Received by Channel MTD</p>
           {[
-            { label: "Repairs",           amount: repairRevenueMtd,                    color: "bg-sky-500",    textColor: "text-sky-600",    count: `${wonMtd} jobs completed` },
+            { label: worksLabel,           amount: repairRevenueMtd,                    color: "bg-sky-500",    textColor: "text-sky-600",    count: `${wonMtd} jobs completed` },
             { label: "POS Sales",         amount: posRevenueMtd,                       color: "bg-[var(--accent)]", textColor: "text-[var(--accent)]", count: `${salesCount} sales` },
-            { label: "Other Invoices",    amount: invoiceRevenueMtd,                   color: "bg-emerald-500",textColor: "text-emerald-600",count: `${invoicesCount} invoices paid on, repairs included` },
+            { label: "Other Invoices",    amount: invoiceRevenueMtd,                   color: "bg-emerald-500",textColor: "text-emerald-600",count: `${invoicesCount} invoices paid on, ${worksLabel.toLowerCase()} included` },
           ].map(ch => {
             const pct = totalRevenueMtd > 0 ? Math.round((ch.amount / totalRevenueMtd) * 100) : 0;
             return (

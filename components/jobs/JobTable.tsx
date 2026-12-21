@@ -455,7 +455,7 @@ export function JobTable({
     ...(canSeeCost
       ? [{
           key: "cost",
-          header: showClientFacingCostOnly ? "Balance" : "Outside repair cost",
+          header: showClientFacingCostOnly ? "Balance" : staged ? "Outside work cost" : "Outside repair cost",
           align: "right" as const,
           // The header may wrap: on one line it was the widest column and,
           // with the job number kept whole, pushed the table 15px past its
@@ -489,7 +489,7 @@ export function JobTable({
         rows={jobs}
         getRowKey={(job) => job.id}
         columns={columns}
-        empty="No repairs found"
+        empty={staged ? "No jobs found" : "No repairs found"}
         pagination={
           hasPagination
             ? {

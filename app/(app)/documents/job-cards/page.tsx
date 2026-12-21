@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
@@ -80,6 +81,7 @@ export default async function JobCardsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   if (!pageAdmits("/documents/job-cards", user)) redirect("/dashboard");
   await requireModule(OrgModule.JOBS);
 
@@ -220,7 +222,7 @@ export default async function JobCardsPage({
         }
         kpis={[
           { label: "Showing", value: total, sub: "job cards" },
-          { label: "In repair", value: byStatus.IN_REPAIR ?? 0, sub: "active repairs" },
+          { label: sw.staged ? "In progress" : "In repair", value: byStatus.IN_REPAIR ?? 0, sub: `active ${sw.works}` },
           { label: "Ready pickup", value: byStatus.READY_FOR_PICKUP ?? 0, sub: "awaiting collection", tone: (byStatus.READY_FOR_PICKUP ?? 0) > 0 ? "good" as const : "neutral" as const },
           { label: "Awaiting approval", value: byStatus.AWAITING_APPROVAL ?? 0, sub: "need decision", tone: (byStatus.AWAITING_APPROVAL ?? 0) > 0 ? "warn" as const : "neutral" as const },
         ]}
@@ -232,7 +234,7 @@ export default async function JobCardsPage({
         hidden={{ status: statusFilter ?? "", period: periodFilter !== "all" ? periodFilter : "" }}
         clearHref={listHref("/documents/job-cards", listQuery, { q: "" })}
         label="Search job cards"
-        placeholder="Search job #, client, device…"
+        placeholder={`Search job #, client, ${sw.item}…`}
         phonePlaceholder="Search job cards"
         navLabel="Status"
         tabs={[
@@ -280,13 +282,13 @@ export default async function JobCardsPage({
           },
           {
             key: "device",
-            header: "Device",
+            header: sw.staged ? sw.Item : "Device",
             headerClassName: "hidden md:table-cell",
             className: "hidden md:table-cell",
             cell: (job) => (
               <span className="inline-flex items-center gap-1.5">
                 <DeviceIcon type={job.deviceType} />
-                <span className="text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || "Device"}</span>
+                <span className="text-[var(--ink)]">{shownDeviceName(job.brand, job.model) || (sw.staged ? sw.Item : "Device")}</span>
               </span>
             ),
           },
@@ -314,7 +316,7 @@ export default async function JobCardsPage({
               </span>
               <span className="mt-1 block text-[0.8125rem] font-medium text-[var(--ink)] [overflow-wrap:anywhere]">{clientDisplayName(job.client)}</span>
               <span className="block text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
-                {shownDeviceName(job.brand, job.model) || "Device"}, received {formatEATDate(job.receivedAt)}
+                {shownDeviceName(job.brand, job.model) || (sw.staged ? sw.Item : "Device")}, received {formatEATDate(job.receivedAt)}
               </span>
             </Link>
             {/* Outside the row link, so a tap dials instead of opening the job. */}

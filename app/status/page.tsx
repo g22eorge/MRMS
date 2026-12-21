@@ -4,13 +4,27 @@ import type { Metadata } from "next";
 import { clientTabTitle } from "@/lib/client-tab-title";
 import { normalizeJobNumberInput, statusPathFor } from "@/lib/public-status-access";
 import { unlockJobStatus } from "@/lib/public-status-unlock";
+import { headers } from "next/headers";
+import { isCommercialHost } from "@/lib/commercial-domain";
+
+/**
+ * Duukar serves every trade, so its address says "job"; the repair shop's own
+ * address keeps "repair", the word its clients know.
+ */
+async function trackWords() {
+  const duukar = isCommercialHost((await headers()).get("host"));
+  return duukar
+    ? { title: "Track your job", kicker: "Job status", work: "job", given: "The number you gave us when you booked the job." }
+    : { title: "Track your repair", kicker: "Repair status", work: "repair", given: "The number you gave us when you brought the device in." };
+}
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const w = await trackWords();
   return {
-    title: await clientTabTitle("Track your repair"),
-    description: "Check where your repair is with your job number and the last four digits of your phone number.",
+    title: await clientTabTitle(w.title),
+    description: `Check where your ${w.work} is with your job number and the last four digits of your phone number.`,
     alternates: { canonical: "/status" },
   };
 }
@@ -37,13 +51,14 @@ export default async function TrackRepairPage({
   searchParams: Promise<{ error?: string; job?: string }>;
 }) {
   const { error = "", job = "" } = await searchParams;
+  const w = await trackWords();
 
   return (
     <div className="min-h-screen bg-[#fafaf9] px-4 py-10 font-sans">
       <div className="mx-auto max-w-md space-y-5">
         <div>
-          <p className="text-xs font-bold text-amber-600">Repair status</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">Track your repair</h1>
+          <p className="text-xs font-bold text-amber-600">{w.kicker}</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">{w.title}</h1>
           <p className="mt-1 text-sm text-gray-500">
             Your job number is on your job card and in the messages we send you.
           </p>
@@ -69,7 +84,7 @@ export default async function TrackRepairPage({
             <label htmlFor="digits" className="block text-sm font-semibold text-gray-800">
               Last 4 digits of your phone number
             </label>
-            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when you brought the device in.</p>
+            <p className="mt-1 text-[0.8125rem] text-gray-500">{w.given}</p>
             <input
               id="digits"
               name="digits"
@@ -83,16 +98,16 @@ export default async function TrackRepairPage({
           </div>
           {error === "wrong" ? (
             <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[0.8125rem] text-red-700">
-              We could not find a repair with that job number and those digits. Check both and try again.
+              We could not find a {w.work} with that job number and those digits. Check both and try again.
             </p>
           ) : null}
           {error === "wait" ? (
             <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-800">
-              Too many tries. Please wait a while, or contact the shop.
+              Too many tries. Please wait a while, or contact us.
             </p>
           ) : null}
           <button type="submit" className="w-full rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">
-            Show repair status
+            Show {w.work} status
           </button>
         </form>
         <p className="text-center text-[0.8125rem] text-gray-500">

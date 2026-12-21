@@ -1,4 +1,5 @@
 import { pageAdmits } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfDayIn, startOfDayIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -66,6 +67,8 @@ export default async function FieldPage({
   searchParams: Promise<{ status?: string; q?: string; page?: string; size?: string; branch?: string }>;
 }) {
   const { user, orgId } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
+  const TYPES: Record<string, string> = sw.staged ? { ...TYPE_LABELS, ONSITE_REPAIR: "On-site work" } : TYPE_LABELS;
   const db = orgDb(orgId);
 
   const isManager    = can.manageFieldVisits(user);
@@ -156,7 +159,7 @@ export default async function FieldPage({
   }
   const typeBreakdown = Object.entries(typeCount)
     .sort((a, b) => b[1] - a[1])
-    .map(([type, count]) => ({ type, count, label: TYPE_LABELS[type] ?? type }));
+    .map(([type, count]) => ({ type, count, label: TYPES[type] ?? type }));
 
   // ── Completion rate for KPI sub-label ────────────────────────────────────
   const terminalMonth = kpiCompletedMonth + kpiFailedMonth;
@@ -210,7 +213,7 @@ export default async function FieldPage({
   // Only these two tabs have a count that is true for the whole tab; the
   // completed and failed figures above cover this month only.
   const tabCounts: Record<string, number> = { upcoming: kpiPending, ALL: kpiTotal };
-  const typeLabel = (visit: (typeof visits)[number]) => TYPE_LABELS[visit.type] ?? visit.type;
+  const typeLabel = (visit: (typeof visits)[number]) => TYPES[visit.type] ?? visit.type;
   const statusBadge = (visit: (typeof visits)[number]) => (
     <StatusBadge tone={toneFor(STATUS_TONES, visit.status)}>{STATUS_LABELS[visit.status]}</StatusBadge>
   );
@@ -338,7 +341,7 @@ export default async function FieldPage({
             ? [
                 {
                   key: "assignedTo",
-                  header: "Technician",
+                  header: sw.Worker,
                   className: "whitespace-nowrap text-[var(--ink)]",
                   cell: (visit: (typeof visits)[number]) => visit.assignedTo.name,
                 },
@@ -443,7 +446,7 @@ export default async function FieldPage({
               columns={[
                 {
                   key: "staff",
-                  header: "Technician",
+                  header: sw.Worker,
                   cell: (row) => (
                     <>
                       <p className="font-medium text-[var(--ink)]">{row.name}</p>

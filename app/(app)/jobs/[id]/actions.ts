@@ -1,5 +1,6 @@
 "use server";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import {
   CommunicationStatus,
   JobStatus,
@@ -268,7 +269,8 @@ export async function updateJobAction(formData: FormData) {
   const hasCommunicationStatusField = formData.has("communicationStatus");
   const hasClientConversationNoteField = formData.has("clientConversationNote");
   if ((hasWorkDoneField || hasPartsReplacedField) && !can.editRepairLog(permissionUser)) {
-    return { error: "The repair log is written by the technician. You can read it but not change it." };
+    const sw = await loadScreenWords(orgId);
+    return { error: sw.staged ? `The work log is written by the ${sw.worker}. You can read it but not change it.` : "The repair log is written by the technician. You can read it but not change it." };
   }
   const parsed = updateSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
@@ -993,16 +995,17 @@ export async function recordTechnicianPayoutAction(formData: FormData) {
       });
       if (!lockedJob) throw new Error("Job not found");
       const technicianCost = resolveTechCost(lockedJob.externalTechFee, lockedJob.externalTechBill);
+      const worker = (await loadScreenWords(orgId)).worker;
       // No cost on record requires explicit confirm. No catch on this read: on
       // Postgres a failed statement aborts the transaction, so a fallback here
       // would only hide the failure.
       const existingPayouts = await tx.technicianPayout.findMany({ where: { orgId, jobId: job.id }, select: { amount: true } });
       const alreadyPaid = existingPayouts.reduce((sum, p) => sum + p.amount, 0);
       if (technicianCost > 0 && alreadyPaid + payload.amount > technicianCost && payload.confirmOverpayment !== "true") {
-        throw new Error("This payout is higher than the technician cost. Tick confirm overpayment if this is intentional.");
+        throw new Error(`This payout is higher than the ${worker} cost. Tick confirm overpayment if this is intentional.`);
       }
       if (!(technicianCost > 0) && payload.confirmOverpayment !== "true") {
-        throw new Error("No technician cost is set for this job. Set the cost first, or tick confirm overpayment if this payout is intentional.");
+        throw new Error(`No ${worker} cost is set for this job. Set the cost first, or tick confirm overpayment if this payout is intentional.`);
       }
       // Double-submit guard, same shape as the client-payment path.
       const dupPayout = await findRecentDuplicate(tx.technicianPayout, {

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { startOfMonthIn } from "@/lib/date-ranges";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { pageAdmits } from "@/lib/nav/page-guards";
@@ -22,6 +23,7 @@ import { readFailed } from "@/lib/read-failed";
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   if (!pageAdmits("/finance", user)) redirect("/dashboard");
 
   // ADR-012: someone limited to a branch sees that branch's figures; anyone
@@ -187,7 +189,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             key: "payables",
             label: "You owe",
             value: formatMoney(payablesBase, currency),
-            sub: "bills, unpaid expenses and technicians",
+            sub: `bills, unpaid expenses and ${sw.workers}`,
             muted: payablesBase === 0,
             href: withBranch("/payables"),
           },
@@ -255,7 +257,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <Link href={withBranch("/payables")} className={`${rowClass} transition hover:bg-[var(--panel-strong)]`}>
                 <span className="min-w-0">
                   <span className={rowLabelClass}>You owe</span>
-                  <span className={rowSubClass}>bills, unpaid expenses and technicians</span>
+                  <span className={rowSubClass}>bills, unpaid expenses and {sw.workers}</span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(payablesBase, currency)}</span>
               </Link>

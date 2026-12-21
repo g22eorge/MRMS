@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfDayIn } from "@/lib/date-ranges";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import { DashboardHero } from "./shared";
 
 export async function TechFieldDashboard({ userId, orgId, branch = {} }: { userId: string; orgId?: string | null; branch?: BranchScope }) {
   const todayStart = startOfDayIn(new Date(), await loadOrgZone(orgId));
+  const sw = await loadScreenWords(orgId);
 
   const [assignedJobs, completedToday] = await Promise.all([
     prisma.job.count({
@@ -36,7 +38,7 @@ export async function TechFieldDashboard({ userId, orgId, branch = {} }: { userI
   return (
     <div className="space-y-4">
       <DashboardHero
-        title="Field Technician"
+        title={`Field ${sw.Worker}`}
         summary="View your assigned jobs and complete field visits."
         primaryHref="/jobs"
         primaryLabel={routeLabel("/jobs")}

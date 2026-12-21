@@ -157,6 +157,12 @@ html:has(.duuka-landing) body {
   line-height: 1.45;
   color: var(--dl-ink-2);
 }
+.dl-hero__kicker {
+  margin-bottom: 14px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--dl-accent-ink);
+}
 .dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
 /* On a phone the two buttons wrapped to two lines at two different widths;
    stacked full width they line up with the text above. */
@@ -208,6 +214,51 @@ html:has(.duuka-landing) body {
 }
 .dl-section__intro { margin-top: 16px; max-width: 60ch; color: var(--dl-ink-2); }
 .dl-section__body { margin-top: 40px; }
+
+/* ── Trades: one card per trade, its colour as a rule along the top ── */
+.dl-trades {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+@media (min-width: 40rem) { .dl-trades { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 64rem) { .dl-trades { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dl-trade {
+  --dl-trade: var(--dl-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--dl-rule);
+  border-top: 3px solid var(--dl-trade);
+  border-radius: var(--dl-radius);
+  background: var(--dl-panel);
+}
+.dl-trade--own { border-style: dashed; border-top-style: solid; background: transparent; }
+.dl-trade__icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--dl-ink);
+  background: color-mix(in srgb, var(--dl-trade) 22%, var(--dl-panel));
+}
+.dl-trade__name { font-weight: 700; font-size: 1.0625rem; }
+.dl-trade__text { color: var(--dl-ink-2); font-size: 0.9375rem; }
+.dl-trade__flow { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.dl-trade__flow li {
+  padding: 2px 10px;
+  border: 1px solid var(--dl-rule);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  color: var(--dl-ink-2);
+  background: var(--dl-paper);
+}
+.dl-trade__more { font-size: 0.8125rem; color: var(--dl-ink-2); }
 
 /* ── Reliability: four facts on one rule ── */
 .dl-facts {

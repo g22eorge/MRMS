@@ -251,7 +251,7 @@ export function MobileHomeDashboard(p: MobileHomeProps) {
               <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-[var(--panel-strong)]">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${j.dot}`} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{j.device || "Unnamed device"}</span>
+                  <span className="block truncate text-[0.875rem] font-medium text-[var(--ink)]">{j.device || (p.repairsLabel ? "Unnamed job" : "Unnamed device")}</span>
                   <span className="block text-[0.75rem] text-[var(--ink-muted)]">{j.statusLabel}</span>
                 </span>
                 <span className="shrink-0 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">{j.ago}</span>

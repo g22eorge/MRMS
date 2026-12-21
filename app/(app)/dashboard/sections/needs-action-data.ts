@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed, jobAmountOwed } from "@/lib/commercial/amount-owed";
 import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
@@ -86,6 +87,7 @@ export async function loadNeedsActionData(params: {
   const branch = params.branch ?? {};
   const now = params.now ?? new Date();
   if (!orgId) return { alert: null, groups: [], jobsNeedingAction: 0 };
+  const sw = await loadScreenWords(orgId);
 
   const has = (m: string) => modules.has(m);
   const jobs = has("JOBS");
@@ -311,7 +313,7 @@ export async function loadNeedsActionData(params: {
           sev: "crit",
           href: "/jobs?overdue=1",
         },
-        { key: "unassigned", label: "No technician", sub: "Active, not assigned", count: unassignedCount, sev: "warn", href: "/jobs?need=unassigned" },
+        { key: "unassigned", label: `No ${sw.worker}`, sub: "Active, not assigned", count: unassignedCount, sev: "warn", href: "/jobs?need=unassigned" },
         { key: "uncontacted", label: "Client never updated", sub: "Active, no update sent", count: uncontactedCount, sev: "warn", href: "/jobs?need=uncontacted" },
         { key: "approval", label: "Quote not answered", sub: "Awaiting the client's approval", count: awaitingApprovalCount, sev: "warn", href: "/jobs?status=AWAITING_APPROVAL" },
         { key: "warranty", label: "Warranty claims", sub: "Open, client is back", count: warrantyOpen, sev: "crit", href: "/warranty?tab=open" },

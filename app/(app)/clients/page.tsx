@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { planClientTidy, tidyClientNames } from "@/lib/names/tidy";
 import { shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
@@ -78,6 +79,7 @@ export default async function ClientsPage({
   // count against them. Without it the job figures, filters and column go.
   const modules = user.orgId ? await getOrgModules(user.orgId) : null;
   const hasJobs = modules?.has("JOBS") ?? true;
+  const sw = await loadScreenWords(user.orgId);
   const hasSales = modules?.has("SALES") ?? true;
 
   const filters = await searchParams;
@@ -408,7 +410,7 @@ export default async function ClientsPage({
         cards={[
           { key: "total",  label: "Clients",             value: kpiTotal,          muted: kpiTotal === 0 },
           { key: "new",    label: "New this month",      value: kpiNewThisMonth,   tone: "good" as const,   muted: kpiNewThisMonth === 0 },
-          { key: "active", label: "With a repair open",  value: kpiWithActiveJobs, tone: "accent" as const, muted: kpiWithActiveJobs === 0 },
+          { key: "active", label: `With a ${sw.work} open`,  value: kpiWithActiveJobs, tone: "accent" as const, muted: kpiWithActiveJobs === 0 },
           { key: "orgs",   label: "Businesses",          value: kpiWithOrg,        sub: "clients with a business name", muted: kpiWithOrg === 0 },
         ].filter((card) => hasJobs || card.key !== "active")}
       />

@@ -34,7 +34,7 @@ const TYPE_LABELS: Record<FieldVisitType, string> = {
   FOLLOWUP: "Follow-up",
 };
 
-export function ScheduleVisitForm({ users, jobs, initial }: Props) {
+export function ScheduleVisitForm({ users, jobs, initial, onsiteLabel, itemLabel }: Props & { onsiteLabel?: string; itemLabel?: string }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -95,7 +95,7 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
             required
             className={boxClass}
           >
-            {Object.entries(TYPE_LABELS).map(([value, label]) => (
+            {Object.entries({ ...TYPE_LABELS, ...(onsiteLabel ? { ONSITE_REPAIR: onsiteLabel } : {}) }).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -177,7 +177,7 @@ export function ScheduleVisitForm({ users, jobs, initial }: Props) {
               <option value="">No job</option>
               {jobs.map((job) => (
                 <option key={job.id} value={job.id}>
-                  {docNo(job.jobNumber)}, {shownDeviceName(job.brand, job.model) || "Device"}
+                  {docNo(job.jobNumber)}, {shownDeviceName(job.brand, job.model) || itemLabel || "Device"}
                 </option>
               ))}
             </select>

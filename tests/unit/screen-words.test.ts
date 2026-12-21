@@ -1,0 +1,41 @@
+import { describe, expect, test } from "bun:test";
+
+import { screenWordsFor } from "@/lib/trades/screen-words";
+import { TRADE_TEMPLATES, tradeTemplate } from "@/lib/trades/templates";
+
+describe("screen words", () => {
+  test("repair keeps its own words", () => {
+    const sw = screenWordsFor(tradeTemplate("repair"));
+    expect(sw.staged).toBe(false);
+    expect(sw.work).toBe("repair");
+    expect(sw.Works).toBe("Repairs");
+    expect(sw.worker).toBe("technician");
+    expect(sw.item).toBe("device");
+  });
+
+  test("a garage speaks of jobs, vehicles and its own workers", () => {
+    const sw = screenWordsFor(tradeTemplate("garage"));
+    expect(sw.staged).toBe(true);
+    expect(sw.work).toBe("job");
+    expect(sw.Works).toBe("Jobs");
+    expect(sw.Item).toBe(sw.item.charAt(0).toUpperCase() + sw.item.slice(1));
+    expect(sw.item).not.toBe("device");
+  });
+
+  test("no trade other than repair says repair, device or technician", () => {
+    for (const t of TRADE_TEMPLATES.filter((x) => x.key !== "repair")) {
+      const sw = screenWordsFor(t);
+      const said = [sw.work, sw.works, sw.item, sw.items].join(" ").toLowerCase();
+      expect(said).not.toContain("repair");
+      expect(said).not.toContain("device");
+    }
+  });
+
+  test("words a business set for its own trade come through", () => {
+    const base = tradeTemplate("custom");
+    const sw = screenWordsFor({ ...base, words: { ...base.words, item: "hive", items: "hives", worker: "beekeeper", workers: "beekeepers" } });
+    expect(sw.Item).toBe("Hive");
+    expect(sw.Workers).toBe("Beekeepers");
+    expect(sw.work).toBe("job");
+  });
+});

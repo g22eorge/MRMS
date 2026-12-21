@@ -72,11 +72,12 @@ const statusConfig: Record<ReturnType<typeof normalizeJobStatus>, StatusConfig> 
 /** `label`: a trade stage's name to show in place of the status word (lib/trades). */
 export function JobStatusBadge({ status, label }: { status: JobStatus; label?: string }) {
   const key = normalizeJobStatus(status);
-  const cfg = label ? { ...statusConfig[key], label } : statusConfig[key];
+  // A trade stage speaks for itself; the repair status's help would name repairs.
+  const cfg = label ? { ...statusConfig[key], label, help: `Stage: ${label}.` } : statusConfig[key];
   return (
     <span
       title={cfg.help}
-      aria-label={`${cfg.label}. ${cfg.help}`}
+      aria-label={label ? cfg.help : `${cfg.label}. ${cfg.help}`}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.75rem] font-medium leading-tight ${cfg.badge}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot}`} aria-hidden="true" />

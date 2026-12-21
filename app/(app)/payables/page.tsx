@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import type { ReactNode } from "react";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -143,6 +144,7 @@ export default async function PayablesPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
 
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeBills = can.approveInvoices(user) || can.runFinancialReports(user);
@@ -422,7 +424,7 @@ export default async function PayablesPage({
   const sectionTabs = [
     { key: "payables", label: "Everything", count: bucketedRows.length, allowed: canSeePayables },
     { key: "bills", label: "Supplier bills", count: billTotal, allowed: canSeeBills },
-    { key: "tech", label: "Technician payouts", count: techTotal, allowed: canSeeRepairs },
+    { key: "tech", label: `${sw.Worker} payouts`, count: techTotal, allowed: canSeeRepairs },
   ].filter((t) => t.allowed);
   const requestedSection = filters.section ?? "";
   const activeTab = sectionTabs.some((t) => t.key === requestedSection) ? requestedSection : (sectionTabs[0]?.key ?? "payables");
@@ -467,7 +469,7 @@ export default async function PayablesPage({
     return `/payables?${p.toString()}`;
   })();
   const filtersActive = Boolean(filters.tech) || rowSort !== "oldest" || bucketFilter !== "all";
-  const kindLabel = (r: CreditorRow) => (r.kind === "BILL" ? "Supplier bill" : r.kind === "EXPENSE" ? "Expense" : "Technician payout");
+  const kindLabel = (r: CreditorRow) => (r.kind === "BILL" ? "Supplier bill" : r.kind === "EXPENSE" ? "Expense" : `${sw.Worker} payout`);
   const maturityTone = (r: CreditorRow) =>
     r.ageDays > 60 || r.ageLabel.includes("overdue") ? "danger" : r.ageDays > 30 ? "warning" : "neutral";
   // Where a row in the full list opens: the bill, the job, or the unpaid expenses.
@@ -483,7 +485,7 @@ export default async function PayablesPage({
     <RowActionsMenu label={`Actions for ${docNo(r.ref)}`}>
       {r.kind !== "TECH" || withTechPay ? (
         <>
-          <MenuSection label={r.kind === "BILL" ? "Pay this bill" : r.kind === "EXPENSE" ? "Pay this expense" : "Pay the technician"} />
+          <MenuSection label={r.kind === "BILL" ? "Pay this bill" : r.kind === "EXPENSE" ? "Pay this expense" : `Pay the ${sw.worker}`} />
           <div className="px-3 pb-2 [&_form]:flex-wrap">
             <PayablesRowPay r={r} branch={branchView.picked} />
           </div>
@@ -566,7 +568,7 @@ export default async function PayablesPage({
           <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
             Technician
             <select name="tech" defaultValue={filters.tech} className={`mt-1 ${filterCtrl}`}>
-              <option value="">All technicians</option>
+              <option value="">All {sw.workers}</option>
               {technicians.map((tech) => (
                 <option key={tech.id} value={tech.id}>{tech.name}</option>
               ))}
@@ -629,7 +631,7 @@ export default async function PayablesPage({
           ...(canSeePayables ? [{
             label: "You owe",
             value: formatMoneyCompact(totalPayable, currency),
-            sub: totalPayable > 0 ? "Bills, technician payouts and unpaid expenses" : "Nothing owed, all settled",
+            sub: totalPayable > 0 ? `Bills, ${sw.worker} payouts and unpaid expenses` : "Nothing owed, all settled",
             muted: totalPayable === 0,
           }] : []),
           ...(canSeeBills ? [{
@@ -639,7 +641,7 @@ export default async function PayablesPage({
             muted: billPayable === 0,
           }] : []),
           ...(canSeeRepairs ? [{
-            label: "Technician payouts",
+            label: `${sw.Worker} payouts`,
             value: formatMoneyCompact(techPayoutDue, currency),
             sub: `${owed.technicians.count} payout${owed.technicians.count !== 1 ? "s" : ""} to make`,
             muted: techPayoutDue === 0,
@@ -662,7 +664,7 @@ export default async function PayablesPage({
         hidden={{ section: activeTab, tech: filters.tech ?? "", bucket: filters.bucket ?? "", sort: filters.sort ?? "", branch: branchView.picked ?? "" }}
         clearHref={clearSearchHref}
         label="Search what you owe"
-        placeholder="Search supplier, technician, job or bill number"
+        placeholder={`Search supplier, ${sw.worker}, job or bill number`}
         phonePlaceholder="Search what you owe"
         navLabel="Show"
         tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
@@ -781,7 +783,7 @@ export default async function PayablesPage({
         <DataTable stickyHeader
           rows={techRows}
           getRowKey={(job) => job.id}
-          empty={filters.q || filters.tech ? "No payouts match these filters." : "No technician payouts to make. All settled."}
+          empty={filters.q || filters.tech ? "No payouts match these filters." : `No ${sw.worker} payouts to make. All settled.`}
           pagination={pagination}
           renderMobileCard={(job) => {
             const payoutDue = resolveTechCost(job.externalTechFee, job.externalTechBill);
@@ -808,7 +810,7 @@ export default async function PayablesPage({
           columns={[
             {
               key: "technician",
-              header: "Technician",
+              header: sw.Worker,
               cell: (job) => (
                 <Link href={techJobHref(job.id)} className="block min-w-0">
                   <span className="block max-w-[14rem] truncate whitespace-nowrap font-semibold text-[var(--ink)] transition-colors group-hover/row:text-[var(--accent)]">{job.assignedTo?.name ?? "Unassigned"}</span>

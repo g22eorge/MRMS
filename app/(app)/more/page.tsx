@@ -11,6 +11,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { checkCanRunOpsTools, checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
@@ -45,6 +46,7 @@ function roleName(role: string) {
 
 export default async function MorePage() {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   const perm = { role: user.role, permissions: user.permissions ?? [] };
   const mods = await getOrgModules(orgId);
   const ok = (key: string) => !key || mods.has(key as never);
@@ -61,7 +63,7 @@ export default async function MorePage() {
   const all: (Omit<MoreItem, "label"> & { label?: string; show: boolean })[] = [
     // Work
     { href: "/service", section: "Work", description: "Jobs, intake, field and complaints", show: role("ADMIN", "MANAGER", "TECH_MANAGER", "OPS", "FRONT_DESK") },
-    { href: "/intake", section: "Work", description: "Book in devices and new repairs", show: canOpenPage("/intake", perm) && ok("JOBS") },
+    { href: "/intake", section: "Work", description: sw.staged ? `Book in new jobs and ${sw.items}` : "Book in devices and new repairs", show: canOpenPage("/intake", perm) && ok("JOBS") },
     { href: "/clients", section: "Work", description: "Client directory and history", show: can.viewClientInfo(perm) },
     { href: "/technicians", section: "Work", description: "Job board and performance", show: user.role !== "TECHNICIAN_EXTERNAL" && ok("JOBS") },
     { href: "/warranty", section: "Work", description: "Claims and approvals", show: can.approveWork(perm) && ok("JOBS") && !tradeHidesRoute("/warranty", org.tradeKey) },

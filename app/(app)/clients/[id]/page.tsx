@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
@@ -84,6 +85,7 @@ export default async function ClientDetailPage({
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
   const statusOptionLabel = staffStatusWords(org.tradeKey);
+  const sw = await loadScreenWords(orgId);
   const id = await recordId("client", ref, orgId);
   const hasJobs = (await getOrgModules(orgId)).has("JOBS");
   const canEdit = user.role === "ADMIN" || user.role === "OPS";
@@ -367,7 +369,7 @@ export default async function ClientDetailPage({
   // Only worth a banner when the job list is filtered; otherwise the page speaks
   // for itself — no filler "client workspace" prose.
   const clientBrief = hasHistoryFilters
-    ? "Showing filtered jobs. Clear the filters to see all of this client's repairs."
+    ? `Showing filtered jobs. Clear the filters to see all of this client's ${sw.works}.`
     : null;
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -384,7 +386,7 @@ export default async function ClientDetailPage({
         : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
     }`;
   type JobRow = ClientDetail["jobs"][number];
-  const deviceName = (job: JobRow) => shownDeviceName(job.brand, job.model) || "Device";
+  const deviceName = (job: JobRow) => shownDeviceName(job.brand, job.model) || sw.Item;
   const jobHref = (job: JobRow) => `/jobs/${linkRef(job.jobNumber, job.id)}?returnTo=/clients/${client.id}&returnLabel=Client`;
   const accountName = (c: { organization: string | null; fullName: string }) =>
     c.organization ? `${c.organization}, ${c.fullName}` : c.fullName;
@@ -473,11 +475,11 @@ export default async function ClientDetailPage({
           <SearchToggle
             basePath={`/clients/${shortId(id)}`}
             defaultValue={filters.q}
-            placeholder="Search job number or device"
+            placeholder={`Search job number or ${sw.item}`}
             preserve={{ status: filters.status }}
           />
         </div>
-        <nav aria-label="Filter repairs by status" className="mt-1 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2">
+        <nav aria-label={`Filter ${sw.works} by status`} className="mt-1 flex items-center gap-x-0.5 overflow-x-auto border-b border-[var(--line)] px-2">
           <Link href={`/clients/${shortId(id)}`} className={tabClass(!filters.status)} aria-current={!filters.status ? "page" : undefined}>
             All
           </Link>
@@ -497,7 +499,7 @@ export default async function ClientDetailPage({
           frameless
           rows={client.jobs as JobRow[]}
           getRowKey={(job) => job.id}
-          empty={hasHistoryFilters ? "No jobs match this filter." : "No repairs for this client yet."}
+          empty={hasHistoryFilters ? "No jobs match this filter." : `No ${sw.works} for this client yet.`}
           columns={[
             {
               key: "job",
@@ -509,7 +511,7 @@ export default async function ClientDetailPage({
             },
             {
               key: "device",
-              header: "Device",
+              header: sw.Item,
               className: "font-medium text-[var(--ink)]",
               cell: (job) => deviceName(job),
             },
@@ -887,13 +889,13 @@ export default async function ClientDetailPage({
             headline={statement
               ? { label: "They owe", value: formatMoney(statement.totals.outstanding, statement.currency), tone: statement.totals.outstanding > 0 ? "crit" : "good" }
               : hasJobs
-                ? { label: "Repairs so far", value: String(totalJobs) }
+                ? { label: `${sw.Works} so far`, value: String(totalJobs) }
                 : { label: "Client since", value: plainDate(client.createdAt) }}
             rows={[
               ...(hasJobs
                 ? [
                     // Already the headline when there is no statement to lead with.
-                    ...(statement ? [{ label: "Repairs so far", value: totalJobs }] : []),
+                    ...(statement ? [{ label: `${sw.Works} so far`, value: totalJobs }] : []),
                     { label: "Still open", value: openJobs },
                     { label: "Finished", value: completedJobs },
                     { label: "Share finished", value: `${completionRate.toFixed(0)}%` },

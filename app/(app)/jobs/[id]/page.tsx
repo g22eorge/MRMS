@@ -655,6 +655,7 @@ export default async function JobDetailPage({
       jobId={job.id}
       jobStatus={job.status}
       canSchedule={fieldEnabled && can.manageFieldVisits(user)}
+      onsiteLabel={orgTrade.stages ? "On-site work" : undefined}
       visits={jobVisits.map((v) => ({ id: v.id, type: v.type, status: v.status, scheduledAt: v.scheduledAt, completedAt: v.completedAt, signoffName: v.signoffName, assignedTo: v.assignedTo?.name ?? null }))}
     />
   );
@@ -774,7 +775,8 @@ export default async function JobDetailPage({
       returnLabel={returnLabel}
       initialTab={tab}
       documentTimeline={documentTimeline}
-      assessmentSlot={assessmentPanel}
+      // The assessment report is a repair document; another trade quotes instead.
+      assessmentSlot={orgTrade.stages ? undefined : assessmentPanel}
       assessmentReportReady={assessmentReportReady}
       partsSlot={partsPanel}
       moveSlot={movePanel}

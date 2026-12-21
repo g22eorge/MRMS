@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
@@ -20,6 +21,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
   const statusLabel = await loadStatusWords(orgId);
   const today = new Date();
   const tz = await loadOrgZone(orgId);
+  const sw = await loadScreenWords(orgId);
   const mtdStart = startOfMonthIn(today, tz);
   const todayStart = startOfDayIn(today, tz);
   const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
@@ -129,7 +131,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         ))}
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label="Money received & margin (repairs + sales)" emptyMessage="No revenue recorded yet for this period." />
+      <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label={`Money received & margin (${sw.works} + sales)`} emptyMessage="No revenue recorded yet for this period." />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="dc-card px-3 py-2.5">

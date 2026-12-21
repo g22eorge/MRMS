@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { linkRef } from "@/lib/routing/short-ref";
 import { FilterDisclosure, filterCtrl } from "../../payout-followups/toolbar-parts";
 import { pageAdmits } from "@/lib/nav/page-guards";
@@ -52,6 +53,7 @@ export default async function TechnicianPayoutsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { session, user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   const statusOptionLabel = staffStatusWords(org.tradeKey);
   if (!pageAdmits("/technicians/payouts", user)) redirect("/dashboard");
 
@@ -195,7 +197,7 @@ export default async function TechnicianPayoutsPage({
       payout, feeAmount, paidAmount, balance, isPaid, isPartPaid,
       label: isPaid ? "Paid" : isPartPaid ? "Partially paid" : "Unpaid",
       tone: (isPaid ? "success" : isPartPaid ? "info" : "warning") as "success" | "info" | "warning",
-      device: shownDeviceName(job.brand, job.model) || "Device",
+      device: shownDeviceName(job.brand, job.model) || sw.Item,
     };
   }
 
@@ -233,7 +235,7 @@ export default async function TechnicianPayoutsPage({
         }}
         clearHref={`/technicians/payouts?paid=${paidFilter}${filters.month ? `&month=${filters.month}` : ""}${sort !== "newest" ? `&sort=${sort}` : ""}`}
         label="Search"
-        placeholder="Search job number or device"
+        placeholder={`Search job number or ${sw.item}`}
         phonePlaceholder="Search payouts"
         navLabel="Filter by payment"
         tabs={[
@@ -266,7 +268,7 @@ export default async function TechnicianPayoutsPage({
           },
           {
             key: "device",
-            header: "Device",
+            header: sw.Item,
             className: "text-[var(--ink)]",
             cell: (job) => payoutStatus(job).device,
           },

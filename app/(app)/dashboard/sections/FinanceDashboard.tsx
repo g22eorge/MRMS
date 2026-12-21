@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import Link from "next/link";
@@ -28,6 +29,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
     toBaseAmount({ amount, currency: curr ?? null, baseCurrency: currency, exchangeRateToBase: rate ?? null });
   const today = new Date();
   const tz = await loadOrgZone(orgId);
+  const sw = await loadScreenWords(orgId);
   const mtdStart = startOfMonthIn(today, tz);
   const mtdLabel = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
 
@@ -165,7 +167,7 @@ export async function FinanceDashboard({ orgId, branch = {} }: { orgId: string; 
           <p className="mb-3 text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">MTD Cash In, {mtdLabel}</p>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5">
-              <p className="text-xs text-[var(--ink-muted)]">Invoices and repairs, less refunds</p>
+              <p className="text-xs text-[var(--ink-muted)]">{sw.staged ? "Invoices and jobs, less refunds" : "Invoices and repairs, less refunds"}</p>
               <p className="text-sm font-bold text-emerald-600">{formatMoneyCompact(invoiceRevenueMtd, currency)}</p>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2.5">

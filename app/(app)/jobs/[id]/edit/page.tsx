@@ -11,6 +11,8 @@ import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { screenWordsFor } from "@/lib/trades/screen-words";
 
 export default async function EditJobPage({
   params,
@@ -45,6 +47,11 @@ export default async function EditJobPage({
       ? returnTo
       : `/jobs/${id}`;
 
+  const orgTrade = await loadOrgTrade(orgId);
+  const sw = screenWordsFor(orgTrade.template);
+  const idField = orgTrade.template.identifierField;
+  const identifierLabel = idField ? orgTrade.template.intakeFields?.find((f) => f.key === idField)?.label : undefined;
+
   return (
     <>
     <RecordAddress kind="job" id={id} orgId={orgId} />
@@ -64,6 +71,7 @@ export default async function EditJobPage({
         issueDescription: job.issueDescription,
       }}
       returnTo={safeReturnTo}
+      trade={sw.staged ? { item: sw.item, Worker: sw.Worker, identifierLabel } : null}
     />
     </>
   );

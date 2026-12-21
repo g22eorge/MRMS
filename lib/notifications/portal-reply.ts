@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { documentPdfUrl } from "@/lib/notifications/share-document";
 import { sendMessage, type SendMessageResult } from "@/lib/notifications/whatsapp-outbox";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 
 /**
  * Tell a customer that staff have replied to them in the portal. Until this
@@ -47,9 +48,11 @@ export async function notifyClientOfPortalReply(input: { orgId: string; jobId: s
     select: { id: true },
   });
   const excerpt = input.body.length > 300 ? `${input.body.slice(0, 297)}...` : input.body;
-  const shop = job.org?.name ?? "The repair team";
+  // A trade's job is a job; repair keeps the word its clients know.
+  const { work, staged } = await loadScreenWords(orgId);
+  const shop = job.org?.name ?? (staged ? "The team" : "The repair team");
   const text = [
-    `Hi ${client.fullName}, ${shop} replied about your repair ${job.jobNumber}:`,
+    `Hi ${client.fullName}, ${shop} replied about your ${work} ${job.jobNumber}:`,
     "",
     `"${excerpt}"`,
     ...(account ? ["", `Read and reply here: ${documentPdfUrl(`/portal/repairs/${jobId}`, orgId)}`] : []),
@@ -63,7 +66,7 @@ export async function notifyClientOfPortalReply(input: { orgId: string; jobId: s
     whatsapp = await sendMessage({ channel: "WHATSAPP", to: phone, ...common, onFailure: email ? "dead" : "retry" });
     if (whatsapp.status !== "FAILED" || !email) return { status: whatsapp.status === "PREVIEW" ? "QUEUED" : whatsapp.status, channel: "WHATSAPP", reason: whatsapp.error };
   }
-  const sent = await sendMessage({ channel: "EMAIL", to: email as string, subject: `A reply about your repair ${job.jobNumber}`, ...common });
+  const sent = await sendMessage({ channel: "EMAIL", to: email as string, subject: `A reply about your ${work} ${job.jobNumber}`, ...common });
   return { status: sent.status === "PREVIEW" ? "QUEUED" : sent.status, channel: "EMAIL", reason: sent.error };
 }
 

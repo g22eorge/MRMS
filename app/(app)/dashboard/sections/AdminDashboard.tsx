@@ -1,6 +1,7 @@
 import { TradeHeadline, TradeTodayCards } from "@/components/trades/TradeTodayCards";
 import { TradeIcon } from "@/components/trades/TradeIcon";
 import { tradeLook } from "@/lib/trades/look";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { loadTodayCards } from "@/lib/trades/today";
 import { tradeWorkspace } from "@/lib/trades/workspace";
@@ -134,12 +135,14 @@ export async function AdminDashboard({
     { label: "Corporate", value: corporateMtd, href: keep("/documents/invoices"), show: true },
   ].filter((c) => c.show);
 
+  // The business's own words for its work and workers (lib/trades/screen-words).
+  const sw = await loadScreenWords(orgId);
   // Financial position rows
   const position = [
     { label: "Receivables", sub: `${outstandingCount} open`, value: outstandingValue, tone: outstandingValue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/documents/invoices?status=ISSUED"), show: true },
     { label: "Expenses this month", sub: null as string | null, value: expensesValue, tone: "text-[var(--dc-ink)]", href: keep("/finance/expenses"), show: true },
     { label: "Payables", sub: "to suppliers", value: payablesValue, tone: payablesValue > 0 ? "text-[var(--dc-crit)]" : "text-[var(--dc-ink)]", href: keep("/inventory/supplier-bills?status=POSTED"), show: enabledModules.has("PURCHASE_ORDERS") },
-    { label: "Tech payouts due", sub: technicianPayoutsDue > 0 ? "pending" : "all clear", value: technicianPayoutsDue, tone: technicianPayoutsDue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/jobs?repairPath=EXTERNAL"), show: hasJobs },
+    { label: sw.staged ? `${sw.Worker} payouts due` : "Tech payouts due", sub: technicianPayoutsDue > 0 ? "pending" : "all clear", value: technicianPayoutsDue, tone: technicianPayoutsDue > 0 ? "text-[var(--dc-warn)]" : "text-[var(--dc-ink)]", href: keep("/jobs?repairPath=EXTERNAL"), show: hasJobs },
     { label: "Bank + cash balance", sub: "across accounts", value: totalBankBalance, tone: "text-[var(--dc-good)]", href: "/finance/bank", show: true },
   ].filter((p) => p.show);
 

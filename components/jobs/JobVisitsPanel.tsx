@@ -44,7 +44,10 @@ export function JobVisitsPanel({
   jobStatus,
   visits,
   canSchedule,
+  onsiteLabel = "On-site repair",
 }: {
+  /** A trade's name for on-site work; repair keeps "On-site repair". */
+  onsiteLabel?: string;
   jobId: string;
   jobStatus: string;
   visits: JobVisit[];
@@ -69,7 +72,7 @@ export function JobVisitsPanel({
               <li key={v.id}>
                 <Link href={`/field/${shortId(v.id)}`} className="flex items-start justify-between gap-3 py-2 transition hover:opacity-80">
                   <span className="min-w-0">
-                    <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{TYPE_LABEL[v.type] ?? v.type}</span>
+                    <span className="block text-[0.8125rem] font-semibold text-[var(--ink)]">{v.type === "ONSITE_REPAIR" ? onsiteLabel : TYPE_LABEL[v.type] ?? v.type}</span>
                     <span className="block truncate text-[0.75rem] text-[var(--ink-muted)]">
                       {v.status === "COMPLETED" && v.completedAt
                         ? `${formatEATDateTime(v.completedAt)}${v.signoffName ? ` · ${v.type === "COLLECTION" ? "from" : "to"} ${v.signoffName}` : ""}`

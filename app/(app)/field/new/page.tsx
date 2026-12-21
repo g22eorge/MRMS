@@ -13,6 +13,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScheduleVisitForm } from "./ScheduleVisitForm";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
 
@@ -30,6 +31,7 @@ export default async function ScheduleVisitPage({
   const params = await searchParams;
 
   const { user, orgId } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
 
   if (!can.manageFieldVisits(user)) {
     redirect("/field");
@@ -89,7 +91,7 @@ export default async function ScheduleVisitPage({
       />
 
       <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 sm:p-5">
-        <ScheduleVisitForm users={fieldUsers} jobs={jobs} initial={initial} />
+        <ScheduleVisitForm users={fieldUsers} jobs={jobs} initial={initial} onsiteLabel={sw.staged ? "On-site work" : undefined} itemLabel={sw.staged ? sw.Item : undefined} />
       </div>
     </div>
   );

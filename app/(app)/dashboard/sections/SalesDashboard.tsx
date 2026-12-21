@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { canFollow, type LinkUser } from "@/lib/nav/page-guards";
 import { COMPLETED_JOB_STATUSES } from "@/lib/job-status";
 import { loadOrgZone } from "@/lib/org-zone";
@@ -18,6 +19,8 @@ export async function SalesDashboard({ userId, orgId, branch = {}, viewer }: { u
   const currency = await loadOrgBaseCurrency(orgId);
   const today    = new Date();
   const tz = await loadOrgZone(orgId);
+  // The business's own word for its work (lib/trades/screen-words).
+  const sw = await loadScreenWords(orgId);
   const period   = monthLabel(calendarDateIn(today, tz).year, calendarDateIn(today, tz).month);
   const mtdStart = startOfMonthIn(today, tz);
   const prevMonthStart = startOfMonthIn(today, tz, -1);
@@ -122,7 +125,7 @@ export async function SalesDashboard({ userId, orgId, branch = {}, viewer }: { u
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           { label: "Received MTD",      val: formatMoneyCompact(totalRevenueMtd, currency),   sub: teamTargetRevenue > 0 ? `${targetPct}% of ${formatMoneyCompact(teamTargetRevenue, currency)} target` : "all channels",      href: "/reports",                                      color: "text-[var(--accent)]" },
-          { label: "Repair Revenue",     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `paid on repairs · ${wonMtd} jobs completed`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
+          { label: `${sw.Work} Revenue`,     val: formatMoneyCompact(repairRevenueMtd, currency),  sub: `paid on ${sw.works} · ${wonMtd} jobs completed`,                                                                                                    href: "/jobs?status=COMPLETED",                        color: "text-sky-600" },
           { label: "POS + Other Invoices", val: formatMoneyCompact(posRevenueMtd + invoiceRevenueMtd, currency), sub: `${received.salesPaidOn} sales paid`,                                          href: "/documents/invoices",                           color: "text-[var(--accent)]" },
           { label: "Jobs finished",      val: `${conversionRate}%`,                            sub: `${wonMtd} finished, ${allJobsMtd} received this month (${prevMonthJobCount} last month)`,                                                                             href: "/jobs?status=COMPLETED,READY_FOR_PICKUP",       color: conversionRate >= 50 ? "text-emerald-600" : "text-amber-600" },
         ].map(t => {
@@ -141,6 +144,7 @@ export async function SalesDashboard({ userId, orgId, branch = {}, viewer }: { u
       </div>
 
       <SalesPerformanceGrid
+        worksLabel={sw.Works}
         showReportLink={canFollow("/reports", viewer)}
         currency={currency}
         periodKey={period}

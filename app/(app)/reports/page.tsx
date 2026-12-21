@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import { loadRevenueByPerson } from "@/lib/targets/person-revenue";
@@ -196,6 +197,7 @@ export default async function ReportsPage({
   await requireModule(OrgModule.REPORTS);
   const filters = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   // A trade (lib/trades) reports on its jobs; device types are repair's alone.
   const tradeJobs = org.tradeKey !== "repair";
   const statusLabel = staffStatusWords(org.tradeKey);
@@ -598,7 +600,7 @@ export default async function ReportsPage({
   const operationsExports = [
     { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: `/api/reports/export?type=pipeline-aging${keepBranch}` },
     ...(tradeJobs ? [] : [{ title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}${keepBranch}` }]),
-    ...(can.runFinancialReports(user) ? [{ title: "Money left on repairs", caption: "What each job was billed and what the technician cost", href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}${keepBranch}` }] : []),
+    ...(can.runFinancialReports(user) ? [{ title: `Money left on ${sw.works}`, caption: `What each job was billed and what the ${sw.worker} cost`, href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}${keepBranch}` }] : []),
     ...(can.reviewExternalBills(user) ? [{ title: tradeJobs ? "Outside partner pay" : "Outside technician pay", caption: tradeJobs ? "What outside partners are owed and have been paid" : "What outside technicians are owed and have been paid", href: `/api/reports/export?type=external-payouts${keepBranch}` }] : []),
     ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: `/api/reports/export?type=inventory-stock` }] : []),
   ];
@@ -608,7 +610,7 @@ export default async function ReportsPage({
     ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: `/api/reports/export?type=leads${keepBranch}` }] : []),
   ];
   const teamExports = [
-    { title: "Work by each technician", caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}${keepBranch}` },
+    { title: `Work by each ${sw.worker}`, caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}${keepBranch}` },
   ];
 
   // The finished-jobs list, limited to the days this page counted: the first
@@ -645,7 +647,7 @@ export default async function ReportsPage({
   const quoteWord = quotationConversionPct >= 60 ? "strong" : quotationConversionPct >= 40 ? "fair" : "low";
   const moneyInNote =
     moneyInChangePct === null
-      ? "Repairs, shop sales and invoices"
+      ? `${sw.Works}, shop sales and invoices`
       : moneyInChangePct === 0
         ? "Same as the period before"
         : `${moneyInChangePct > 0 ? "Up" : "Down"} ${Math.abs(moneyInChangePct)}% on the period before`;
@@ -747,12 +749,12 @@ export default async function ReportsPage({
                 kind: "negative" | "subtotal" | "total";
               };
               const plRows: PlRow[] = [
-                { key: "revenue", label: "Money in", hint: "Repairs, shop sales and invoices, less refunds", period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
+                { key: "revenue", label: "Money in", hint: `${sw.Works}, shop sales and invoices, less refunds`, period: totalAllChannels, ytd: ytdRevenue, kind: "subtotal" },
                 ...(vatTotal !== 0 || ytdVatTotal !== 0
                   ? [{ key: "vat", label: "VAT owed to the tax office", hint: "The VAT inside money in; not yours to keep", period: vatTotal, ytd: ytdVatTotal, kind: "negative" } as PlRow]
                   : []),
                 ...(cashOutExternal > 0 || ytdCashOutExternal > 0
-                  ? [{ key: "externalCost", label: "External repairs", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
+                  ? [{ key: "externalCost", label: tradeJobs ? "Outside work" : "External repairs", period: cashOutExternal, ytd: ytdCashOutExternal, kind: "negative" } as PlRow]
                   : []),
                 ...(cogsTotal > 0 || ytdCogsTotal > 0
                   ? [{ key: "cogs", label: "Cost of goods sold", hint: "What the stock you sold cost you", period: cogsTotal, ytd: ytdCogsTotal, kind: "negative" } as PlRow]
@@ -1114,7 +1116,7 @@ export default async function ReportsPage({
                         <p className="shrink-0 whitespace-nowrap text-[0.875rem] font-bold tabular-nums text-[var(--ink)]">{formatMoneyCompact(row.total, currency)}</p>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
-                        <p className="min-w-0 tabular-nums">Repairs {formatMoneyCompact(row.repairRev, currency)}, shop sales {formatMoneyCompact(row.posRev, currency)}, invoices {formatMoneyCompact(row.invoiceRev, currency)}</p>
+                        <p className="min-w-0 tabular-nums">{sw.Works} {formatMoneyCompact(row.repairRev, currency)}, shop sales {formatMoneyCompact(row.posRev, currency)}, invoices {formatMoneyCompact(row.invoiceRev, currency)}</p>
                         {row.target > 0 ? <span className="shrink-0">{ofTarget(row)}</span> : null}
                       </div>
                     </div>
@@ -1274,7 +1276,7 @@ export default async function ReportsPage({
                     },
                     {
                       key: "device",
-                      header: "Device",
+                      header: tradeJobs ? sw.Item : "Device",
                       className: "text-[var(--ink-muted)]",
                       cell: (job) => [deviceLabel[job.deviceType] ?? job.deviceType, shownDeviceName(job.brand, job.model)].filter(Boolean).join(", "),
                     },

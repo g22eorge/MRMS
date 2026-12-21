@@ -17,13 +17,16 @@ import { getSession } from "@/lib/session";
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
 import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
+import { TRADE_TEMPLATES } from "@/lib/trades/templates";
+import { tradeLook, type IconShape } from "@/lib/trades/look";
+import { TradeIcon } from "@/components/trades/TradeIcon";
 import "./landing.css";
 
 // Reads the live session and request headers; never prerender.
 export const dynamic = "force-dynamic";
 
 const COMMERCIAL_DESCRIPTION =
-  "Know what you sold, what you are owed and what is stuck. Sales, stock, repairs, invoices and expenses in one place, on your phone. Made in Kampala.";
+  "Job and business software for every trade. Garages, printers, tailors, installers, repair shops and more track each job in their own stages, with sales, stock, invoices and expenses in one place. Made in Kampala.";
 
 // Structured data that tells search engines what each home page is.
 // The shop's @id matches the business on www.eagleinfosolutions.com, so
@@ -76,7 +79,7 @@ const ldJson = (data: object) => ({ __html: JSON.stringify(data).replace(/</g, "
 export async function generateMetadata(): Promise<Metadata> {
   if (isCommercialHost((await headers()).get("host"))) {
     return {
-      title: "Duukar: shop, stock and repair software made in Uganda",
+      title: "Duukar: job, sales and stock software for every trade, made in Uganda",
       description: COMMERCIAL_DESCRIPTION,
       // The app-wide base is the repair shop's address, which made a shared
       // Duukar link point at the shop's site and show the shop's picture.
@@ -133,14 +136,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const MODULES = [
   {
-    group: "Service & Repairs",
-    blurb: "Every job tracked from intake to handover.",
+    group: "Jobs & Work Orders",
+    blurb: "Every job tracked from booking to handover, in your trade's own stages.",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
         <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
       </svg>
     ),
-    items: ["Jobs & Repair Tracking", "Intake & Reception", "Field Visits", "Technician Management", "Complaints Handling"],
+    items: ["Work Orders & Job Tracking", "Booking & Intake", "Site Visits & Scheduling", "Team Dispatch & Payouts", "Complaints Handling"],
   },
   {
     group: "Stock & Supply",
@@ -195,7 +198,7 @@ const MODULES = [
         <path d="m19 9-5 5-4-4-3 3" />
       </svg>
     ),
-    items: ["Tech Performance", "Operations Dashboard", "Inventory Value Report", "Customer Statements", "Revenue Analytics"],
+    items: ["Team Performance", "Operations Dashboard", "Inventory Value Report", "Customer Statements", "Revenue Analytics"],
   },
   {
     group: "Communications",
@@ -209,7 +212,7 @@ const MODULES = [
   },
   {
     group: "Client Portal",
-    blurb: "Your customers track repairs and get updates themselves.",
+    blurb: "Your customers follow their jobs and get updates themselves.",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
         <rect x="3" y="4" width="18" height="14" rx="2" />
@@ -218,7 +221,7 @@ const MODULES = [
         <path d="M9.2 15.8a2.8 2.8 0 0 1 5.6 0" />
       </svg>
     ),
-    items: ["Live Repair Tracking", "Online Repair Requests", "Receipts & Documents", "Status Notifications", "Secure Client Login"],
+    items: ["Live Job Tracking", "Online Service Requests", "Receipts & Documents", "Status Notifications", "Secure Client Login"],
   },
   {
     group: "Security & Admin",
@@ -231,6 +234,43 @@ const MODULES = [
     items: ["15 Role-Based Access Levels", "Full Audit Trail", "User Management", "Data Heal & Diagnostics"],
   },
 ];
+
+/**
+ * The trades a business can pick at sign up (lib/trades/templates), each with
+ * its own stages and look (lib/trades/look). Read from the templates, so the
+ * page never offers a trade the app does not have.
+ */
+const SHORT_TRADE_NAME: Record<string, string> = {
+  repair: "Phone and computer repair",
+  appliance: "Electronics and appliances",
+  equipment: "Generators and equipment",
+  garage: "Garages and panel beaters",
+  printing: "Printing and branding",
+  tailoring: "Tailoring and fashion",
+  installer: "Solar, CCTV and electrical",
+  furniture: "Furniture and upholstery",
+  signs: "Signs and billboards",
+  clearing: "Clearing and forwarding",
+};
+const REPAIR_FLOW = ["Received", "Diagnosing", "Awaiting approval", "In repair", "Ready for pickup", "Collected"];
+const WRENCH: readonly IconShape[] = [
+  { el: "path", d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" },
+];
+const SHOWN_TRADES = TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key]).map((t) => {
+  const look = tradeLook(t.key);
+  const flow = t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW;
+  // Long flows show their start and their end: the middle is the trade's own.
+  const shown = flow.length > 5 ? [...flow.slice(0, 4), flow[flow.length - 1]] : flow;
+  return {
+    key: t.key,
+    name: SHORT_TRADE_NAME[t.key],
+    accent: look?.accent ?? "#C9A227",
+    icon: look?.icon ?? WRENCH,
+    flow: shown,
+    more: flow.length - shown.length,
+    words: `${t.words.items}, ${t.words.workers}`,
+  };
+});
 
 // ── Pricing — mirrors the in-app billing plans (lib/pesapal, lib/plan-limits) ──
 // Display names use the branded Duukar ladder; internal billing keys stay
@@ -267,7 +307,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
     name: planLabel("STANDARD"),
     price: prices.STANDARD?.toLocaleString("en-US") ?? null,
     yearly: prices.STANDARD ? priceForCycle(prices.STANDARD, "YEARLY").toLocaleString("en-US") : null,
-    tagline: "For a growing shop",
+    tagline: "For a growing business",
     inherits: planLabel("STARTER"),
     cta: "Get started",
     href: "/register",
@@ -320,7 +360,7 @@ const PROBLEMS = [
   },
   {
     problem: "Clients keep calling: is it ready yet?",
-    answer: "Give them a link. They check their repair themselves, and you get on with the work.",
+    answer: "Give them a link. They check their job themselves, and you get on with the work.",
   },
   {
     problem: "The day ends and the cash does not add up",
@@ -418,7 +458,7 @@ async function PricingPlans() {
         </div>
 
         <p className="dl-plans__note">
-          The free plan covers repair jobs, quotations, invoices, reports and complaints. Stock and sales start on {planLabel("STANDARD")},
+          The free plan covers jobs, quotations, invoices, reports and complaints. Stock and sales start on {planLabel("STANDARD")},
           the till on {planLabel("GROWTH")}. Cancel anytime.
         </p>
       </div>
@@ -457,9 +497,11 @@ function DuukarSaasLanding() {
 
       <section className="dl-container dl-hero">
         <div>
-          <h1>Know where your shop&apos;s money is.</h1>
+          <p className="dl-hero__kicker">For every trade that takes on jobs</p>
+          <h1>Run every job and every shilling in one place.</h1>
           <p className="dl-hero__lead">
-            What you sold, what you are owed, what is running low and which jobs are stuck. All in one place, on your phone.
+            Garages, printers, tailors, installers, repair shops and more. Each trade gets its own stages, words and documents,
+            with your sales, stock and money beside them, on your phone.
           </p>
           <div className="dl-actions">
             <Link href="/register" className="dl-btn">
@@ -472,7 +514,7 @@ function DuukarSaasLanding() {
           <Image
             src={dashboardShot} priority
             sizes="(min-width: 64rem) 680px, 100vw"
-            alt="The Duukar dashboard: today's revenue, the repair pipeline, jobs that need action and the money position"
+            alt="The Duukar dashboard: today's revenue, the job pipeline, jobs that need action and the money position"
           />
         </div>
       </section>
@@ -481,13 +523,55 @@ function DuukarSaasLanding() {
         <div className="dl-covers">
           <p className="dl-covers__claim">One system for your whole business</p>
           <ul className="dl-chips">
-            {["POS", "Inventory", "Repairs", "CRM", "Invoicing", "Finance", "Comms"].map((c) => (
+            {["Jobs", "POS", "Inventory", "CRM", "Invoicing", "Finance", "Comms"].map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
           <p className="dl-small dl-muted">
-            Built for retail shops, service centres, wholesalers, clinics, workshops — any team that sells, stocks, or serves.
+            Built for workshops, studios, service centres, installers, agents, retail shops and wholesalers. Any team that takes on jobs, sells or stocks.
           </p>
+        </div>
+      </section>
+
+      {/* ── Trades: each one with its own stages, read from the templates ── */}
+      <section className="dl-container dl-section">
+        <div className="dl-section__grid">
+          <div>
+            <h2>Pick your trade. Duukar speaks it.</h2>
+            <p className="dl-section__intro">
+              Choose your trade when you sign up. Your jobs move through that trade&apos;s own stages, your team and clients see
+              its own words, and modules that do not fit it stay out of the way. Sales, stock, invoices and finance work the
+              same for everyone.
+            </p>
+            <ul className="dl-section__body dl-trades">
+              {SHOWN_TRADES.map((t) => (
+                <li key={t.key} className="dl-trade" style={{ ["--dl-trade" as string]: t.accent }}>
+                  <span className="dl-trade__icon"><TradeIcon shapes={t.icon} size={22} /></span>
+                  <p className="dl-trade__name">{t.name}</p>
+                  <ol className="dl-trade__flow" aria-label={`${t.name} stages`}>
+                    {t.flow.map((st, i) => (
+                      <li key={`${st}-${i}`}>{st}</li>
+                    ))}
+                  </ol>
+                  {t.more > 0 ? <p className="dl-trade__more">and {t.more} more stages in between</p> : null}
+                </li>
+              ))}
+              <li className="dl-trade dl-trade--own">
+                <span className="dl-trade__icon"><TradeIcon shapes={[{ el: "path", d: "M12 5v14M5 12h14" }]} size={22} /></span>
+                <p className="dl-trade__name">Your trade is not listed?</p>
+                <p className="dl-trade__text">
+                  Type it at sign up. Ask Duukar drafts the words your trade uses, you set your own stages, and it gets
+                  sharper as businesses like yours use it.
+                </p>
+              </li>
+            </ul>
+            <div className="dl-actions">
+              <Link href="/register" className="dl-btn">
+                Start free with your trade
+              </Link>
+            </div>
+          </div>
+          <p className="dl-section__name">Trades</p>
         </div>
       </section>
 
@@ -495,7 +579,7 @@ function DuukarSaasLanding() {
       <section className="dl-container dl-section">
         <div className="dl-section__grid">
           <div>
-            <h2>Four things that cost a shop money</h2>
+            <h2>Four things that cost a business money</h2>
             <div className="dl-section__body dl-problems">
               {PROBLEMS.map((p) => (
                 <div key={p.problem} className="dl-problem">
@@ -520,7 +604,7 @@ function DuukarSaasLanding() {
                 morning it can also email you yesterday&apos;s money and what to chase.
               </p>
               <ul className="dl-ticks">
-                {["How much have I collected today?", "How much am I owed?", "Which repairs are overdue?", "What stock is running low?"].map((q) => (
+                {["How much have I collected today?", "How much am I owed?", "Which jobs are overdue?", "What stock is running low?"].map((q) => (
                   <li key={q}>
                     <Check />
                     <span>{q}</span>
@@ -631,13 +715,13 @@ function DuukarSaasLanding() {
             <div>
               <h2>Give your customers their own window</h2>
               <p className="dl-section__intro">
-                Every client gets a secure login to track their repairs live, submit new requests, and download their
-                receipts and invoices — so your team fields fewer &ldquo;is it ready yet?&rdquo; calls.
+                Every client gets a secure login to follow their jobs stage by stage, send new requests, approve quotes and
+                proofs, and download their receipts and invoices, so your team fields fewer &ldquo;is it ready yet?&rdquo; calls.
               </p>
               <ul className="dl-ticks">
                 {[
-                  "Live repair status tracking",
-                  "Submit repair requests online",
+                  "Live job tracking in your trade's stages",
+                  "Send service requests online",
                   "Receipts, invoices & quotes",
                   "Automatic status updates",
                 ].map((f) => (
@@ -658,7 +742,7 @@ function DuukarSaasLanding() {
               <Image
                 src={portalShot}
                 sizes="(min-width: 64rem) 960px, 170vw"
-                alt="The client portal: a customer's repairs, the balance due and their recent jobs with a status on each"
+                alt="The client portal: a customer's jobs, the balance due and their recent work with a status on each"
               />
             </div>
           </div>
@@ -670,10 +754,11 @@ function DuukarSaasLanding() {
       <section className="dl-container dl-section">
         <div className="dl-section__grid">
           <div>
-            <h2>We run our own repair shop on it</h2>
+            <h2>Proven in a working shop, made for every trade</h2>
             <p className="dl-section__intro">
-              Duukar is made in Kampala by people who run a device repair shop here. We book in repairs, sell at the counter
-              and send invoices on it every day, so it is built around how a shop really works.
+              Duukar is made in Kampala by people who run a service business here. We book in jobs, sell at the counter and
+              send invoices on it every day. That same engine now carries each trade in its own words, so a garage, a print
+              studio or a tailor works the way their trade really works.
             </p>
             <div className="dl-actions">
               <TalkToSales />

@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
@@ -84,6 +85,7 @@ export default async function PayoutFollowupsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
 
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeInvoices = can.approveInvoices(user);
@@ -221,7 +223,7 @@ export default async function PayoutFollowupsPage({
 
   const sectionTabs = [
     { key: "invoices", label: "Unpaid invoices", count: invoiceTotal, allowed: canSeeInvoices },
-    { key: "repairs", label: "Unpaid repairs", count: clientTotal, allowed: canSeeRepairs },
+    { key: "repairs", label: `Unpaid ${sw.works}`, count: clientTotal, allowed: canSeeRepairs },
   ].filter((t) => t.allowed);
   const requestedSection = filters.section ?? "";
   const activeTab = sectionTabs.some((t) => t.key === requestedSection) ? requestedSection : (sectionTabs[0]?.key ?? "invoices");
@@ -299,9 +301,9 @@ export default async function PayoutFollowupsPage({
         {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
         {canSeeRepairs ? (
           <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
-            Technician <span className="font-normal">(unpaid repairs only)</span>
+            {sw.Worker} <span className="font-normal">(unpaid {sw.works} only)</span>
             <select name="tech" defaultValue={filters.tech} className={`mt-1 ${filterCtrl}`}>
-              <option value="">All technicians</option>
+              <option value="">All {sw.workers}</option>
               {technicians.map((tech) => (
                 <option key={tech.id} value={tech.id}>{tech.name}</option>
               ))}
@@ -335,7 +337,7 @@ export default async function PayoutFollowupsPage({
             // Not "Owed to you", which Reports uses for invoices alone (AL3e).
             label: "To collect",
             value: formatMoneyCompact(totalReceivable, currency),
-            sub: totalReceivable > 0 ? "Invoices and unpaid repairs" : "All settled",
+            sub: totalReceivable > 0 ? `Invoices and unpaid ${sw.works}` : "All settled",
             muted: totalReceivable === 0,
           },
           ...(canSeeInvoices ? [{
@@ -345,7 +347,7 @@ export default async function PayoutFollowupsPage({
             muted: invoiceReceivable === 0,
           }] : []),
           ...(canSeeRepairs ? [{
-            label: "Unpaid repairs",
+            label: `Unpaid ${sw.works}`,
             value: formatMoneyCompact(repairReceivable, currency),
             sub: `${repairSummary._count.id} finished job${repairSummary._count.id !== 1 ? "s" : ""} with no invoice`,
             muted: repairReceivable === 0,
@@ -362,7 +364,7 @@ export default async function PayoutFollowupsPage({
         hidden={{ section: activeTab, tech: filters.tech ?? "", sort: filters.sort ?? "" }}
         clearHref={clearSearchHref}
         label="Search what is owed to you"
-        placeholder={activeTab === "repairs" ? "Search client, job number or technician" : "Search client, invoice number or subject"}
+        placeholder={activeTab === "repairs" ? `Search client, job number or ${sw.worker}` : "Search client, invoice number or subject"}
         phonePlaceholder="Search"
         navLabel="Show"
         tabs={sectionTabs.map((t) => ({ key: t.key, label: t.label, href: tabHref(t.key), count: t.count, active: t.key === activeTab }))}
@@ -462,7 +464,7 @@ export default async function PayoutFollowupsPage({
         <DataTable stickyHeader
           rows={clientRows}
           getRowKey={(job) => job.id}
-          empty={filters.q || filters.tech ? "No repairs match these filters." : "No unpaid repairs. All settled."}
+          empty={filters.q || filters.tech ? `No ${sw.works} match these filters.` : `No unpaid ${sw.works}. All settled.`}
           pagination={pagination}
           renderMobileCard={(job) => {
             const doneAt = job.deliveredAt ?? job.completedAt;
@@ -498,17 +500,17 @@ export default async function PayoutFollowupsPage({
             },
             {
               key: "assigned",
-              header: "Technician",
+              header: sw.Worker,
               cell: (job) => (
                 <span className="block whitespace-nowrap">
                   <span className="block text-[var(--ink)]">{job.assignedTo?.name ?? "Unassigned"}</span>
-                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{job.repairPath === "EXTERNAL" ? "Outside technician" : "In-house"}</span>
+                  <span className="block text-[0.75rem] text-[var(--ink-muted)]">{job.repairPath === "EXTERNAL" ? `Outside ${sw.worker}` : "In-house"}</span>
                 </span>
               ),
             },
             {
               key: "repairCost",
-              header: "Repair cost",
+              header: `${sw.Work} cost`,
               align: "right",
               headerClassName: "hidden xl:table-cell",
               className: "hidden whitespace-nowrap tabular-nums text-[var(--ink-muted)] xl:table-cell",

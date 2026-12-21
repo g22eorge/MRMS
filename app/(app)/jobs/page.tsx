@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { FilterDisclosure } from "@/app/(app)/payout-followups/toolbar-parts";
 import Link from "next/link";
@@ -260,7 +261,7 @@ export default async function JobsPage({
       redirect(
         `/jobs?error=${encodeURIComponent(
           payouts > 0
-            ? "This job has technician payouts recorded, so deleting it would erase them. Close the job instead."
+            ? `This job has ${(await loadScreenWords(deleteOrgId)).worker} payouts recorded, so deleting it would erase them. Close the job instead.`
             : "This job is holding parts. Release them first, or close the job instead.",
         )}`,
       );

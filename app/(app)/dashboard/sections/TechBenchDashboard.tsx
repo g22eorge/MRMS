@@ -134,18 +134,18 @@ export async function TechBenchDashboard({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <WorkList
-            title="Repair"
+            title={tradeJobs ? "Under way" : "Repair"}
             count={repair.length}
             rows={repair.slice(0, 6).map((j) => row(j))}
             href="/jobs?status=IN_REPAIR"
-            empty="No approved repairs on your bench."
+            empty={tradeJobs ? "Nothing under way on your bench." : "No approved repairs on your bench."}
           />
           <WorkList
-            title="Diagnose"
+            title={tradeJobs ? "To check" : "Diagnose"}
             count={diagnose.length}
             rows={diagnose.slice(0, 6).map((j) => row(j))}
             href="/jobs?status=RECEIVED,DIAGNOSING"
-            empty="Nothing waiting for a diagnosis."
+            empty={tradeJobs ? "Nothing waiting to be checked." : "Nothing waiting for a diagnosis."}
           />
         </div>
         <div className="min-w-0 space-y-4">

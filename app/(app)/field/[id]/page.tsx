@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { linkRef } from "@/lib/routing/short-ref";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { notFound, redirect } from "next/navigation";
 import { FieldVisitStatus } from "@prisma/client";
 
@@ -58,6 +59,8 @@ export default async function FieldVisitDetailPage({
 }) {
   const { id: ref } = await params;
   const { user, orgId } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
+  const TYPES: Record<string, string> = sw.staged ? { ...TYPE_LABELS, ONSITE_REPAIR: "On-site work" } : TYPE_LABELS;
   const id = await recordId("fieldVisit", ref, orgId);
 
   const isManager = can.manageFieldVisits(user);
@@ -115,7 +118,7 @@ export default async function FieldVisitDetailPage({
       <RecordAddress kind="fieldVisit" id={id} orgId={orgId} />
       <RecordActionBar
         backHref="/field"
-        title={`${TYPE_LABELS[visit.type] ?? visit.type} visit`}
+        title={`${TYPES[visit.type] ?? visit.type} visit`}
         status={{ label: STATUS_LABELS[visit.status], tone: visit.status === "COMPLETED" ? "success" : visit.status === "CANCELLED" || visit.status === "FAILED" ? "danger" : visit.status === "EN_ROUTE" || visit.status === "ARRIVED" ? "warning" : "sky" }}
         primary={open ? <VisitActions {...actionProps} part="primary" /> : undefined}
         overflow={open && isManager ? <VisitActions {...actionProps} part="overflow" /> : undefined}
@@ -186,8 +189,8 @@ export default async function FieldVisitDetailPage({
           <RecordSummaryRail
             headline={{ label: "Scheduled for", value: formatEATDateTime(visit.scheduledAt) }}
             rows={[
-              { label: "Kind of visit", value: TYPE_LABELS[visit.type] ?? visit.type },
-              { label: "Technician", value: visit.assignedTo.name },
+              { label: "Kind of visit", value: TYPES[visit.type] ?? visit.type },
+              { label: sw.Worker, value: visit.assignedTo.name },
               { label: "Scheduled by", value: visit.scheduledBy.name },
             ]}
             party={

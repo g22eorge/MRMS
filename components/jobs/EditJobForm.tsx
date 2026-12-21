@@ -25,13 +25,18 @@ type EditJobFormProps = {
     issueDescription: string;
   };
   returnTo: string;
+  /**
+   * A business in another trade (lib/trades): the device form's boxes in its
+   * own words, and no device or service type to pick.
+   */
+  trade?: { item: string; Worker: string; identifierLabel?: string } | null;
 };
 
 // The same names and boxes as New job (design review AA4h).
 const labelCls = "mb-1 block text-xs font-medium text-[var(--ink-muted)]";
 const inputCls = "w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 
-export function EditJobForm({ job, returnTo }: EditJobFormProps) {
+export function EditJobForm({ job, returnTo, trade = null }: EditJobFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serviceType, setServiceType] = useState(job.serviceType || "HARDWARE");
@@ -64,6 +69,13 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
         <input type="hidden" name="id" value={job.id} />
         <input type="hidden" name="returnTo" value={returnTo} />
 
+        {trade ? (
+          <>
+            <input type="hidden" name="deviceType" value={job.deviceType} />
+            <input type="hidden" name="serviceType" value={serviceType} />
+          </>
+        ) : (
+        <>
         <label className="block">
           <span className={labelCls}>Device type <span aria-hidden="true">*</span></span>
           <select name="deviceType" defaultValue={job.deviceType} required className={inputCls}>
@@ -80,20 +92,22 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
             ))}
           </select>
         </label>
+        </>
+        )}
         <label className="block">
-          <span className={labelCls}>Brand <span aria-hidden="true">*</span></span>
+          <span className={labelCls}>{trade ? `Kind of ${trade.item}` : "Brand"} <span aria-hidden="true">*</span></span>
           <input name="brand" defaultValue={job.brand} required className={inputCls} />
         </label>
         <label className="block">
-          <span className={labelCls}>Model <span aria-hidden="true">*</span></span>
+          <span className={labelCls}>{trade ? "Name or description" : "Model"} <span aria-hidden="true">*</span></span>
           <input name="model" defaultValue={job.model} required className={inputCls} />
         </label>
         <label className="block md:col-span-2">
-          <span className={labelCls}>Serial number or IMEI</span>
+          <span className={labelCls}>{trade ? (trade.identifierLabel ?? "Serial or reference number") : "Serial number or IMEI"}</span>
           <input name="serialOrImei" defaultValue={job.serialOrImei ?? ""} className={inputCls} />
         </label>
         <label className="block md:col-span-2">
-          <span className={labelCls}>What came with it (charger, case, SIM)</span>
+          <span className={labelCls}>{trade ? "What was left with it" : "What came with it (charger, case, SIM)"}</span>
           <textarea name="accessories" defaultValue={job.accessories ?? ""} className={inputCls} />
         </label>
         <label className="block md:col-span-2">
@@ -101,14 +115,14 @@ export function EditJobForm({ job, returnTo }: EditJobFormProps) {
           <textarea name="physicalNotes" defaultValue={job.physicalNotes ?? ""} className={inputCls} />
         </label>
         <label className="block md:col-span-2">
-          <span className={labelCls}>The problem, in the client&apos;s own words <span aria-hidden="true">*</span></span>
+          <span className={labelCls}>{trade ? "What the client asked for" : "The problem, in the client\u2019s own words"} <span aria-hidden="true">*</span></span>
           <textarea name="issueDescription" defaultValue={job.issueDescription} required minLength={5} className={`min-h-24 ${inputCls}`} />
         </label>
         <label className="block md:col-span-2">
-          <span className={labelCls}>Technician notes</span>
+          <span className={labelCls}>{trade ? `${trade.Worker} notes` : "Technician notes"}</span>
           <textarea name="technicianNotes" defaultValue={job.technicianNotes ?? ""} className={inputCls} />
         </label>
-        {needsLicence ? (
+        {needsLicence && !trade ? (
           <label className="flex items-start gap-2 text-sm text-[var(--ink)] md:col-span-2">
             <input type="checkbox" name="softwareLicenseAttested" value="true" required className="mt-0.5" />
             The client has a licence for any paid software they want.
