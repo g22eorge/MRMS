@@ -74,8 +74,8 @@ describe("a business's provider key", () => {
   });
 
   test("shows only its last four characters", () => {
-    expect(lastFour("abcdefgh")).toBe("••••efgh");
-    expect(lastFour("abc")).toBe("••••");
+    expect(lastFour("abcdefgh")).toBe("****efgh");
+    expect(lastFour("abc")).toBe("****");
     expect(lastFour(null)).toBe("");
   });
 });

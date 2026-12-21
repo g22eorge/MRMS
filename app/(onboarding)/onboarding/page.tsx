@@ -4,7 +4,10 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 
+import { EmailCheckForm } from "./EmailCheckForm";
 import { OnboardingForm } from "./OnboardingForm";
+import { CODE_MINUTES, hasLiveCode, sendSignUpCode, signUpEmailCheckOn } from "@/lib/auth/sign-up-email-check";
+import { prisma } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
@@ -18,6 +21,25 @@ export default async function OnboardingPage() {
   // Already onboarded — send to app.
   if (user?.orgId) {
     redirect("/dashboard");
+  }
+
+  // A new account proves it owns its email before its workspace opens
+  // (lib/auth/sign-up-email-check.ts). The first code goes out on arrival.
+  if (user && signUpEmailCheckOn()) {
+    const account = await prisma.user.findUnique({ where: { id: user.id }, select: { emailVerified: true } });
+    if (!account?.emailVerified) {
+      const mailFailed = (await hasLiveCode(user.id))
+        ? false
+        : !(await sendSignUpCode({ id: user.id, email: user.email, name: user.name })).sent;
+      return (
+        <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-16">
+          <div className="w-full max-w-md space-y-6">
+            <h1 className="text-center text-2xl font-bold tracking-tight">Set up your business</h1>
+            <EmailCheckForm email={user.email} minutes={CODE_MINUTES} mailFailed={mailFailed} />
+          </div>
+        </div>
+      );
+    }
   }
 
   return (

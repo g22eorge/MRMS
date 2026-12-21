@@ -131,6 +131,20 @@ export async function sendPasswordResetEmail(to: string, name: string, url: stri
   );
 }
 
+/** The code that proves a new sign-up owns its email, before a workspace opens. True when sent. */
+export async function sendSignUpCodeEmail(to: string, name: string, code: string, minutes: number): Promise<boolean> {
+  return send(
+    to,
+    `${code} is your Duukar code`,
+    base(`
+      <h2 style="font-size:18px;margin:0 0 12px">Confirm your email</h2>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 20px">Hi ${esc(name)}, type this code on the Duukar page to open your workspace. It works for ${minutes} minutes.</p>
+      <p style="font-size:28px;font-weight:700;letter-spacing:0.3em;margin:0 0 20px;color:#C9A227">${esc(code)}</p>
+      <p style="font-size:12px;color:#888;margin:0">If you did not sign up for Duukar, ignore this email. Nothing opens without the code.</p>
+    `),
+  );
+}
+
 /** A page crashed in somebody's browser. `message` comes from that browser. */
 export async function sendCrashAlert(to: string, page: string, message: string): Promise<boolean> {
   return send(to, `A page crashed: ${page}`, base(`

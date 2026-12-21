@@ -5,7 +5,13 @@ import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
+import { ROBOT_CHECK_HEADER } from "@/lib/auth/robot-check";
 import Link from "next/link";
+import Script from "next/script";
+
+/** Cloudflare's robot check, put on the page by its script (lib/auth/robot-check.ts). */
+type TurnstileApi = { reset: () => void };
+const turnstile = () => (globalThis as { turnstile?: TurnstileApi }).turnstile;
 
 /** The sign-in library's refusals in plain words; the app's own refusals as they are. */
 const LIBRARY_REFUSALS: Record<string, string> = {
@@ -15,13 +21,14 @@ const LIBRARY_REFUSALS: Record<string, string> = {
   PASSWORD_TOO_SHORT: "Password must be at least 8 characters.",
   PASSWORD_TOO_LONG: "That password is too long.",
   INVALID_ORIGIN: "Sign-up didn't go through. Reload the page and try again.",
+  ROBOT_CHECK_FAILED: "Tick the check that you are not a robot, then try again.",
 };
 
 function signUpRefusal(error: { code?: string; message?: string }): string {
   return (error.code && LIBRARY_REFUSALS[error.code]) || error.message || "Sign-up didn't go through. Try again.";
 }
 
-export function RegisterForm() {
+export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?: string | null }) {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -43,17 +50,28 @@ export function RegisterForm() {
       return;
     }
 
+    const robotAnswer = String(data.get("cf-turnstile-response") ?? "");
+    if (robotCheckSiteKey && !robotAnswer) {
+      toast.error(LIBRARY_REFUSALS.ROBOT_CHECK_FAILED);
+      return;
+    }
+
     setIsPending(true);
     try {
-      const { error } = await authClient.signUp.email({
-        name,
-        email,
-        password,
-        callbackURL: "/onboarding",
-      });
+      const { error } = await authClient.signUp.email(
+        {
+          name,
+          email,
+          password,
+          callbackURL: "/onboarding",
+        },
+        robotCheckSiteKey ? { headers: { [ROBOT_CHECK_HEADER]: robotAnswer } } : undefined,
+      );
 
       if (error) {
         toast.error(signUpRefusal(error));
+        // Each answer works once; a new try needs a new check.
+        turnstile()?.reset();
         return;
       }
 
@@ -137,6 +155,13 @@ export function RegisterForm() {
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
         />
       </div>
+
+      {robotCheckSiteKey ? (
+        <>
+          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+          <div className="cf-turnstile" data-sitekey={robotCheckSiteKey} data-theme="dark" />
+        </>
+      ) : null}
 
       {/* Submit */}
       <button

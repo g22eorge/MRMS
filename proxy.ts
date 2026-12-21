@@ -7,6 +7,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
 
 import { authRateLimitBypassed, checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { ROBOT_CHECK_HEADER, robotCheckOn, robotCheckPassed } from "@/lib/auth/robot-check";
 import { isKnownAddress } from "@/lib/nav/known-sections";
 
 const PUBLIC_PATHS = [
@@ -148,6 +149,17 @@ export async function proxy(req: NextRequest) {
       return NextResponse.json(
         { error: "Too many login attempts. Please try again in a minute." },
         { status: 429, headers: rateLimitHeaders(retryAfterMs) },
+      );
+    }
+  }
+
+  // A new account must pass the robot check, once its keys are set
+  // (lib/auth/robot-check.ts). The register form sends the answer.
+  if (pathname.startsWith("/api/auth/sign-up") && req.method === "POST" && robotCheckOn()) {
+    if (!(await robotCheckPassed(req.headers.get(ROBOT_CHECK_HEADER), ip))) {
+      return NextResponse.json(
+        { code: "ROBOT_CHECK_FAILED", message: "Tick the check that you are not a robot, then try again." },
+        { status: 400 },
       );
     }
   }

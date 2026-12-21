@@ -104,5 +104,5 @@ export function reseal(stored: string | null): string | null {
 /** Last four characters, for a settings screen that confirms a key is saved. */
 export function lastFour(plain: string | null | undefined): string {
   if (!plain) return "";
-  return plain.length <= 4 ? "••••" : `••••${plain.slice(-4)}`;
+  return plain.length <= 4 ? "****" : `****${plain.slice(-4)}`;
 }

@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { RegisterForm } from "./register-form";
+import { robotCheckSiteKey } from "@/lib/auth/robot-check";
 import { AppLogoDark } from "@/components/ui/AppLogo";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { getSession } from "@/lib/session";
@@ -99,7 +100,7 @@ export default async function RegisterPage() {
             <p className="mt-1.5 text-sm text-white/60">No credit card needed.</p>
 
             <div className="mt-8">
-              <RegisterForm />
+              <RegisterForm robotCheckSiteKey={robotCheckSiteKey()} />
             </div>
 
             <p className="mt-6 text-center text-xs text-white/60">

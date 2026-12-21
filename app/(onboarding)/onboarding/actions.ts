@@ -8,6 +8,7 @@ import { z } from "zod";
 import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { signUpEmailCheckOn } from "@/lib/auth/sign-up-email-check";
 import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
 import { ALL_MODULES, signUpPlanForModules } from "@/lib/module-catalog";
@@ -54,6 +55,12 @@ export async function createOrganization(
   // temporary password, or one on the wrong deployment does not get this far.
   const { session, user: currentUser } = await getCurrentUserRole();
   if (currentUser.orgId) redirect("/dashboard");
+
+  // No workspace before the email is confirmed; the page asks for the code.
+  if (signUpEmailCheckOn()) {
+    const account = await prisma.user.findUnique({ where: { id: currentUser.id }, select: { emailVerified: true } });
+    if (!account?.emailVerified) redirect("/onboarding");
+  }
 
   const modulesRaw = formData.getAll("module") as string[];
   const businessNameRaw = formData.get("businessName") as string;
