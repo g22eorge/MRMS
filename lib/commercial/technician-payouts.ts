@@ -84,13 +84,16 @@ export async function recordTechnicianPayout(
 
   // Cash-basis ledger: cash leaves the till, so debit the expense and credit
   // cash. Idempotent on the payout id.
+  // A trade business pays outside workers, not technicians: its books say so.
+  const payoutOrg = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } });
+  const ledgerLine = input.description ?? `Technician payout · ${job.jobNumber}`;
   await postTechnicianPayout(tx, {
     orgId,
     userId: actorUserId,
     amount,
     method,
     reference: `techpay:${payout.id}`,
-    description: input.description ?? `Technician payout · ${job.jobNumber}`,
+    description: payoutOrg?.tradeKey && payoutOrg.tradeKey !== "repair" ? ledgerLine.replace(/^Technician payout/, "Outside work payout") : ledgerLine,
   });
 
   const technicianCost = resolveTechCost(job.externalTechFee, job.externalTechBill);

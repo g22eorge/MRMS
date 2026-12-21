@@ -15,7 +15,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   return {
     name: care ? "Eagle Info Solutions" : "Duukar",
     short_name: care ? "Eagle Info" : "Duukar",
-    description: "Sales, stock, repairs and accounts for your business.",
+    description: care ? "Sales, stock, repairs and accounts for your business." : "Jobs, sales, stock and accounts for your business.",
     // The app's identity on the phone and in the Play Store wrapper. It is the
     // value browsers already derived from start_url, so installed apps are kept.
     id: "/dashboard",

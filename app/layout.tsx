@@ -67,12 +67,12 @@ const metadata: Metadata = {
     default: "Duukar",
     template: "%s | Duukar",
   },
-  description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
+  description: "Business management platform for jobs, sales, inventory, finance, documents, and daily operations.",
   // No canonical here: every page inherits it, and each one then tells Google
   // it is a copy of the homepage. A page that wants one sets its own.
   openGraph: {
     title: "Duukar",
-    description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
+    description: "Business management platform for jobs, sales, inventory, finance, documents, and daily operations.",
     url: "/",
     siteName: "Duukar",
     type: "website",
@@ -81,7 +81,7 @@ const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Duukar",
-    description: "Business management platform for repairs, sales, inventory, finance, documents, and daily operations.",
+    description: "Business management platform for jobs, sales, inventory, finance, documents, and daily operations.",
     images: [DUUKAR_SHARE_IMAGE],
   },
   manifest: "/manifest.webmanifest",

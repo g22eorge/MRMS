@@ -39,11 +39,21 @@ const BOOK_IN = (sw: ScreenWords): Partial<Guide> => ({
   ],
 });
 
-/** Every guide in the trade's words; the booking guide rewritten for it. */
+const JOB_STAGE = (sw: ScreenWords): Partial<Guide> => ({
+  summary: "The stage tells everyone, including the client, where the job has reached.",
+  steps: [
+    "Open the job from the Jobs list.",
+    "On the Work tab, write down the work done so far.",
+    "Press the main button at the top of the job to move it to its next stage.",
+    `At your last stage, hand the ${sw.item} over or mark the job done.`,
+  ],
+});
+
+/** Every guide in the trade's words; the booking and stage guides rewritten for it. */
 export function guidesInTradeWords(guides: Guide[], sw: ScreenWords): Guide[] {
   if (!sw.staged) return guides;
   return guides.map((guide) => {
-    const own = guide.id === "book-in-repair" ? BOOK_IN(sw) : {};
+    const own = guide.id === "book-in-repair" ? BOOK_IN(sw) : guide.id === "job-status" ? JOB_STAGE(sw) : {};
     const g = { ...guide, ...own };
     return {
       ...g,
