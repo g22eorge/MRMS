@@ -82,6 +82,8 @@ type Props = {
   clientAddress?: string | null; clientAccountNumber?: string | null;
   deviceType: string; deviceLabel: string; serialOrImei: string; accessories: string; physicalCondition: string;
   customerIssue: string; diagnosisSummary: string; scopeOfWork: string;
+  /** A business in another trade (lib/trades): no repair words on its quote. */
+  trade?: { Item: string } | null;
   repairCost: string; vatApplicable: boolean; vatLabel: string; vatAmount: string; totalAmountPayable: string;
   amountWords?: string | null;
   estimatedDuration: string; approvalStatus: string; recommendation: string; notes: string;
@@ -97,7 +99,7 @@ export function QuotationDocumentTechnical(props: Props) {
   const items = props.lineItems ?? [];
   const rows: PdfLineItem[] = items.length > 0
     ? items
-    : [{ description: (hasValue(props.scopeOfWork) && props.scopeOfWork) || "Repair works as assessed", quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
+    : [{ description: (hasValue(props.scopeOfWork) && props.scopeOfWork) || (props.trade ? "Works as agreed" : "Repair works as assessed"), quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
 
   const companyLines = [
     props.companyAddressLine1, props.companyContacts,
@@ -144,7 +146,7 @@ export function QuotationDocumentTechnical(props: Props) {
           </View>
           {equipment || device ? (
             <View style={s.meta}>
-              <Text style={s.metaLbl}>Equipment</Text>
+              <Text style={s.metaLbl}>{props.trade ? props.trade.Item : "Equipment"}</Text>
               {equipment ? <Text style={s.metaVal}>{equipment}</Text> : null}
               {device ? <Text style={s.coLine}>{device}</Text> : null}
             </View>
@@ -160,7 +162,7 @@ export function QuotationDocumentTechnical(props: Props) {
           <View style={s.twoUp}>
             {fault ? (
               <View style={s.half}>
-                <Text style={s.blockLbl}>Reported fault</Text>
+                <Text style={s.blockLbl}>{props.trade ? "What was asked for" : "Reported fault"}</Text>
                 <Text style={s.blockBody}>{fault}</Text>
               </View>
             ) : null}

@@ -87,6 +87,8 @@ type Props = {
   clientOrganization: string;
   clientAddress?: string | null;
   clientAccountNumber?: string | null;
+  /** A business in another trade (lib/trades): no repair words on its invoice. */
+  trade?: { Item: string } | null;
   deviceType: string; deviceLabel: string; serialOrImei: string; accessories: string; physicalCondition: string;
   customerIssue: string; diagnosisSummary: string; scopeOfWork: string;
   repairCost: string; vatApplicable: boolean; vatLabel: string; vatAmount: string; totalAmountPayable: string;
@@ -114,7 +116,7 @@ export function InvoiceDocumentItemized(props: Props) {
   // as the single line rather than the page rendering an empty table.
   const rows: PdfLineItem[] = items.length > 0
     ? items
-    : [{ description: props.scopeOfWork || props.customerIssue || "Repair services", quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
+    : [{ description: props.scopeOfWork || props.customerIssue || (props.trade ? "Work as agreed" : "Repair services"), quantity: 1, unitPrice: props.repairCost, lineTotal: props.repairCost }];
 
   const companyLines = [
     props.companyAddressLine1, props.companyAddressLine2, props.companyContacts,

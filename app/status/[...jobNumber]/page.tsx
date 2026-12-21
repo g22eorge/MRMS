@@ -71,8 +71,9 @@ export async function generateMetadata({
   const jobNumber = (await params).jobNumber.join("/");
   const owner = await prisma.job.findUnique({ where: { jobNumber }, select: { org: { select: { name: true } } } });
   return {
-    title: await clientTabTitle(`Repair status — ${jobNumber}`, owner?.org?.name),
-    description: `Track the repair status of job ${jobNumber}.`,
+    // Neutral, as the lock is: the tab shows before the visitor proves the job is theirs.
+    title: await clientTabTitle(`Job status — ${jobNumber}`, owner?.org?.name),
+    description: `Track the status of job ${jobNumber}.`,
     // One client's repair: not for search results.
     robots: { index: false, follow: false },
   };
@@ -119,7 +120,7 @@ function StatusLock({ jobNumber, state }: { jobNumber: string; state: string }) 
             <label htmlFor="digits" className="block text-sm font-semibold text-gray-800">
               Last 4 digits of your phone number
             </label>
-            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when you brought it in.</p>
+            <p className="mt-1 text-[0.8125rem] text-gray-500">The number you gave us when the job was booked.</p>
             <input
               id="digits"
               name="digits"
@@ -393,7 +394,8 @@ export default async function PublicStatusPage({
                     <div key={step.key} className="flex gap-3">
                       {/* Line + dot column */}
                       <div className="flex flex-col items-center" style={{ width: 20 }}>
-                        <div className={`h-5 w-0.5 ${i === 0 ? "opacity-0" : done || active ? "bg-amber-400" : "bg-gray-200"}`} />
+                        {/* A short top segment: the dot sits level with its label's first line. */}
+                        <div className={`h-1.5 w-0.5 ${i === 0 ? "opacity-0" : done || active ? "bg-amber-400" : "bg-gray-200"}`} />
                         <div className={`h-3 w-3 rounded-full border-2 flex-shrink-0 ${
                           active ? "border-amber-500 bg-amber-500" :
                           done   ? "border-amber-400 bg-amber-400" :
@@ -402,7 +404,7 @@ export default async function PublicStatusPage({
                         <div className={`flex-1 w-0.5 ${i === steps.length - 1 ? "opacity-0" : done ? "bg-amber-400" : "bg-gray-200"}`} />
                       </div>
                       {/* Label */}
-                      <div className={`pb-4 ${future ? "opacity-40" : ""}`}>
+                      <div className={`pb-4 pt-0.5 ${future ? "opacity-40" : ""}`}>
                         <p className={`text-sm font-semibold ${active ? "text-amber-600" : done ? "text-gray-700" : "text-gray-500"}`}>
                           {step.label}
                         </p>

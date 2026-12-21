@@ -119,13 +119,25 @@ export async function loadDocTrade(orgId: string): Promise<{
   quote: string;
   job: string;
   handover: string;
-  terms: { warranty: boolean } | null;
+  terms: { warranty: boolean; collects: boolean } | null;
 }> {
   const trade = await loadOrgTrade(orgId).catch(() => resolveOrgTrade(null, []));
   const repair = trade.template.stages === null;
   return repair
     ? { repair, quote: "Repair quote", job: "Repair job", handover: "Repair handover", terms: null }
-    : { repair, quote: "Quote", job: "Job", handover: "Handover", terms: { warranty: trade.template.warranty } };
+    : { repair, quote: "Quote", job: "Job", handover: "Handover", terms: { warranty: trade.template.warranty, collects: clientCollects(trade.template) } };
+}
+
+/**
+ * Whether the client comes to collect finished work: repair does, and a trade
+ * whose ready stage tells the client it is ready for collection. A business
+ * that delivers or installs prints no collection or storage terms.
+ */
+export function clientCollects(template: Pick<TradeTemplate, "stages" | "hasItem">): boolean {
+  if (!template.stages) return true;
+  if (!template.hasItem) return false;
+  const ready = template.stages.find((s) => s.phase === "READY_FOR_PICKUP");
+  return Boolean(ready && /collect|pick ?up/i.test(ready.clientLabel));
 }
 
 /**

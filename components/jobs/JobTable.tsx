@@ -114,7 +114,7 @@ export function unpaidLabel(clientOwed: number | null | undefined, currency: str
   return `Unpaid ${formatMoney(clientOwed, currency)}`;
 }
 
-function getJobListFlag(job: JobRow, canManagePricing: boolean, currency: string): JobListFlag | null {
+function getJobListFlag(job: JobRow, canManagePricing: boolean, currency: string, staged = false): JobListFlag | null {
   const billed = typeof job.clientBill === "number" ? job.clientBill : null;
   const billableTerminal = invoiceStatuses.has(job.status);
 
@@ -129,7 +129,11 @@ function getJobListFlag(job: JobRow, canManagePricing: boolean, currency: string
   }
 
   if (job.workflowReason && job.workflowReason !== "NONE") {
-    return workflowReasonConfig[job.workflowReason as HighlightReason];
+    const cfg = workflowReasonConfig[job.workflowReason as HighlightReason];
+    // A trade's jobs are not repairs and carry no device.
+    if (staged && cfg && job.workflowReason === "UNREPAIRABLE") return { ...cfg, label: "Cannot be done" };
+    if (staged && cfg && job.workflowReason === "CLIENT_APPROVED_AWAITING_DEVICE") return { ...cfg, label: "Approved, waiting for the item" };
+    return cfg;
   }
 
   if (canManagePricing && billed === 0 && ["COMPLETED", "CLOSED"].includes(job.status)) {
@@ -439,7 +443,7 @@ export function JobTable({
       headerClassName: "hidden 2xl:table-cell",
       className: "hidden 2xl:table-cell",
       cell: (job) => {
-        const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency);
+        const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency, staged);
         return (
           <div className="flex flex-wrap items-center gap-1">
             {flagCfg && (
@@ -514,7 +518,7 @@ export function JobTable({
           );
         }}
         renderMobileCard={(job) => {
-          const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency);
+          const flagCfg = getJobListFlag(job, canManagePricing, baseCurrency, staged);
 
           // Compute cost value once
           const costValue = canSeeCost

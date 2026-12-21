@@ -132,7 +132,7 @@ export type TermsContext = {
    * repair of a device, so the job terms speak of the work in general, and
    * say nothing of warranty where the trade gives none.
    */
-  trade?: { warranty: boolean } | null;
+  trade?: { warranty: boolean; collects?: boolean } | null;
 };
 
 const WORK_HEAD = "The work:";
@@ -234,7 +234,8 @@ export function invoiceTerms(
     ownership(ctx, "this invoice is paid in full"),
   ];
   if (kind !== "SALE" && ctx.trade) {
-    lines.push(WORK_HEAD, ...TRADE_INVOICE_LINES);
+    // A business that delivers or installs says nothing of uncollected items.
+    lines.push(WORK_HEAD, ...TRADE_INVOICE_LINES.filter((line) => ctx.trade?.collects !== false || !/not collected/.test(line)));
   } else if (kind !== "SALE") {
     lines.push(
       REPAIRS_HEAD,

@@ -553,7 +553,7 @@ function DuukarSaasLanding() {
                       <li key={`${st}-${i}`}>{st}</li>
                     ))}
                   </ol>
-                  {t.more > 0 ? <p className="dl-trade__more">and {t.more} more stages in between</p> : null}
+                  {t.more > 0 ? <p className="dl-trade__more">and {t.more} more {t.more === 1 ? "stage" : "stages"} in between</p> : null}
                 </li>
               ))}
               <li className="dl-trade dl-trade--own">

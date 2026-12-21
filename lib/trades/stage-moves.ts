@@ -35,6 +35,11 @@ const PHASE_OF_STATUS: Partial<Record<JobStatus, JobStatus>> = {
   DELIVERED: "COMPLETED",
 };
 
+/** The phase a stored status sits in: the referred and returned statuses read as their group. */
+export function phaseOfStatus(status: JobStatus): JobStatus {
+  return PHASE_OF_STATUS[status] ?? status;
+}
+
 /** The job's stage: the one it names, else the first stage on its status. */
 export function currentStage(stages: readonly TradeStage[], job: StageJob): TradeStage | undefined {
   const named = job.stageKey ? stages.find((s) => s.key === job.stageKey) : undefined;

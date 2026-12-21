@@ -656,6 +656,7 @@ export default async function JobDetailPage({
       jobStatus={job.status}
       canSchedule={fieldEnabled && can.manageFieldVisits(user)}
       onsiteLabel={orgTrade.stages ? "On-site work" : undefined}
+      staged={Boolean(orgTrade.stages)}
       visits={jobVisits.map((v) => ({ id: v.id, type: v.type, status: v.status, scheduledAt: v.scheduledAt, completedAt: v.completedAt, signoffName: v.signoffName, assignedTo: v.assignedTo?.name ?? null }))}
     />
   );
@@ -688,7 +689,8 @@ export default async function JobDetailPage({
   // address the job was booked with.
   const visitAnswers = (job.intakeDetails ?? {}) as Record<string, unknown>;
   const visitAddress = workspace?.siteVisit?.addressField ? String(visitAnswers[workspace.siteVisit.addressField] ?? "") : "";
-  const siteVisit = workspace?.siteVisit && fieldEnabled && can.manageFieldVisits(user)
+  // Not once the job is finished: there is nothing left to visit or deliver.
+  const siteVisit = workspace?.siteVisit && jobOpen && fieldEnabled && can.manageFieldVisits(user)
     ? {
         label: workspace.siteVisit.label,
         href: `/field/new?${new URLSearchParams({ jobId: job.id, type: workspace.siteVisit.type, ...(visitAddress ? { address: visitAddress } : {}) }).toString()}`,
@@ -740,7 +742,7 @@ export default async function JobDetailPage({
       checklist={hereStage && checklistItems.length > 0 ? { stageKey: hereStage.key, items: checklistItems.map((label) => ({ label, done: ticked.includes(label) })) } : null}
       canTick={can.createJob(user) || can.editDiagnosis(user)}
       deposit={workspace.deposit ? { due: depositDue, href: `/jobs/${job.id}?tab=financials` } : null}
-      approval={approvalStep && jobOpen ? { stageLabel: approvalStep.current.label, link: statusOrigin ? `${statusOrigin}${statusPathFor(job.jobNumber)}` : statusPathFor(job.jobNumber) } : null}
+      approval={approvalStep && jobOpen ? { stageLabel: approvalStep.current.label, nextLabel: approvalStep.next.label, link: statusOrigin ? `${statusOrigin}${statusPathFor(job.jobNumber)}` : statusPathFor(job.jobNumber) } : null}
       history={idField && deviceHistory.length > 0 ? {
         label: `Earlier jobs for this ${idField.label.toLowerCase()}`,
         jobs: deviceHistory.slice(0, 5).map((h) => ({ href: `/jobs/${h.id}`, jobNumber: h.jobNumber, when: formatEATDate(h.receivedAt) })),

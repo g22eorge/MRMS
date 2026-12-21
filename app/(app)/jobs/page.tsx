@@ -36,12 +36,16 @@ import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { readFailed } from "@/lib/read-failed";
 import { staffStatusWords } from "@/lib/trades/status-words";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { stageCounts } from "@/lib/trades/stage-filter";
+import type { JobStatus } from "@/lib/job-status";
 import { tradeLook } from "@/lib/trades/look";
 import { TradeIcon } from "@/components/trades/TradeIcon";
 import { currentStage } from "@/lib/trades/stage-moves";
 type SearchParams = {
   branch?: string;
   status?: string;
+  /** One of the business's trade stages (lib/trades/stage-filter). */
+  stage?: string;
   pricing?: string;
   payout?: string;
   deviceType?: string;
@@ -165,6 +169,7 @@ export default async function JobsPage({
     zone: org.timezone,
     user: { id: session.user.id, role: user.role, permissions: user.permissions, branchId: user.branchId },
     filters: { ...filters, branch: branchView.picked ?? undefined },
+    stages: orgTrade.stages,
   });
 
   const externalTechRole = user.role === "TECHNICIAN_EXTERNAL";
@@ -205,6 +210,19 @@ export default async function JobsPage({
     const total = dbStatusList.reduce((sum, s) => sum + (dbStatusCountMap.get(s) ?? 0), 0);
     if (total > 0) uiStatusCountMap.set(uiStatus, total);
   }
+
+  // A business with trade stages counts its jobs by stage, for its tabs.
+  const stageCountMap = orgTrade.stages
+    ? stageCounts(
+        orgTrade.stages,
+        (await prisma.job.groupBy({
+          by: ["status", "stageKey"],
+          where: { orgId, ...roleScopeFilter },
+          _count: { _all: true },
+        }).catch(() => [] as Array<{ status: JobStatus; stageKey: string | null; _count: { _all: number } }>))
+          .map((r) => ({ status: r.status, stageKey: r.stageKey, n: r._count._all })),
+      )
+    : null;
 
   // Unfiltered total for the "All" chip. `total` is the count of the CURRENT
   // query, so while a filter is applied it understates — the chip that clears
@@ -374,18 +392,19 @@ export default async function JobsPage({
   const returnTo = returnToQuery ? `/jobs?${returnToQuery}` : "/jobs";
 
   const hasAdvancedFilters = Boolean(filters.deviceType || filters.repairPath || filters.pricing || filters.from || filters.to || sort === "job_number_desc");
-  const hasAnyFilter = Boolean(filters.q || filters.status || filters.overdue || need || hasAdvancedFilters);
+  const hasAnyFilter = Boolean(filters.q || filters.status || filters.stage || filters.overdue || need || hasAdvancedFilters);
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 
   const preservedWithoutStatus = Object.fromEntries(
-    Object.entries(preserved).filter(([key]) => key !== "status" && key !== "page"),
+    Object.entries(preserved).filter(([key]) => key !== "status" && key !== "stage" && key !== "page"),
   ) as Record<string, string>;
   // A status tab and "My jobs" are tabs of one row, so one turns the other off.
-  function statusChipHref(nextStatus: string) {
+  function statusChipHref(nextStatus: string, nextStage = "") {
     const params = new URLSearchParams(preservedWithoutStatus);
     params.delete("mine");
     if (nextStatus) params.set("status", nextStatus);
+    if (nextStage) params.set("stage", nextStage);
     const query = params.toString();
     return query ? `/jobs?${query}` : "/jobs";
   }
@@ -445,15 +464,29 @@ export default async function JobsPage({
     ...MAIN_TABS,
     ...UI_JOB_STATUSES.filter((st) => !(MAIN_TABS as readonly string[]).includes(st)),
   ];
+  // A trade's tabs are its own stages, then its cancelled jobs.
+  const stageValue = orgTrade.stages?.some((st) => st.key === filters.stage) ? (filters.stage as string) : "";
+  const statusTabs: DocListTab[] = orgTrade.stages && stageCountMap
+    ? [
+        ...orgTrade.stages.map((st) => ({
+          key: `stage-${st.key}`,
+          label: st.label,
+          href: statusChipHref("", st.key),
+          count: stageCountMap.get(st.key) ?? 0,
+          active: stageValue === st.key,
+        })),
+        { key: "CLOSED", label: statusOptionLabel.CLOSED, href: statusChipHref("CLOSED"), count: uiStatusCountMap.get("CLOSED") ?? 0, active: statusValue === "CLOSED" && !stageValue },
+      ]
+    : tabStatuses.map((st) => ({
+        key: st,
+        label: TAB_LABEL[st] ?? statusOptionLabel[st],
+        href: statusChipHref(st),
+        count: uiStatusCountMap.get(st) ?? 0,
+        active: statusValue === st,
+      }));
   const tabs: DocListTab[] = [
-    { key: "all", label: "All", href: allHref, count: allJobsCount || (total ?? 0), active: !statusValue && !isMine && !isOverdue && !need },
-    ...tabStatuses.map((st) => ({
-      key: st,
-      label: TAB_LABEL[st] ?? statusOptionLabel[st],
-      href: statusChipHref(st),
-      count: uiStatusCountMap.get(st) ?? 0,
-      active: statusValue === st,
-    })),
+    { key: "all", label: "All", href: allHref, count: allJobsCount || (total ?? 0), active: !statusValue && !stageValue && !isMine && !isOverdue && !need },
+    ...statusTabs,
     ...(isExternalTech ? [] : [{ key: "mine", label: "My jobs", href: mineHref, active: isMine }]),
   ];
 

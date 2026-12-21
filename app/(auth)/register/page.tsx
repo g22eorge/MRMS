@@ -68,7 +68,7 @@ export default async function RegisterPage() {
 
             <div className="space-y-3">
               {[
-                "Repairs, sales, stock and accounts",
+                "Jobs in your trade\u2019s own stages, sales, stock and accounts",
                 "Each person sees only their own work",
                 "Every change is recorded",
               ].map((text) => (

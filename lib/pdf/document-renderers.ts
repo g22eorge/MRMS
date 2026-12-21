@@ -309,7 +309,7 @@ export async function renderQuotationPdf(
     acceptanceLine: true,
     notes: [
       quotation.job ? `Job: ${quotation.job.jobNumber} - ${docTrade.repair ? printedDeviceName(quotation.job.brand, quotation.job.model) : (quotation.job.model ?? "")}` : null,
-      quotation.job?.issueDescription ? `Issue: ${quotation.job.issueDescription}` : null,
+      quotation.job?.issueDescription ? `${docTrade.repair ? "Issue" : "What was asked for"}: ${quotation.job.issueDescription}` : null,
       quotation.lead?.interest ? `Interest: ${quotation.lead.interest}` : null,
       quotation.notes,
     ].filter(Boolean).join("\n"),
@@ -317,7 +317,8 @@ export async function renderQuotationPdf(
     // Repair quote vs sales quote get concise, relevant terms (unless the org
     // wrote its own). A quote linked to a job is a repair; otherwise a sale.
     termsText: quotationTerms(branding.termsText, quotation.job ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: docTrade.terms }),
-    promo: defaultQuotationPromo(branding.companyName),
+    // A device repairer's list of services, on a repair business's quote only.
+    promo: docTrade.repair ? defaultQuotationPromo(branding.companyName) : null,
   });
   try {
     const pdf = await renderToBuffer(docElement as never);

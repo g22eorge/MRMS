@@ -39,3 +39,25 @@ describe("screen words", () => {
     expect(sw.work).toBe("job");
   });
 });
+
+import { readableDateAnswer } from "@/lib/trades/intake";
+import { clientCollects } from "@/lib/trades/org-trade";
+import { invoiceTerms } from "@/lib/quote-terms";
+
+describe("what a trade's documents and pages print", () => {
+  test("a date answer reads as a date", () => {
+    expect(readableDateAnswer("2027-01-09")).toBe("9 Jan 2027");
+    expect(readableDateAnswer("next week")).toBe("next week");
+  });
+
+  test("only a business whose clients collect prints collection terms", () => {
+    expect(clientCollects(tradeTemplate("repair"))).toBe(true);
+    expect(clientCollects(tradeTemplate("tailoring"))).toBe(true);
+    expect(clientCollects(tradeTemplate("furniture"))).toBe(false);
+    expect(clientCollects(tradeTemplate("clearing"))).toBe(false);
+    const delivered = invoiceTerms(null, "REPAIR", { trade: { warranty: false, collects: false } });
+    expect(delivered).not.toContain("not collected");
+    const collected = invoiceTerms(null, "REPAIR", { trade: { warranty: false, collects: true } });
+    expect(collected).toContain("not collected");
+  });
+});

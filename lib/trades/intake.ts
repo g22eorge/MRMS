@@ -87,13 +87,26 @@ export function repeatOrderAnswers(fields: Fields, saved: unknown): Record<strin
 }
 
 /** A job's intake answers in question order, as label and value, for the job page. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A date answer as people read it: "2027-01-09" is "9 Jan 2027". A calendar date, so no time zone. */
+export function readableDateAnswer(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return value;
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${Number(m[3])} ${month} ${m[1]}` : value;
+}
+
 export function intakeAnswerRows(fields: Fields, saved: unknown): { key: string; label: string; value: string }[] {
   const answers = asAnswers(saved);
   const rows: { key: string; label: string; value: string }[] = [];
   const asked = new Set<string>();
   for (const field of fields ?? []) {
     asked.add(field.key);
-    if (answers[field.key]) rows.push({ key: field.key, label: field.label, value: answers[field.key] });
+    if (answers[field.key]) {
+      const value = field.type === "date" ? readableDateAnswer(answers[field.key]) : answers[field.key];
+      rows.push({ key: field.key, label: field.label, value });
+    }
   }
   // An answer to a question the business has since removed is still shown.
   for (const [key, value] of Object.entries(answers)) {

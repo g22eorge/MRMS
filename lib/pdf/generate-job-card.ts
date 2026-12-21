@@ -16,7 +16,7 @@ import { JobCardTemplateComponent, resolveTemplateKey } from "@/lib/pdf/template
 import { prisma } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { printedDeviceName } from "@/lib/jobs/device-name";
-import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { clientCollects, loadOrgTrade } from "@/lib/trades/org-trade";
 import { intakeAnswerRows } from "@/lib/trades/intake";
 import { currentStage } from "@/lib/trades/stage-moves";
 import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
@@ -159,7 +159,7 @@ export async function generateJobCardBuffer(
     collectionTerms: collectionTerms(
       branding.termsText,
       orgTrade && orgTrade.template.key !== DEFAULT_TRADE_KEY
-        ? orgTrade.template.hasItem ? { item: orgTrade.template.words.item, items: orgTrade.template.words.items } : null
+        ? orgTrade.template.hasItem && clientCollects(orgTrade.template) ? { item: orgTrade.template.words.item, items: orgTrade.template.words.items } : null
         : undefined,
     ),
     trackingUrl: trackingUrl || null,

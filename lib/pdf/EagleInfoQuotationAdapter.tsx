@@ -30,6 +30,8 @@ type Props = {
   clientAddress?: string | null;
   clientAccountNumber?: string | null;
   promo?: QuotationPromo | null;
+  /** A business in another trade (lib/trades): no repair words on its quote. */
+  trade?: { Item: string } | null;
   deviceType: string;
   deviceLabel: string;
   serialOrImei: string;
@@ -74,7 +76,7 @@ export function EagleInfoQuotationAdapter(props: Props) {
   }
 
   const items: EagleInfoLineItem[] = [{
-    name:     `Repair — ${props.deviceLabel}`,
+    name:     props.trade ? (hasValue(props.deviceLabel) ? props.deviceLabel : props.trade.Item) : `Repair — ${props.deviceLabel}`,
     // The job number, named as such: the line printed it as "SKU:" (AI1d).
     sku:      props.repairId ? `Job number: ${props.repairId}` : null,
     quantity: 1,
@@ -85,7 +87,7 @@ export function EagleInfoQuotationAdapter(props: Props) {
 
   // Notes: merge customer issue + internal notes
   const notesArr = [
-    hasValue(props.customerIssue) ? `Issue reported: ${props.customerIssue}` : null,
+    hasValue(props.customerIssue) ? `${props.trade ? "What was asked for" : "Issue reported"}: ${props.customerIssue}` : null,
     hasValue(props.notes) ? props.notes : null,
   ].filter(Boolean);
 

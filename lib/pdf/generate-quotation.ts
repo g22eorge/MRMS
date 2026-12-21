@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 
 import { quotationTerms } from "@/lib/quote-terms";
 import { loadDocTrade } from "@/lib/trades/org-trade";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { defaultQuotationPromo } from "@/lib/pdf/QuotationPromoStrip";
 import { printedDeviceName } from "@/lib/jobs/device-name";
 export type GenerateQuotationResult =
@@ -79,6 +80,11 @@ export async function generateQuotationBuffer(
     .findFirst({ where: { jobId: job.id, orgId: job.orgId }, orderBy: { createdAt: "desc" }, select: { customerName: true } })
     .catch(() => null))?.customerName ?? null;
 
+  // A business in another trade prints its own words and no repair shop's
+  // list of services (the strip below lists a device repairer's).
+  const docTrade = orgId ? await loadDocTrade(orgId) : null;
+  const tradeWords = docTrade && !docTrade.repair && orgId ? await loadScreenWords(orgId) : null;
+
   const docElement = createElement(QuoteDoc as never, {
     companyName: branding.companyName,
     companyTagline: branding.companyTagline ?? "",
@@ -133,10 +139,11 @@ export async function generateQuotationBuffer(
     notes: compactListText(job.clientConversationNote, 180),
     status: prettyEnum(job.status),
     currency,
-    termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: orgId ? (await loadDocTrade(orgId)).terms : null }),
+    termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: docTrade ? docTrade.terms : null }),
     paymentTerms: branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt",
     dueDate: formatEATDocDate(dueDate),
-    promo: defaultQuotationPromo(branding.companyName),
+    promo: tradeWords ? null : defaultQuotationPromo(branding.companyName),
+    trade: tradeWords ? { Item: tradeWords.Item } : null,
     footerText: branding.footerText,
     signatureCompanyLabel: branding.signatureCompanyLabel,
     signatureClientLabel: branding.signatureClientLabel,

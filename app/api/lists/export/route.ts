@@ -12,6 +12,7 @@
  * entry has no `allowed` rule or a query without `orgId`.
  */
 import { realSuppliers } from "@/lib/inventory/purchase-details";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { NextRequest, NextResponse } from "next/server";
 import { DeliveryMethod, OrgModule, PaymentMethod, QuotationStatus, type Prisma } from "@prisma/client";
 
@@ -200,6 +201,7 @@ const EXPORTS: Record<string, ListExport> = {
         zone,
         user: { id: user.id, role: user.role, permissions: user.permissions },
         filters,
+        stages: filters.stage ? (await loadOrgTrade(orgId)).stages : null,
       });
       const jobs = await prisma.job.findMany({
         where: { AND: [{ orgId }, where] },

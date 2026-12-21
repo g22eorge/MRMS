@@ -1,5 +1,6 @@
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { flash, flashError } from "@/lib/flash";
 import { enumLabel } from "@/lib/labels";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
@@ -89,6 +90,7 @@ export default async function InvoiceDetailPage({
   }
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
+  const sw = await loadScreenWords(orgId);
 
   const { id: ref } = await params;
   const id = await recordId("invoice", ref, orgId);
@@ -438,13 +440,13 @@ export default async function InvoiceDetailPage({
   ) : null;
 
   const related = invoice.job
-    ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: shownDeviceName(invoice.job.brand, invoice.job.model) || "Job" }]
+    ? [{ label: invoice.job.jobNumber, href: `/jobs/${linkRef(invoice.job.jobNumber, invoice.job.id)}`, sub: (sw.staged ? invoice.job.model : shownDeviceName(invoice.job.brand, invoice.job.model)) || "Job" }]
     : [];
 
   const rows = [
     { label: "Issued", value: formatEATDate(invoice.issuedAt) },
     { label: "Due", value: invoice.dueDate ? formatEATDate(invoice.dueDate) : "—" },
-    { label: "Type", value: enumLabel(invoice.invoiceType) },
+    { label: "Type", value: invoice.invoiceType === "REPAIR" && sw.staged ? "Job" : enumLabel(invoice.invoiceType) },
     ...((invoice.salesPerson ?? invoice.createdBy) ? [{ label: "Salesperson", value: (invoice.salesPerson ?? invoice.createdBy)!.name }] : []),
     // When paid in full the headline already is the total.
     ...(isPaid && credited <= 0 ? [] : [{ label: "Total", value: formatMoney(total, invoiceCurrency) }]),

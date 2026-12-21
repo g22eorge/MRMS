@@ -11,6 +11,8 @@ export type JobAttentionItem = { label: string; action: string; tab: JobAttentio
  * finished unpaid job says so once.
  */
 export function jobAttentionItems(job: {
+  /** A business with trade stages (lib/trades): no fault or parts words. */
+  staged?: boolean;
   status: string;
   hasEta: boolean;
   communicationStatus: string | null;
@@ -39,10 +41,14 @@ export function jobAttentionItems(job: {
       ? { label: "Last client contact not recorded", action: "Add the latest client update or follow-up note.", tab: "timeline" }
       : null,
     !job.hasDiagnosis && !justReceived && job.status !== "DIAGNOSING"
-      ? { label: "Diagnosis missing", action: "Capture the fault found and recommended next step.", tab: "diagnosis" }
+      ? job.staged
+        ? { label: "Work notes missing", action: "Record what was found and the next step.", tab: "diagnosis" }
+        : { label: "Diagnosis missing", action: "Capture the fault found and recommended next step.", tab: "diagnosis" }
       : null,
     !job.hasPartsNote && ["DIAGNOSING", "IN_REPAIR", "WAITING_FOR_PARTS"].includes(job.status)
-      ? { label: "Parts not recorded", action: "Record needed parts or confirm none are required.", tab: "diagnosis" }
+      ? job.staged
+        ? { label: "Materials not recorded", action: "Record the materials needed or confirm none are required.", tab: "diagnosis" }
+        : { label: "Parts not recorded", action: "Record needed parts or confirm none are required.", tab: "diagnosis" }
       : null,
     completed && !job.invoiced
       ? { label: "Completed but not invoiced", action: "Generate the client invoice.", tab: "financials" }

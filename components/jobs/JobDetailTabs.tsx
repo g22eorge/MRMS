@@ -1088,6 +1088,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   const hasDelivery = Boolean(job.deliveryMethod || job.deliveredTo);
   const openSections = openWorkSections(job.status, { hasDiagnosis: Boolean(job.diagnosisNotes || job.externalDiagnosis) });
   const attentionItems = jobAttentionItems({
+    staged,
     status: job.status,
     hasEta: Boolean(job.repairTimeline),
     communicationStatus: job.communicationStatus ?? null,
@@ -1698,7 +1699,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 <p className="text-xs font-semibold text-[var(--ink-muted)]">Assign {workerWord}</p>
                 {technicians.length === 0 ? (
                   <p className="text-[0.75rem] text-[var(--ink-muted)]">
-                    No technicians added yet. Use <span className="font-medium">One-Time External…</span> below, or add one in{" "}
+                    No {staged ? tradeWords?.workers ?? "staff" : "technicians"} added yet. Use <span className="font-medium">One-Time External…</span> below, or add one in{" "}
                     {canFollow("/settings/users", { role, permissions }) ? <Link href="/settings/users" className="text-[var(--accent)] underline">Settings → Users</Link> : <span className="font-medium">Settings → Users</span>}.
                   </p>
                 ) : null}
@@ -1800,7 +1801,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               <div className={canSeeBothDiagnoses && !displayInternalDiagnosis ? "hidden" : undefined}>
                 {canSeeBothDiagnoses ? (
                   <label htmlFor="diagnosisNotes" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-                    Internal diagnosis notes
+                    {staged ? "Internal notes" : "Internal diagnosis notes"}
                   </label>
                 ) : null}
                 <textarea
@@ -1816,7 +1817,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               <div className={canSeeBothDiagnoses && !displayExternalDiagnosis ? "hidden" : undefined}>
                 {canSeeBothDiagnoses ? (
                   <label htmlFor="externalDiagnosis" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-                    Outside technician&apos;s diagnosis
+                    {staged ? `${outsideWord}'s notes` : "Outside technician\u2019s diagnosis"}
                   </label>
                 ) : null}
                 <textarea
@@ -2648,7 +2649,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                     <option value="PARTS_PENDING">Parts pending</option>
                     <option value="SPECIALIST_ESCALATION">Specialist escalation</option>
                     <option value="CLIENT_DECLINED">Client declined</option>
-                    <option value="UNREPAIRABLE">Unrepairable</option>
+                    <option value="UNREPAIRABLE">{staged ? "Cannot be done" : "Unrepairable"}</option>
                     <option value="CUSTOMER_CANCELLED">Customer cancelled</option>
                     <option value="OTHER">Other</option>
                   </select>

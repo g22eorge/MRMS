@@ -45,7 +45,10 @@ export function JobVisitsPanel({
   visits,
   canSchedule,
   onsiteLabel = "On-site repair",
+  staged = false,
 }: {
+  /** A business with trade stages: a site visit, not a device collection. */
+  staged?: boolean;
   /** A trade's name for on-site work; repair keeps "On-site repair". */
   onsiteLabel?: string;
   jobId: string;
@@ -62,7 +65,7 @@ export function JobVisitsPanel({
 
   return (
     <div className="dc-card p-4">
-      <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">Collection &amp; delivery</p>
+      <p className="mb-3 text-[0.625rem] font-bold text-[var(--ink-muted)]">{staged ? "Visits and delivery" : "Collection & delivery"}</p>
 
       {visits.length > 0 ? (
         <ul className="mb-3 divide-y divide-[var(--line)]/60">
@@ -87,7 +90,7 @@ export function JobVisitsPanel({
         </ul>
       ) : (
         <p className="mb-3 text-[0.75rem] text-[var(--ink-muted)]">
-          No collection or delivery booked.
+          {staged ? "No visit or delivery booked." : "No collection or delivery booked."}
         </p>
       )}
 
@@ -95,10 +98,10 @@ export function JobVisitsPanel({
         <div className="flex flex-wrap gap-2">
           {showCollect ? (
             <Link
-              href={`/field/new?jobId=${jobId}&type=COLLECTION`}
+              href={staged ? `/field/new?jobId=${jobId}&type=ONSITE_REPAIR` : `/field/new?jobId=${jobId}&type=COLLECTION`}
               className={`rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold transition ${open ? "border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]/50" : "btn-premium-secondary"}`}
             >
-              Schedule collection
+              {staged ? "Plan a site visit" : "Schedule collection"}
             </Link>
           ) : null}
           {showDeliver ? (

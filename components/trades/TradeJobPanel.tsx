@@ -21,7 +21,7 @@ export type TradeJobPanelProps = {
   checklist: { stageKey: string; items: { label: string; done: boolean }[] } | null;
   canTick: boolean;
   deposit: { due: boolean; href: string } | null;
-  approval: { stageLabel: string; link: string } | null;
+  approval: { stageLabel: string; nextLabel: string; link: string } | null;
   repeatHref: string | null;
   /** Costs paid for the client and passed on at cost, with the bill they sit in. */
   passThrough: { rows: { label: string; amount: number }[]; canEdit: boolean; billShown: string | null; costsShown: string } | null;
@@ -137,7 +137,7 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
         <div className={card}>
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">Waiting for the client</p>
           <p className="mt-1 text-[0.8125rem] text-[var(--ink)]">
-            The client can approve the {p.approval.stageLabel.toLowerCase()} from their status link, and the job moves on by itself. They see the photos you mark for the client and the price of the quotation you sent.
+            The client can give their approval from their status link, and the job moves on to {p.approval.nextLabel} by itself. They see the photos you mark for the client and the price of the quotation you sent.
           </p>
           <p className="mt-1 break-all text-[0.75rem] text-[var(--ink-muted)]">{p.approval.link}</p>
         </div>

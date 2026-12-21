@@ -32,6 +32,8 @@ type Props = {
   clientAccountNumber?: string | null;
   deviceType: string;
   deviceLabel: string;
+  /** A business in another trade (lib/trades): no repair words on its invoice. */
+  trade?: { Item: string } | null;
   serialOrImei: string;
   diagnosisSummary: string;
   workDone: string;
@@ -89,7 +91,7 @@ export function EagleInfoInvoiceAdapter(props: Props) {
     const parts   = hasValue(props.partsReplaced) ? `\nParts: ${props.partsReplaced}` : "";
     const workDesc = hasValue(props.workDone)     ? props.workDone : props.diagnosisSummary;
     items = [{
-      name:     `Repair — ${props.deviceLabel}`,
+      name:     props.trade ? (hasValue(props.deviceLabel) ? props.deviceLabel : props.trade.Item) : `Repair — ${props.deviceLabel}`,
       // The job number, named as such: the line printed it as "SKU:" (AI1d).
     sku:      props.repairId ? `Job number: ${props.repairId}` : null,
       quantity: 1,

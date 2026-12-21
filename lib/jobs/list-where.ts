@@ -1,4 +1,6 @@
-import type { Prisma } from "@prisma/client";
+import { JobStatus as JobStatusValues, type Prisma } from "@prisma/client";
+import { stageWhere } from "@/lib/trades/stage-filter";
+import type { TradeStage } from "@/lib/trades/templates";
 
 import { COMPLETED_JOB_STATUSES, UI_JOB_STATUSES, type JobStatus, type normalizeJobStatus } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
@@ -34,12 +36,14 @@ export type JobListFilters = {
   mine?: string;
   /** A branch picked by someone who sees every branch (ADR-012); never widens a limit. */
   branch?: string;
+  /** One of the business's trade stages (lib/trades/stage-filter). */
+  stage?: string;
 };
 
 /** The filter names above: what a link to the download carries. */
 export const JOB_LIST_FILTER_KEYS = [
   "status", "pricing", "payout", "deviceType", "repairPath", "assignedToId",
-  "q", "from", "to", "dateField", "overdue", "need", "mine", "branch",
+  "q", "from", "to", "dateField", "overdue", "need", "mine", "branch", "stage",
 ] as const satisfies ReadonlyArray<keyof JobListFilters>;
 
 type UiStatus = ReturnType<typeof normalizeJobStatus>;
@@ -81,6 +85,8 @@ export async function jobListWhere(
     zone?: string | null;
     user: { id: string; role: string; permissions: string[]; branchId?: string | null };
     filters: JobListFilters;
+    /** The business's trade stages, for the stage filter; none for repair. */
+    stages?: readonly TradeStage[] | null;
   },
 ) {
   const { orgId, user, filters } = input;
@@ -236,8 +242,12 @@ export async function jobListWhere(
             : {}),
         };
 
-  const where: Prisma.JobWhereInput =
+  const onStage = input.stages && filters.stage
+    ? stageWhere(input.stages, filters.stage, Object.values(JobStatusValues) as JobStatus[])
+    : null;
+  const listed: Prisma.JobWhereInput =
     filters.overdue === "1" ? { AND: [filteredWhere, overdueWhere] } : filteredWhere;
+  const where: Prisma.JobWhereInput = onStage ? { AND: [listed, onStage] } : listed;
 
   return { where, roleScopeFilter, overdueWhere, need, pricingFilter };
 }

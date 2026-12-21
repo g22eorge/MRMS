@@ -111,7 +111,9 @@ export async function loadTotalRevenueTrend(trendMonths: TrendMonth[], orgId?: s
     loadMoneyReceivedSeries({ orgId, baseCurrency: currency, range, branchId: branch.branchId, bucketOf: monthOf }),
     // Technician cost in the month it was paid, as profit counts it (ADR-009, finding 96).
     Promise.all(trendMonths.map((m) => loadTechnicianCost(orgId, { start: m.start, end: m.end }, branch.branchId))),
-    loadCostOfGoodsEvents(orgId, range, { salesOnly: true, branchId: branch.branchId }),
+    // Parts and materials used on jobs count too, as the profit and loss
+    // counts them: left out, a job's margin read 100% whatever it used.
+    loadCostOfGoodsEvents(orgId, range, { branchId: branch.branchId }),
   ]);
 
   return trendMonths.map((m, index) => {
