@@ -1,6 +1,7 @@
 import { EIS_ORG_ID } from "@/lib/org";
 import { Prisma } from "@prisma/client";
 
+import { isSealedWithCurrentKey, reseal, seal, unseal } from "@/lib/crypto/secret-box";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -10,6 +11,10 @@ import { prisma } from "@/lib/prisma";
  * table on every call and then patched in the Africa's Talking columns with
  * `PRAGMA table_info` plus conditional `ALTER TABLE` — the whole apparatus is
  * replaced by migrations.
+ *
+ * The WhatsApp access token and the Africa's Talking API key are stored sealed
+ * (lib/crypto/secret-box.ts): this module seals them on save and opens them on
+ * read, so every caller still sees the plain key and nothing else changes.
  */
 
 export interface OrgWhatsAppConfig {
@@ -39,17 +44,27 @@ type ConfigRow = {
   smsFallback: boolean;
 };
 
+/** Open a stored key. One that cannot be opened reads as missing, so nothing is sent with it. */
+function openKey(orgId: string, field: string, stored: string | null): string | null {
+  try {
+    return unseal(stored);
+  } catch (error) {
+    console.error(`[org-keys] could not open ${field} for org ${orgId}:`, error instanceof Error ? error.message : error);
+    return stored === null ? null : "";
+  }
+}
+
 function toConfig(row: ConfigRow): OrgWhatsAppConfig {
   return {
     orgId: row.orgId,
     businessNumber: row.businessNumber,
     // Stored as null when there is no Meta number; callers get "".
     phoneNumberId: row.phoneNumberId ?? "",
-    accessToken: row.accessToken,
+    accessToken: openKey(row.orgId, "accessToken", row.accessToken) ?? "",
     // Callers treat this as a plain string; keep the empty-string contract.
     businessAccountId: row.businessAccountId ?? "",
     provider: row.provider,
-    atApiKey: row.atApiKey,
+    atApiKey: openKey(row.orgId, "atApiKey", row.atApiKey),
     atUsername: row.atUsername,
     atSenderId: row.atSenderId,
     smsFallback: row.smsFallback,
@@ -116,10 +131,10 @@ export async function saveOrgWhatsAppConfig(
   const data = {
     businessNumber: config.businessNumber,
     phoneNumberId,
-    accessToken: config.accessToken,
+    accessToken: seal(config.accessToken),
     businessAccountId: config.businessAccountId || null,
     provider: config.provider,
-    atApiKey: config.atApiKey ?? null,
+    atApiKey: seal(config.atApiKey ?? null),
     atUsername: config.atUsername ?? null,
     atSenderId: config.atSenderId ?? null,
     smsFallback: config.smsFallback,
@@ -158,4 +173,33 @@ export async function setOrgAtSenderId(orgId: string, senderId: string | null): 
 
 export async function deleteOrgWhatsAppConfig(orgId: string): Promise<void> {
   await prisma.orgWhatsAppConfig.deleteMany({ where: { orgId } });
+}
+
+/**
+ * Seal every stored key that is still plain, or sealed with an older key.
+ * Runs once when the server starts (instrumentation.ts) and can run again at
+ * any time: a key already sealed with the current key is left alone. Each row
+ * is written only if its keys have not changed since they were read, so a
+ * business saving its settings at the same moment keeps its own save.
+ */
+export async function sealStoredProviderKeys(): Promise<{ sealed: number; failed: number }> {
+  const rows = await prisma.orgWhatsAppConfig.findMany({ select: { orgId: true, accessToken: true, atApiKey: true } });
+  let sealed = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const tokenDone = !row.accessToken || isSealedWithCurrentKey(row.accessToken);
+    const keyDone = !row.atApiKey || isSealedWithCurrentKey(row.atApiKey);
+    if (tokenDone && keyDone) continue;
+    try {
+      const { count } = await prisma.orgWhatsAppConfig.updateMany({
+        where: { orgId: row.orgId, accessToken: row.accessToken, atApiKey: row.atApiKey },
+        data: { accessToken: reseal(row.accessToken) ?? "", atApiKey: reseal(row.atApiKey) },
+      });
+      sealed += count;
+    } catch (error) {
+      failed += 1;
+      console.error(`[org-keys] could not seal keys for org ${row.orgId}:`, error instanceof Error ? error.message : error);
+    }
+  }
+  return { sealed, failed };
 }

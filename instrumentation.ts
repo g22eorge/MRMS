@@ -1,4 +1,21 @@
 /**
+ * Next calls register() once when a server starts. It seals any business's
+ * messaging keys still stored as plain text (lib/org-whatsapp-config.ts). A
+ * failure is logged and never stops the server: an unsealed key keeps working.
+ */
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+  try {
+    const { sealStoredProviderKeys } = await import("@/lib/org-whatsapp-config");
+    const { sealed, failed } = await sealStoredProviderKeys();
+    if (sealed || failed) console.log(`[org-keys] sealed ${sealed} stored key row(s), ${failed} failed`);
+  } catch (error) {
+    console.error("[org-keys] startup sealing skipped:", error instanceof Error ? error.message : error);
+  }
+}
+
+/**
  * Next calls onRequestError for every uncaught error in a page, a route
  * handler or a server action. It is written to the ErrorEvent table for the
  * platform console (see lib/error-events.ts).
