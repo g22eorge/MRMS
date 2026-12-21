@@ -649,7 +649,7 @@ export function JobTable({
       ) : null}
       {jobs.length > 0 ? (
         <p className="px-1 text-center text-[0.8125rem] text-[var(--ink-muted)] lg:hidden">
-          {total != null ? `${total} repair${total !== 1 ? "s" : ""}` : `${jobs.length} shown`}
+          {total != null ? `${total} ${staged ? "job" : "repair"}${total !== 1 ? "s" : ""}` : `${jobs.length} shown`}
         </p>
       ) : null}
     </div>
