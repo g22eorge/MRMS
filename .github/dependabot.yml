@@ -1,0 +1,20 @@
+# Keeps the pinned GitHub Actions tools current (each is pinned to an exact
+# commit in the workflows), and raises a pull request for a package with a
+# known security hole once Dependabot alerts are on in the repository's
+# settings. Plain version bumps of packages are not raised (limit 0), so only
+# security fixes arrive. Nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 2
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
