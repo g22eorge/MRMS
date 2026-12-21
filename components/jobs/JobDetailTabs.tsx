@@ -497,6 +497,11 @@ type Props = {
   intakeRows?: { key: string; label: string; value: string }[];
   /** The payment type picked first: Deposit for a trade that takes one at booking. */
   defaultPaymentKind?: "PAYMENT" | "DEPOSIT";
+  /**
+   * Whether VAT is offered on this job. A trade business that does not charge
+   * VAT (Settings > Branding) gets no VAT box; repair keeps it as it was.
+   */
+  vatChoice?: boolean;
   orgBaseCurrency: string;
   supportedCurrencies: string[];
   returnTo?: string;
@@ -681,7 +686,7 @@ type Props = {
   canAddPhotos?: PhotosAllowed;
 };
 
-export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, tradeHasItem = true, intakeRows = [], defaultPaymentKind = "PAYMENT", orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, tradeSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
+export function JobDetailTabs({ role, permissions = [], tradeStages = null, tradeWords = null, tradeHasItem = true, intakeRows = [], defaultPaymentKind = "PAYMENT", vatChoice = true, orgBaseCurrency, job, technicians, deviceHistory = [], returnTo = "/jobs", initialTab, documentTimeline = [], assessmentSlot, assessmentReportReady = false, partsSlot, moveSlot, tradeSlot, portalSlot, visitsSlot, canAddPhotos = "none" }: Props) {
   const inboundMessages = job.inboundMessages ?? [];
   const outboundMessages = job.outboundMessages ?? [];
   const unreadCount = inboundMessages.filter((m) => !m.isRead).length;
@@ -1837,13 +1842,13 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               </div>
             ) : null}
             <label htmlFor="partsNeeded" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">
-              Parts needed (notes only)
+              {staged ? "Materials needed (notes only)" : "Parts needed (notes only)"}
             </label>
             <textarea
               id="partsNeeded"
               name="partsNeeded"
               defaultValue={job.partsNeeded ?? ""}
-              placeholder="Parts needed — notes only, does not affect stock"
+              placeholder={staged ? "Materials needed, notes only, does not affect stock" : "Parts needed — notes only, does not affect stock"}
               readOnly={isTerminal && !canAssignJobs}
               className={areaClass}
             />
@@ -2161,7 +2166,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   </div>
                 ) : null}
               </div>
-              {canManageFinancials ? (
+              {canManageFinancials && vatChoice ? (
                 <CheckboxField
                   name="vatApplicable"
                   checked={vatInput}
@@ -2731,8 +2736,9 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             staged ? "This will close the job as not going ahead. This action cannot be undone." : "This will mark the job as non-repairable or client-declined. This action cannot be undone.",
             // Closing moves no money: say what the client paid and what the
             // invoice still asks for, so staff refund or credit it themselves.
-            staged && totalClientPaid > 0 ? `The client has paid ${formatMoney(totalClientPaid, orgBaseCurrency)} on this job. Closing it does not refund or credit that.` : null,
-            staged && job.invoiceNumber && clientBalanceDue > 0 ? `Its invoice stays open for ${formatMoney(clientBalanceDue, orgBaseCurrency)}. Issue a credit note on the invoice so the client is not asked to pay it.` : null,
+            // What closing does with the money (lib/trades/cancel-credit).
+            staged && job.invoiceNumber && clientBalanceDue > 0 ? `Its invoice is credited, so the client is not asked for the ${formatMoney(clientBalanceDue, orgBaseCurrency)} still open.` : null,
+            staged && totalClientPaid > 0 ? `The ${formatMoney(totalClientPaid, orgBaseCurrency)} the client paid stays with them as credit, to refund or use later. Nothing is refunded by itself.` : null,
           ].filter(Boolean).join(" ")}
           confirmLabel="Close job"
           variant="danger"

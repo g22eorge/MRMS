@@ -13,6 +13,7 @@ import { jobHistoryWrite } from "@/lib/audit/record";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { currentStage, stageForStatus } from "@/lib/trades/stage-moves";
 import { scheduleServiceReminder } from "@/lib/trades/reminders";
+import { creditCancelledTradeJob } from "@/lib/trades/cancel-credit";
 
 /**
  * What a job status change does (issue #9). lib/jobs/lifecycle.ts says which
@@ -146,6 +147,11 @@ export async function afterJobTransition(input: {
         console.error("[jobs] zero invoice on no-charge close failed", error);
       });
     }
+    // A trade business's cancelled job asks for no more money; a deposit
+    // stays with the client as credit (lib/trades/cancel-credit). Not repair.
+    await creditCancelledTradeJob({ orgId, jobId, actorUserId }).catch((error) => {
+      console.error("[jobs] crediting a cancelled job failed", error);
+    });
   }
 
   if (to === "COMPLETED" || to === "DELIVERED") {

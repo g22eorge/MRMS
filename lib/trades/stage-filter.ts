@@ -23,7 +23,9 @@ export function stageWhere(stages: readonly TradeStage[], key: string, allStatus
   if (!stage) return null;
   const firstOfPhase = stages.find((s) => s.phase === stage.phase)?.key === stage.key;
   const keys = stages.map((s) => s.key);
+  // A cancelled job keeps the stage it stopped at, but sits on no stage tab.
   return {
+    status: { not: "CLOSED" },
     OR: [
       { stageKey: stage.key },
       ...(firstOfPhase
@@ -43,6 +45,7 @@ export function stageCounts(
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const row of rows) {
+    if (row.status === "CLOSED") continue;
     const stage = currentStage(stages, { status: row.status, stageKey: row.stageKey });
     if (stage) out.set(stage.key, (out.get(stage.key) ?? 0) + row.n);
   }

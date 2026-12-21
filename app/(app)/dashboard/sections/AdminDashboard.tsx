@@ -187,7 +187,8 @@ export async function AdminDashboard({
     : a.href.startsWith("/field") ? enabledModules.has("FIELD")
     : true,
   );
-  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={tradeActions} /> : null;
+  // New job first: on a phone these shortcuts sit above the tiles that hold it.
+  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={[...(canCreateJob ? [{ label: "New job", href: "/jobs/new" }] : []), ...tradeActions]} /> : null;
   // The trade's own look (lib/trades/look): its icon and its place by the greeting.
   const look = orgTrade ? tradeLook(orgTrade.template.key) : null;
   // "Something else" says nothing of itself; a trade typed at sign up says its own name.
@@ -294,7 +295,7 @@ export async function AdminDashboard({
               <KpiCard
                 title="Ready"
                 value={String(readyForPickupCount)}
-                caption="awaiting pickup"
+                caption={staged ? "waiting for the client" : "awaiting pickup"}
                 tone={readyForPickupCount > 0 ? "warning" : "good"}
                 href={keep("/jobs?status=READY_FOR_PICKUP")}
               />

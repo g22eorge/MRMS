@@ -165,7 +165,7 @@ export default async function PortalRepairDetail({
       <PortalHeader worksLabel={portalWords.Works} orgName={org.name} userName={portalUser.name} role={portalUser.role} company={companyName} active="repairs" accounts={accessibleClients} activeClientId={client.id} sections={[...sections]} />
 
       <div className="flex items-center justify-between gap-2">
-        <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All repairs</Link>
+        <Link href="/portal/repairs" className="inline-flex min-h-10 items-center text-[0.8125rem] text-[var(--ink-muted)] hover:text-[var(--ink)]">← All {portalWords.works}</Link>
         <Link href={`/portal/complaints?ref=${job.id}`} className="inline-flex min-h-10 items-center text-[0.8125rem] font-semibold text-red-500 hover:text-red-600 hover:underline">Report an issue</Link>
       </div>
 

@@ -37,3 +37,11 @@ describe("the Jobs list's stage tabs", () => {
     expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(6);
   });
 });
+
+describe("a cancelled job", () => {
+  test("sits on no stage tab", () => {
+    const counts = stageCounts(garage, [{ status: "CLOSED", stageKey: "paint", n: 1 }]);
+    expect(counts.size).toBe(0);
+    expect((stageWhere(garage, "paint", ALL) as { status: unknown }).status).toEqual({ not: "CLOSED" });
+  });
+});

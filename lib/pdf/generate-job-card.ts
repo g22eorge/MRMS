@@ -140,7 +140,7 @@ export async function generateJobCardBuffer(
     clientAddress: compactText(job.client.address, 60),
     clientAccountNumber: job.client.accountNumber ?? null,
     deviceType: deviceTypeLabel(job.deviceType),
-    deviceLabel: compactText(printedDeviceName(job.brand, job.model), 45),
+    deviceLabel: compactText(orgTrade?.stages ? (job.model || job.brand) : printedDeviceName(job.brand, job.model), 45),
     serialOrImei: compactText(job.serialOrImei, 30),
     accessories: compactText(job.accessories, 45),
     physicalCondition: compactText(job.physicalNotes, 45),

@@ -252,3 +252,31 @@ describe("a garage's insurance job", () => {
     expect(await recordInsurerApprovalAction(jobId, { insurer: "X", reference: "Y", amount: null })).toEqual({ ok: false, error: "This business does not record insurer approvals." });
   }, 60_000);
 });
+
+describe("a trade job cancelled after a deposit", () => {
+  it("asks for no more money, keeps the deposit as credit, and saves the deposit as a deposit", async () => {
+    const orgId = `org_trade_gaps_furniture_${RUN}`;
+    await asAdminOf(orgId, "furniture");
+    const { jobId } = await bookFor(orgId);
+    await save(jobId, { clientBill: String(BILL) });
+    await pay(jobId, DEPOSIT, "DEPOSIT");
+    const payment = await prisma.payment.findFirstOrThrow({ where: { invoice: { jobId } }, select: { kind: true } });
+    expect(payment.kind).toBe("DEPOSIT");
+
+    await save(jobId, { nextStatus: "CLOSED" });
+    const invoice = await prisma.invoice.findFirstOrThrow({
+      where: { jobId },
+      select: { status: true, creditNotes: { select: { reason: true, totalAmount: true } } },
+    });
+    const { CANCEL_CREDIT_REASON } = await import("@/lib/trades/cancel-credit");
+    expect(invoice.creditNotes.map((c) => c.reason)).toContain(CANCEL_CREDIT_REASON);
+    expect(invoice.status).toBe("PAID");
+  });
+
+  it("leaves a repair shop's cancelled jobs as they always were", async () => {
+    const { creditCancelledTradeJob } = await import("@/lib/trades/cancel-credit");
+    const orgId = `org_trade_gaps_repair_${RUN}`;
+    await prisma.organization.upsert({ where: { id: orgId }, update: {}, create: { id: orgId, name: "Repair shop", slug: `trade-gaps-repair-${RUN}`, tradeKey: "repair" } });
+    expect(await creditCancelledTradeJob({ orgId, jobId: "none", actorUserId: "someone" })).toBe("REPAIR");
+  });
+});

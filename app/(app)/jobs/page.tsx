@@ -356,7 +356,7 @@ export default async function JobsPage({
       jobNumber: job.jobNumber,
       status: job.status,
       // A staged trade's rows name the stage (lib/trades); repair rows name the status.
-      stageLabel: orgTrade.stages ? currentStage(orgTrade.stages, job)?.label ?? null : null,
+      stageLabel: orgTrade.stages && job.status !== "CLOSED" ? currentStage(orgTrade.stages, job)?.label ?? null : null,
       stageKey: job.stageKey ?? null,
       deviceType: job.device?.deviceType ?? fallbackFields.deviceType ?? "OTHER",
       brand: job.device?.brand ?? fallbackFields.brand ?? "",

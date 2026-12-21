@@ -117,7 +117,8 @@ export default async function MorePage() {
   const viewer = { ...perm, platformAdmin: checkIsPlatformAdmin(user.email ?? ""), opsTools: await checkCanRunOpsTools(user) };
   const items: MoreItem[] = all
     .filter((i) => i.show && canFollow(i.href, viewer))
-    .map(({ show: _show, ...i }) => ({ ...i, label: i.label ?? routeLabel(i.href) }));
+    // A trade's workers by its own word ("Mechanics"), not "Technicians".
+    .map(({ show: _show, ...i }) => ({ ...i, label: i.label ?? (i.href === "/technicians" && sw.staged ? sw.Workers : routeLabel(i.href)) }));
   const allowed = new Set(items.map((i) => i.href));
 
   return (

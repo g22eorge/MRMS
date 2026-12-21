@@ -477,7 +477,7 @@ export default async function BrandingPage({
           <summary className={summaryClass}>More: VAT and signatures</summary>
           <div className="grid gap-3 border-t border-[var(--line)] px-4 py-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="brand-vatDefaultApplicable" className={labelClass}>Charge VAT on sales</label>
+              <label htmlFor="brand-vatDefaultApplicable" className={labelClass}>{tradeBusiness ? "Charge VAT on jobs and sales" : "Charge VAT on sales"}</label>
               <select id="brand-vatDefaultApplicable" name="vatDefaultApplicable" defaultValue={settings.vatDefaultApplicable ? "true" : "false"} className={field}>
                 <option value="false">No</option>
                 <option value="true">Yes</option>

@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { JobClientVoice } from "@/components/jobs/JobClientVoice";
+import { jobVatDefault } from "@/lib/commercial/vat";
 import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
 
@@ -769,6 +770,7 @@ export default async function JobDetailPage({
     <FormErrorBanner message={jobError} />
     {clientVoice ? <JobClientVoice rating={clientVoice.rating} complaints={clientVoice.complaints} /> : null}
     <JobDetailTabs
+      vatChoice={!orgTrade.stages || Boolean(job.vatApplicable) || await jobVatDefault(prisma, orgId)}
       role={user.role}
       permissions={user.permissions}
       tradeStages={orgTrade.stages}
