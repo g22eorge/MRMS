@@ -28,7 +28,7 @@ import { canGenerateInvoiceForStatus, canGenerateQuotationForStatus } from "@/li
 import { JobStatus, normalizeJobStatus, jobStageIndex, primaryNextStatus } from "@/lib/job-status";
 import type { TradeStage, TradeWords } from "@/lib/trades/templates";
 import { currentStage, mayCancel, nextStages, primaryNextStage } from "@/lib/trades/stage-moves";
-import { nextJobStatuses } from "@/lib/jobs/lifecycle";
+import { needsPriceFirst, nextJobStatuses } from "@/lib/jobs/lifecycle";
 import { shouldOpenJobCompletionFlow } from "@/lib/jobs/completion-flow";
 import type { JobDocumentTimelineEntry } from "@/lib/jobs/job-document-timeline-shared";
 import { can } from "@/lib/permissions";
@@ -838,7 +838,8 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
         ...(primaryStage ? [primaryStage.phase as JobStatus] : []),
         ...(mayCancel(stageJob, permissionUser) ? (["CLOSED"] as JobStatus[]) : []),
       ]
-    : nextJobStatuses(job.status, permissionUser);
+    // Work never starts unpriced: In repair waits for a price (lib/jobs/lifecycle).
+    : nextJobStatuses(job.status, permissionUser).filter((to) => !needsPriceFirst(job.status, to, job.clientBill));
   // The big button follows the happy path (IN_REPAIR → READY_FOR_PICKUP, not
   // the WAITING_FOR_PARTS side branch that leads the raw list), so repeated
   // presses walk the job to completion. Alternates still list everything.

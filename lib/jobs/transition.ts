@@ -2,7 +2,7 @@ import type { JobStatus, Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { sanitizeOptionalText } from "@/lib/sanitize";
-import { checkJobMove } from "@/lib/jobs/lifecycle";
+import { checkJobMove, needsPriceFirst, NEEDS_PRICE_MESSAGE } from "@/lib/jobs/lifecycle";
 import { issueJobInvoice } from "@/lib/commercial/job-invoice";
 import { writeJobStatusHistory } from "@/lib/commercial/job-workflow";
 import { releaseHeldPartsForFinishedJob } from "@/lib/inventory/job-parts";
@@ -229,6 +229,7 @@ export async function transitionJob(input: {
   const refusal = checkJobMove(job.status, to, actor);
   if (refusal === "INVALID_TRANSITION") return { ok: false, error: "Invalid status transition" };
   if (refusal === "FORBIDDEN") return { ok: false, error: "You do not have permission for this status change" };
+  if (needsPriceFirst(job.status, to, job.clientBill)) return { ok: false, error: NEEDS_PRICE_MESSAGE };
 
   const data = await jobTransitionFields(orgId, job, to, input.facts);
   // A business with trade stages keeps the job on the stage of its new status

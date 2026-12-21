@@ -13,7 +13,7 @@ const sales = { role: "SALES" as const, permissions: [] };
 describe("job lifecycle: which moves exist", () => {
   it("lists the moves from each status", () => {
     expect(nextJobStatuses("RECEIVED", admin)).toEqual(["DIAGNOSING"]);
-    expect(nextJobStatuses("DIAGNOSING", admin)).toEqual(["REFERRED", "IN_REPAIR"]);
+    expect(nextJobStatuses("DIAGNOSING", admin)).toEqual(["REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"]);
     expect(nextJobStatuses("IN_REPAIR", admin)).toEqual(["WAITING_FOR_PARTS", "READY_FOR_PICKUP", "COMPLETED", "CLOSED"]);
     expect(nextJobStatuses("WAITING_FOR_PARTS", admin)).toEqual(["IN_REPAIR", "CLOSED"]);
     expect(nextJobStatuses("READY_FOR_PICKUP", admin)).toEqual(["DELIVERED", "COMPLETED", "CLOSED"]);
@@ -43,7 +43,7 @@ describe("job lifecycle: which moves exist", () => {
       at = next!;
       trail.push(at);
     }
-    expect(trail).toEqual(["RECEIVED", "DIAGNOSING", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"]);
+    expect(trail).toEqual(["RECEIVED", "DIAGNOSING", "AWAITING_APPROVAL", "IN_REPAIR", "READY_FOR_PICKUP", "COMPLETED"]);
   });
 });
 
@@ -109,5 +109,22 @@ describe("job lifecycle: the front desk hands a finished device back", () => {
 
   it("gives sales no such move", () => {
     expect(nextJobStatuses("READY_FOR_PICKUP", sales)).toEqual([]);
+  });
+});
+
+describe("job lifecycle: no work without a price", () => {
+  it("refuses In repair before approval when the job has no price", async () => {
+    const { needsPriceFirst } = await import("@/lib/jobs/lifecycle");
+    expect(needsPriceFirst("DIAGNOSING", "IN_REPAIR", null)).toBe(true);
+    expect(needsPriceFirst("AWAITING_APPROVAL", "IN_REPAIR", undefined)).toBe(true);
+    expect(needsPriceFirst("RETURNED_FROM_EXTERNAL", "IN_REPAIR", null)).toBe(true);
+  });
+
+  it("lets a priced job, a no charge job and later moves through", async () => {
+    const { needsPriceFirst } = await import("@/lib/jobs/lifecycle");
+    expect(needsPriceFirst("DIAGNOSING", "IN_REPAIR", 250000)).toBe(false);
+    expect(needsPriceFirst("AWAITING_APPROVAL", "IN_REPAIR", 0)).toBe(false);
+    expect(needsPriceFirst("DIAGNOSING", "AWAITING_APPROVAL", null)).toBe(false);
+    expect(needsPriceFirst("WAITING_FOR_PARTS", "IN_REPAIR", null)).toBe(false);
   });
 });

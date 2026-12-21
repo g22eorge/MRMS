@@ -1,4 +1,5 @@
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -503,6 +504,7 @@ export default async function InvoicesPage({
 
   const now = new Date();
   const paymentTermsDays = await paymentTermsDaysFor(user.orgId);
+  const tradeOrg = user.orgId ? (await loadScreenWords(user.orgId).catch(() => null))?.staged ?? false : false;
   // Compute aging for each outstanding invoice
   const ageOf = (inv: InvoiceRow) => {
     // After credit notes (lib/commercial/amount-owed).
@@ -529,7 +531,10 @@ export default async function InvoicesPage({
     // Overdue: issued, still owed, a full day past its due date, by the one
     // rule every page uses (lib/finance/invoice-due.ts, AK2a).
     const isOverdue = inv.status === "ISSUED" && !isPaid && !isVoid && daysOverdue >= 1;
-    return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue };
+    // Settled by a credit note rather than money (a trade job cancelled with
+    // its bill cleared): it reads Credited, so nobody takes it for money in.
+    const isCreditedOff = tradeOrg && isPaid && owed.credited > 0 && owed.netPaid < inv.totalAmount;
+    return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue, isCreditedOff };
   };
   const withAging = invoices.map(ageOf);
   // Every issued invoice under the current status tab (none under Paid, Draft
@@ -847,6 +852,7 @@ export default async function InvoicesPage({
               // matched and every badge, Overdue included, fell back to grey.
               const INV_STATUS_TONES: Record<string, BadgeTone> = {
                 Paid: "success",
+                Credited: "neutral",
                 Overdue: "danger",
                 Outstanding: "warning",
                 Void: "neutral",
@@ -861,7 +867,9 @@ export default async function InvoicesPage({
                 const clientName = printedCustomerName(inv.customerName, clientDisplayName(inv.job?.client ?? inv.client, "—"));
                 const invoiceCurrency = normalizeCurrency(inv.currency ?? orgCurrency, "UGX");
                 const isOverdue = inv.isOverdue;
-                const statusLabel = inv.isPaid
+                const statusLabel = inv.isCreditedOff
+                  ? "Credited"
+                  : inv.isPaid
                   ? "Paid"
                   : inv.status === "VOID"
                   ? "Void"

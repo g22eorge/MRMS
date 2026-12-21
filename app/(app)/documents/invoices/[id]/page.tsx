@@ -229,6 +229,9 @@ export default async function InvoiceDetailPage({
   const balance = owed.doc.balance;
   const isVoid = invoice.status === "VOID";
   const isPaid = invoice.status === "PAID" || (total > 0 && balance <= 0);
+  const tradeOrg = sw.staged;
+  // Settled by a credit note rather than money: never stamped Paid.
+  const creditedOff = isPaid && tradeOrg && credited > 0 && owed.netPaid < total;
   const isOverdue = !isPaid && !isVoid && !!invoice.dueDate && new Date(invoice.dueDate) < new Date();
   const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
   const canVoid = can.voidInvoices(user) || ["ADMIN", "OPS"].includes(user.role);
@@ -382,6 +385,8 @@ export default async function InvoiceDetailPage({
 
   const status: { label: string; tone: BadgeTone } =
     isVoid ? { label: "Void", tone: "danger" }
+      // Settled by a credit note, not money (a trade job's cleared bill).
+      : creditedOff ? { label: "Credited", tone: "neutral" }
       : isPaid ? { label: "Paid", tone: "success" }
         : paidAmount > 0 ? { label: "Partially paid", tone: "warning" }
           : isOverdue ? { label: "Overdue", tone: "danger" }
@@ -499,7 +504,7 @@ export default async function InvoiceDetailPage({
                                   options={stockOptions}
                                   suggestedPartId={row.sourceType === "Part" && stockOptions.some((o) => o.id === row.sourceId) ? row.sourceId : null}
                                   currency={baseCurrency}
-                                  paid={invoice.status === "PAID"}
+                                  paid={invoice.status === "PAID" && !creditedOff}
                                   purchaseHref={purchaseHref}
                                 />
                                 {canAdd ? (
@@ -640,7 +645,7 @@ export default async function InvoiceDetailPage({
                       quantity={1}
                       options={stockOptions}
                       currency={baseCurrency}
-                      paid={invoice.status === "PAID"}
+                      paid={invoice.status === "PAID" && !creditedOff}
                       purchaseHref={purchaseHref}
                     />
                   ) : null}

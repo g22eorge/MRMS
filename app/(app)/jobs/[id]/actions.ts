@@ -48,7 +48,7 @@ import { recordTechnicianPayout, TECH_COST_LOCKED_MESSAGE, techCostLocked } from
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { formatMoney, isSupportedCurrency, normalizeCurrency } from "@/lib/currency";
 
-import { checkJobMove, techBillOpen } from "@/lib/jobs/lifecycle";
+import { checkJobMove, needsPriceFirst, NEEDS_PRICE_MESSAGE, techBillOpen } from "@/lib/jobs/lifecycle";
 import { afterJobTransition, jobTransitionFields, transitionJob } from "@/lib/jobs/transition";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
@@ -376,6 +376,14 @@ export async function updateJobAction(formData: FormData) {
     }
     if (refusal === "FORBIDDEN") {
       return { error: "You do not have permission for this status change" };
+    }
+    // The price this save leaves on the job: the one typed in, if this user
+    // may set it, else the one already saved.
+    const priceAfter = typeof payload.clientBill === "number" && can.approveInvoices(permissionUser)
+      ? payload.clientBill
+      : (existing as { clientBill?: number | null }).clientBill;
+    if (needsPriceFirst(existing.status, payload.nextStatus, priceAfter)) {
+      return { error: NEEDS_PRICE_MESSAGE };
     }
   }
 

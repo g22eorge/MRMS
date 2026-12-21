@@ -1,4 +1,5 @@
 import { plainStatus } from "@/lib/portal/status-label";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { loadPortalWords } from "@/lib/trades/org-trade";
 import { requirePortalSession } from "@/lib/portal-auth";
 import { requirePortalSection } from "@/lib/portal/sections";
@@ -22,6 +23,7 @@ function fmtDate(d: Date | null) {
 export default async function PortalDocumentsPage() {
   const { portalUser, client, org, accessibleClients } = await requirePortalSession();
   const sections = await requirePortalSection(org.id, "documents");
+  const tradePortal = (await loadScreenWords(org.id).catch(() => null))?.staged ?? false;
 
   const invoiceSelect = {
     id: true, invoiceNumber: true, subject: true, totalAmount: true, paidAmount: true, currency: true, status: true, issuedAt: true,
@@ -206,7 +208,10 @@ export default async function PortalDocumentsPage() {
         <p className={headClass}>Invoices ({invoices.length})</p>
         {(
           invoices.map((inv) => {
-            const outstanding = documentOwed(inv, org.baseCurrency).doc.owed;
+            const owedNow = documentOwed(inv, org.baseCurrency);
+            const outstanding = owedNow.doc.owed;
+            // Cleared by a credit note on a cancelled trade job, not paid.
+            const creditedOff = tradePortal && outstanding <= 0 && owedNow.credited > 0 && owedNow.netPaid < inv.totalAmount;
             return (
               <div key={inv.id} className={rowClass}>
                 <div className="min-w-0">
@@ -216,7 +221,7 @@ export default async function PortalDocumentsPage() {
                 <div className="flex items-center gap-2">
                   <span className="font-semibold tabular-nums whitespace-nowrap text-[var(--ink)]">{formatMoney(inv.totalAmount, inv.currency)}</span>
                   <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${outstanding > 0 ? "bg-red-500/15 text-red-500" : "bg-emerald-500/15 text-emerald-600"}`}>
-                    {outstanding > 0 ? `${formatMoney(outstanding, inv.currency)} due` : "Paid"}
+                    {outstanding > 0 ? `${formatMoney(outstanding, inv.currency)} due` : creditedOff ? "Credited" : "Paid"}
                   </span>
                   <a href={inv.href} target="_blank" rel="noopener" className={dlClass}>↓ PDF</a>
                   <ShareButton url={inv.href} />

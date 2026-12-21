@@ -18,7 +18,9 @@ type LifecycleUser = { role: Role; permissions?: string[] };
 
 const TRANSITIONS: Record<JobStatus, readonly JobStatus[]> = {
   RECEIVED: ["DIAGNOSING"],
-  DIAGNOSING: ["REFERRED", "IN_REPAIR"],
+  // Awaiting approval first: work starts on a price the client agreed
+  // (owner, 2026-12-21). In repair stays for a job that already has its price.
+  DIAGNOSING: ["REFERRED", "AWAITING_APPROVAL", "IN_REPAIR"],
   REFERRED: ["PENDING_EXTERNAL_ASSIGNMENT", "ASSIGNED_ONE_TIME_EXTERNAL", "IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
   PENDING_EXTERNAL_ASSIGNMENT: ["ASSIGNED_ONE_TIME_EXTERNAL", "IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
   ASSIGNED_ONE_TIME_EXTERNAL: ["IN_EXTERNAL_REPAIR", "AWAITING_APPROVAL"],
@@ -86,3 +88,17 @@ export const TECH_BILL_OPEN_STATUSES = [
 export function techBillOpen(status: string): boolean {
   return (TECH_BILL_OPEN_STATUSES as readonly string[]).includes(status);
 }
+
+/** Statuses before the client's approval: work cannot start from them unpriced. */
+const BEFORE_APPROVAL: readonly JobStatus[] = ["RECEIVED", "DIAGNOSING", "REFERRED", "RETURNED_FROM_EXTERNAL", "AWAITING_APPROVAL"];
+
+/**
+ * True when this move would start work on a job with no price: no job moves
+ * past approval without one (owner, 2026-12-21). A price of 0 (a warranty or
+ * a goodwill job) is a price; an empty one is not.
+ */
+export function needsPriceFirst(from: JobStatus, to: JobStatus, clientBill: number | null | undefined): boolean {
+  return to === "IN_REPAIR" && BEFORE_APPROVAL.includes(from) && (clientBill === null || clientBill === undefined);
+}
+
+export const NEEDS_PRICE_MESSAGE = "Set the price and get the client's approval before work starts.";

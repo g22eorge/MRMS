@@ -1,4 +1,5 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { EIS_ORG_ID } from "@/lib/org";
 import { loadDocTrade } from "@/lib/trades/org-trade";
 import { createElement } from "react";
 
@@ -318,7 +319,9 @@ export async function renderQuotationPdf(
     // wrote its own). A quote linked to a job is a repair; otherwise a sale.
     termsText: quotationTerms(branding.termsText, quotation.job ? "REPAIR" : "SALE", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: docTrade.terms }),
     // A device repairer's list of services, on a repair business's quote only.
-    promo: docTrade.repair ? defaultQuotationPromo(branding.companyName) : null,
+    // Eagle Info's own services: its quotations only, never another
+    // business's, whatever its trade (owner, 2026-12-21).
+    promo: docTrade.repair && orgId === EIS_ORG_ID ? defaultQuotationPromo(branding.companyName) : null,
   });
   try {
     const pdf = await renderToBuffer(docElement as never);

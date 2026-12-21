@@ -1,4 +1,5 @@
 import { printedCustomerName } from "@/lib/documents/printed-customer";
+import { EIS_ORG_ID } from "@/lib/org";
 import { createElement } from "react";
 import { amountInWords } from "@/lib/amount-in-words";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -142,7 +143,8 @@ export async function generateQuotationBuffer(
     termsText: quotationTerms(branding.termsText, "REPAIR", { companyName: branding.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: docTrade ? docTrade.terms : null }),
     paymentTerms: branding.termsText ? `Net ${branding.quoteValidityDays} days` : "Due on receipt",
     dueDate: formatEATDocDate(dueDate),
-    promo: tradeWords ? null : defaultQuotationPromo(branding.companyName),
+    // Eagle Info's own services: its quotations only (owner, 2026-12-21).
+    promo: !tradeWords && orgId === EIS_ORG_ID ? defaultQuotationPromo(branding.companyName) : null,
     trade: tradeWords ? { Item: tradeWords.Item } : null,
     footerText: branding.footerText,
     signatureCompanyLabel: branding.signatureCompanyLabel,
