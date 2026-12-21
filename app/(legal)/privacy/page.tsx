@@ -70,8 +70,8 @@ export default async function PrivacyPage() {
             <h3 className="mb-2 text-sm font-semibold text-white/80">1.2 Data you enter on behalf of your clients</h3>
             <p className="mb-4">
               The Platform stores the business records you create: client names, phone numbers and email
-              addresses, sales, stock, invoices and payments, and, where you use them, repair jobs, device
-              details, diagnosis notes and photos.
+              addresses, sales, stock, invoices and payments, and, where you use them,{" "}
+              {isCare ? "repair jobs, device details, diagnosis notes and photos." : "jobs and the details of the work, notes and photos."}
               This data belongs to you — we process it on your behalf as a data processor.
             </p>
 
@@ -174,7 +174,9 @@ export default async function PrivacyPage() {
               kept. Backup copies are removed later as they expire.
             </p>
             <p className="mb-3">
-              Photos attached to a repair request that does not become a repair job are deleted after 30 days.
+              {isCare
+                ? "Photos attached to a repair request that does not become a repair job are deleted after 30 days."
+                : "Photos attached to a request that does not become a job are deleted after 30 days."}
             </p>
             <p>
               Server logs are retained for up to 90 days.

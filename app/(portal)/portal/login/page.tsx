@@ -17,7 +17,7 @@ export default async function PortalLoginPage({ searchParams }: { searchParams: 
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center">
           <p className="text-[0.75rem] font-bold text-[var(--accent)]">{business ? `${business} · Client portal` : "Client portal"}</p>
-          <h1 className="mt-1 text-xl font-black text-[var(--ink)]">Sign in to track your jobs</h1>
+          <h1 className="mt-1 text-xl font-black text-[var(--ink)]">{business ? "Sign in to track your repairs" : "Sign in to track your jobs"}</h1>
         </div>
         {closed ? (
           <p role="status" className="rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-3 text-center text-[0.8125rem] text-[var(--ink)]">

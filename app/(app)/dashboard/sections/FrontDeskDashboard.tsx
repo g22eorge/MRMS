@@ -26,7 +26,7 @@ const METHOD_LABEL: Record<string, string> = {
 const VISIT_LABEL: Record<string, string> = {
   COLLECTION: "Collection",
   DELIVERY: "Delivery",
-  ONSITE_REPAIR: "On-site work",
+  ONSITE_REPAIR: "On-site repair",
   ASSESSMENT: "Assessment",
   FOLLOWUP: "Follow-up",
 };
@@ -211,7 +211,7 @@ export async function FrontDeskDashboard({
   const visitRows: WorkRow[] = visits.map((v) => ({
     key: v.id,
     href: v.job ? `/jobs/${linkRef(v.job.jobNumber, v.job.id)}` : "/jobs",
-    title: `${VISIT_LABEL[v.type] ?? v.type}${v.contactName ? ` · ${v.contactName}` : ""}`,
+    title: `${v.type === "ONSITE_REPAIR" && tradeJobs ? "On-site work" : VISIT_LABEL[v.type] ?? v.type}${v.contactName ? ` · ${v.contactName}` : ""}`,
     sub: [v.job?.jobNumber, v.assignedTo?.name].filter(Boolean).join(" · ") || null,
     right: formatEATTime(v.scheduledAt),
     rightSub: v.status === "COMPLETED" ? "done" : v.status === "FAILED" ? "failed" : v.status === "SCHEDULED" ? "booked" : "on the way",

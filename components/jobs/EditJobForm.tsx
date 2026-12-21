@@ -9,6 +9,52 @@ import { updateJobEditAction } from "@/app/(app)/jobs/[id]/edit/actions";
 import { DEVICE_TYPES, SERVICE_TYPES } from "@/lib/jobs/intake-options";
 import { docNo } from "@/lib/document-number-display";
 
+/** One of a trade's intake questions, as New job asks it. */
+function TradeAnswer({ field, value }: { field: NonNullable<NonNullable<EditJobFormProps["trade"]>["fields"]>[number]; value: string }) {
+  const name = `answer_${field.key}`;
+  const label = (
+    <span className={labelCls}>
+      {field.label} {field.required ? <span aria-hidden="true">*</span> : null}
+    </span>
+  );
+  if (field.type === "select" && field.options) {
+    return (
+      <label className="block">
+        {label}
+        <select name={name} defaultValue={value} required={field.required} className={inputCls}>
+          <option value="">Choose</option>
+          {field.options.map((o) => <option key={o} value={o}>{o}</option>)}
+          {value && !field.options.includes(value) ? <option value={value}>{value}</option> : null}
+        </select>
+      </label>
+    );
+  }
+  if (field.type === "yesno") {
+    return (
+      <label className="block">
+        {label}
+        <select name={name} defaultValue={value} required={field.required} className={inputCls}>
+          <option value="">Choose</option>
+          <option value="Yes">Yes</option>
+          <option value="No">No</option>
+        </select>
+      </label>
+    );
+  }
+  return (
+    <label className="block">
+      {label}
+      <input
+        name={name}
+        type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+        defaultValue={value}
+        required={field.required}
+        className={inputCls}
+      />
+    </label>
+  );
+}
+
 type EditJobFormProps = {
   job: {
     id: string;
@@ -29,7 +75,14 @@ type EditJobFormProps = {
    * A business in another trade (lib/trades): the device form's boxes in its
    * own words, and no device or service type to pick.
    */
-  trade?: { item: string; Worker: string; identifierLabel?: string } | null;
+  trade?: {
+    item: string;
+    Worker: string;
+    identifierLabel?: string;
+    /** The trade's own intake questions and this job's answers. */
+    fields?: readonly { key: string; label: string; type: string; options?: readonly string[]; required?: boolean }[];
+    answers?: Record<string, string>;
+  } | null;
 };
 
 // The same names and boxes as New job (design review AA4h).
@@ -94,6 +147,16 @@ export function EditJobForm({ job, returnTo, trade = null }: EditJobFormProps) {
         </label>
         </>
         )}
+        {trade?.fields && trade.fields.length > 0 ? (
+          <>
+            <input type="hidden" name="accessories" value={job.accessories ?? ""} />
+            <input type="hidden" name="physicalNotes" value={job.physicalNotes ?? ""} />
+            {trade.fields.map((field) => (
+              <TradeAnswer key={field.key} field={field} value={trade.answers?.[field.key] ?? ""} />
+            ))}
+          </>
+        ) : (
+        <>
         <label className="block">
           <span className={labelCls}>{trade ? `Kind of ${trade.item}` : "Brand"} <span aria-hidden="true">*</span></span>
           <input name="brand" defaultValue={job.brand} required className={inputCls} />
@@ -114,6 +177,8 @@ export function EditJobForm({ job, returnTo, trade = null }: EditJobFormProps) {
           <span className={labelCls}>Condition on arrival (scratches, cracks, dents)</span>
           <textarea name="physicalNotes" defaultValue={job.physicalNotes ?? ""} className={inputCls} />
         </label>
+        </>
+        )}
         <label className="block md:col-span-2">
           <span className={labelCls}>{trade ? "What the client asked for" : "The problem, in the client\u2019s own words"} <span aria-hidden="true">*</span></span>
           <textarea name="issueDescription" defaultValue={job.issueDescription} required minLength={5} className={`min-h-24 ${inputCls}`} />

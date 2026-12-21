@@ -22,6 +22,10 @@ import { recordAudit } from "@/lib/audit/record";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { plainCode } from "@/lib/ui/plain-words";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { phaseOfStatus } from "@/lib/trades/stage-moves";
+import { staffStatusWords } from "@/lib/trades/status-words";
+import { UI_TO_DB_STATUSES } from "@/lib/jobs/list-where";
 import { templateName } from "@/lib/notifications/template-names";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -83,6 +87,15 @@ export default async function NotificationTemplatesPage({
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const { user, orgId } = await requireOrgSession();
+  // A trade names each group by its own stages ("Panel work, Painting").
+  const orgTrade = await loadOrgTrade(orgId);
+  const phaseWords = staffStatusWords(orgTrade.template.key);
+  const tradeStatusWords = (status: string): string | null => {
+    if (!orgTrade.stages) return null;
+    const statuses = UI_TO_DB_STATUSES[status as keyof typeof UI_TO_DB_STATUSES] ?? [];
+    const names = orgTrade.stages.filter((st) => statuses.some((db) => phaseOfStatus(db) === st.phase)).map((st) => st.label);
+    return names.length > 0 ? names.join(", ") : phaseWords[status as keyof typeof phaseWords] ?? null;
+  };
   if (!["ADMIN", "OPS"].includes(user.role)) {
     redirect("/dashboard");
   }
@@ -717,7 +730,7 @@ export default async function NotificationTemplatesPage({
               nudge2Hours: null,
             };
 
-            const statusWords = status === "REFERRED" ? "Sent to another technician" : plainCode(status);
+            const statusWords = tradeStatusWords(status) ?? (status === "REFERRED" ? "Sent to another technician" : plainCode(status));
             // What the client gets, as notifyStatusChange sends it: the WhatsApp
             // update goes out whenever client updates are on (Settings >
             // WhatsApp), ticked here or not; the tick only picks the message.

@@ -11,6 +11,9 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { jobHistoryWrite } from "@/lib/audit/record";
 import { DEVICE_TYPES, SERVICE_LABEL } from "@/lib/jobs/intake-options";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { cleanIntakeAnswers, missingIntakeAnswer } from "@/lib/trades/intake";
+import type { Prisma } from "@prisma/client";
 
 const editSchema = z.object({
   id: z.string().min(1),
@@ -35,6 +38,28 @@ export async function updateJobEditAction(formData: FormData) {
     return { error: "Forbidden" };
   }
 
+  // A business in another trade edits its own intake answers; the device
+  // fields follow from them as on New job (NewJobStepper's withDetails).
+  const orgTrade = await loadOrgTrade(orgId);
+  const tradeFields = orgTrade.stages ? orgTrade.template.intakeFields ?? [] : [];
+  let tradeAnswers: Record<string, string> | null = null;
+  let derived: { brand: string; model: string; serialOrImei: string } | null = null;
+  if (tradeFields.length > 0) {
+    const raw: Record<string, unknown> = {};
+    for (const field of tradeFields) raw[field.key] = formData.get(`answer_${field.key}`) ?? undefined;
+    tradeAnswers = cleanIntakeAnswers(orgTrade.template, raw);
+    const missing = missingIntakeAnswer(orgTrade.template, tradeAnswers);
+    if (missing) return { error: missing };
+    const item = orgTrade.template.words.item;
+    const first = tradeFields.find((f) => f.required);
+    const idField = orgTrade.template.identifierField;
+    derived = {
+      brand: item,
+      model: (first ? tradeAnswers[first.key] ?? "" : "").trim() || item,
+      serialOrImei: idField ? (tradeAnswers[idField] ?? "").trim() : "",
+    };
+  }
+
   const parsed = editSchema.safeParse({
     id: String(formData.get("id") ?? ""),
     deviceType: String(formData.get("deviceType") ?? ""),
@@ -42,9 +67,9 @@ export async function updateJobEditAction(formData: FormData) {
     accessories: String(formData.get("accessories") ?? ""),
     physicalNotes: String(formData.get("physicalNotes") ?? ""),
     softwareLicenseAttested: formData.get("softwareLicenseAttested") === "true",
-    brand: String(formData.get("brand") ?? ""),
-    model: String(formData.get("model") ?? ""),
-    serialOrImei: String(formData.get("serialOrImei") ?? ""),
+    brand: derived?.brand ?? String(formData.get("brand") ?? ""),
+    model: derived?.model ?? String(formData.get("model") ?? ""),
+    serialOrImei: derived?.serialOrImei ?? String(formData.get("serialOrImei") ?? ""),
     issueDescription: String(formData.get("issueDescription") ?? ""),
     technicianNotes: String(formData.get("technicianNotes") ?? ""),
     returnTo: String(formData.get("returnTo") ?? ""),
@@ -84,6 +109,17 @@ export async function updateJobEditAction(formData: FormData) {
       serialOrImei: sanitizeOptionalText(parsed.data.serialOrImei),
       issueDescription: sanitizeText(parsed.data.issueDescription),
       technicianNotes: sanitizeOptionalText(parsed.data.technicianNotes),
+      // Kept: anything else saved with the answers (an insurer's approval).
+      ...(tradeAnswers
+        ? {
+            intakeDetails: {
+              ...Object.fromEntries(
+                Object.entries((existing.intakeDetails ?? {}) as Record<string, unknown>).filter(([key]) => !tradeFields.some((f) => f.key === key)),
+              ),
+              ...tradeAnswers,
+            } as Prisma.InputJsonValue,
+          }
+        : {}),
     },
   });
 

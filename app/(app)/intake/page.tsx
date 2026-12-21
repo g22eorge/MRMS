@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { IntakeClient } from "@/components/intake/IntakeClient";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
@@ -18,6 +19,7 @@ export default async function IntakePage({
   searchParams?: Promise<{ branch?: string; request?: string }>;
 }) {
   const { user, orgId } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   if (!canOpenPage("/intake", user)) redirect("/dashboard");
   const params: { branch?: string; request?: string } = (await searchParams?.catch(() => ({}))) ?? {};
 
@@ -63,6 +65,7 @@ export default async function IntakePage({
         canManageIntake={can.manageIntake(user)}
         isAdmin={user.role === "ADMIN"}
         canScheduleVisits={can.manageFieldVisits(user) && fieldEnabled}
+        tradeBusiness={sw.staged}
       />
     </div>
   );

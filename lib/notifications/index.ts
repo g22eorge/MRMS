@@ -6,6 +6,8 @@
  * or both. The two halves live in those modules; this file only routes.
  */
 import { loadOrgTrade, loadStatusWords } from "@/lib/trades/org-trade";
+import { currentStage } from "@/lib/trades/stage-moves";
+import { normalizeJobStatus } from "@/lib/job-status";
 import { prisma } from "@/lib/prisma";
 import { JobStatus, NotificationType } from "@prisma/client";
 
@@ -57,8 +59,16 @@ export async function notifyStatusChange(
   // A trade (lib/trades) names its stages in its own words; repair keeps its codes.
   const trade = await loadOrgTrade(orgId).catch(() => null);
   const words = trade?.stages ? await loadStatusWords(orgId).catch(() => null) : null;
-  const name = (s: JobStatus) => (words ? (words as Partial<Record<string, string>>)[s] : null) ?? s.replaceAll("_", " ");
-  const message = `Job ${jobNumber} (${clientName}) status changed from ${name(oldStatus)} to ${name(newStatus)}`;
+  // A trade's status names the group of its stages ("Working"), and the job's
+  // new stage by its own name; never a raw code such as WAITING FOR PARTS.
+  const name = (s: JobStatus) =>
+    (words ? (words as Partial<Record<string, string>>)[normalizeJobStatus(s)] ?? (words as Partial<Record<string, string>>)[s] : null) ?? s.replaceAll("_", " ");
+  const landedStage = trade?.stages
+    ? await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { stageKey: true } })
+        .then((j) => currentStage(trade.stages!, { status: newStatus, stageKey: j?.stageKey ?? null })?.label ?? null)
+        .catch(() => null)
+    : null;
+  const message = `Job ${jobNumber} (${clientName}) status changed from ${name(oldStatus)} to ${landedStage ?? name(newStatus)}`;
 
   const policy = await getCommunicationPolicyForStatus(orgId, newStatus);
   const dashboardEnabled = policy?.dashboardEnabled ?? true;

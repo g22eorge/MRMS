@@ -69,7 +69,9 @@ export type TradeWorkspace = {
   insurerApproval?: boolean;
 };
 
-const NEW_QUOTE: QuickAction = { label: "New quotation", href: "/sales/quotations/new" };
+// Quotations live under Documents (Invoicing) as well as Sales, so a business
+// without Sales still reaches them.
+const NEW_QUOTE: QuickAction = { label: "New quotation", href: "/documents/quotations?new=1" };
 const STOCK: QuickAction = { label: "Check stock", href: "/inventory" };
 const FIELD: QuickAction = { label: "Plan a site visit", href: "/field/new" };
 

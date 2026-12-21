@@ -187,7 +187,10 @@ export async function AppFrame({
         }}
       />
       <div className="relative flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip md:h-full md:min-h-0">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--accent)_6%,transparent),transparent_50%),radial-gradient(ellipse_at_bottom_left,color-mix(in_srgb,var(--accent)_4%,transparent),transparent_40%)]" />
+        {/* A trade's accent tints the page; repair keeps its own class as it was. */}
+        <div className={org?.tradeKey && org.tradeKey !== "repair"
+          ? "pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--accent)_6%,transparent),transparent_50%),radial-gradient(ellipse_at_bottom_left,color-mix(in_srgb,var(--accent)_4%,transparent),transparent_40%)]"
+          : "pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,rgba(201, 162, 39,0.06),transparent_50%),radial-gradient(ellipse_at_bottom_left,rgba(201, 162, 39,0.04),transparent_40%)]"} />
         <Header userName={user.name} userEmail={user.email} role={user.role} permissions={user.permissions} isPlatformAdmin={isPlatformAdmin} orgName={org?.name ?? null} />
         <main className="fade-in flex-1 overflow-x-hidden px-4 pb-[var(--mobile-shell-bottom)] pt-[var(--mobile-shell-top)] md:min-h-0 md:overflow-y-auto md:px-6 md:pb-8">
           <div className="calm-scope mobile-page-shell mx-auto w-full max-w-lg md:max-w-[1240px] md:space-y-5 xl:max-w-[1360px]">

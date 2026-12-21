@@ -237,7 +237,7 @@ export default async function FieldPage({
   const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
   return (
-    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}>
+    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} workersLabel={sw.staged ? sw.Workers : undefined} />}>
       {branchView.showPicker ? (
         <div className="flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />

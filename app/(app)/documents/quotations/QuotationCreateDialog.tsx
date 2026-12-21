@@ -33,8 +33,9 @@ function useQuotationCreate(): QuotationCreateContextValue {
   return ctx;
 }
 
-export function QuotationCreateProvider({ children }: { children: ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false);
+export function QuotationCreateProvider({ children, initialOpen = false }: { children: ReactNode; initialOpen?: boolean }) {
+  // Opened from another page (a dashboard's "New quotation"): ?new=1.
+  const [isOpen, setIsOpen] = useState(initialOpen);
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
   const value = useMemo(() => ({ isOpen, open, close }), [isOpen, open, close]);

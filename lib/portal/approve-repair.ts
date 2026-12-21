@@ -128,7 +128,7 @@ async function moveToRepair(
   await alertStaff(orgId, {
     type: "QUOTATION_ACCEPTED",
     title: step ? "Approved by client" : "Repair approved by client",
-    message: `${input.portalUserName} approved ${job.quotationNumber ?? "the quotation"} for ${job.jobNumber} in the client portal. It is now at ${landed}.`,
+    message: `${input.portalUserName} approved ${job.quotationNumber ?? "the quotation"} for ${job.jobNumber} in the client portal. It is now ${step ? "at " : ""}${landed}.`,
     jobId: job.id,
   }).catch(() => {});
 

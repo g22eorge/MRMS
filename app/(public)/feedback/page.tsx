@@ -13,6 +13,7 @@ import { branchForNewRecord } from "@/lib/branches/scope";
 import {
   generateComplaintNumber,
   COMPLAINT_CATEGORY_LABELS,
+  complaintCategoryLabels,
   COMPLAINT_CATEGORIES,
   COMPLAINT_CHANNEL_WEB,
 } from "@/lib/complaints";
@@ -63,10 +64,11 @@ export default async function FeedbackPage({
 
   // The repairing shop's own name. Before a job is known, the care site names
   // Eagle Info; the shared Duukar site serves every business, so it names none.
+  let tradeBusiness = false;
   const orgName = jobInfo?.orgId
     ? await prisma.organization
-        .findUnique({ where: { id: jobInfo.orgId }, select: { name: true } })
-        .then((o) => o?.name?.trim() || null)
+        .findUnique({ where: { id: jobInfo.orgId }, select: { name: true, tradeKey: true } })
+        .then((o) => { tradeBusiness = Boolean(o?.tradeKey && o.tradeKey !== "repair"); return o?.name?.trim() || null; })
         .catch(readFailed("(public)/feedback/page.tsx", null))
     : null;
   const shopName =
@@ -196,7 +198,7 @@ export default async function FeedbackPage({
         <ComplaintForm
           action={submitComplaintAction}
           jobNumber={ref}
-          categories={CATEGORIES.map((c) => ({ value: c, label: COMPLAINT_CATEGORY_LABELS[c] }))}
+          categories={CATEGORIES.map((c) => ({ value: c, label: complaintCategoryLabels(tradeBusiness)[c] }))}
         />
       </div>
     </div>

@@ -905,7 +905,8 @@ export async function recordClientPaymentAction(formData: FormData) {
         currency,
         exchangeRateToBase,
         method: safeMethod,
-        kind: payload.kind === "ADJUSTMENT" ? "ADJUSTMENT" : "PAYMENT",
+        // Saved as the kind chosen (a deposit stays a deposit); a refund took the path above.
+        kind: payload.kind,
         reference,
         note,
         allowOverpayment: payload.confirmOverpayment === "true",

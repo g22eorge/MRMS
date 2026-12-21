@@ -16,6 +16,7 @@ import { requireModule, OrgModule, assertModule } from "@/lib/module-access";
 import type { ComplaintStatus } from "@prisma/client";
 import {
   COMPLAINT_CATEGORY_LABELS,
+  complaintCategoryLabels,
   COMPLAINT_STATUS_LABELS,
   COMPLAINT_STATUSES,
   SLA_HOURS,
@@ -58,8 +59,9 @@ export default async function ComplaintsPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   await requireModule(OrgModule.COMPLAINTS);
-  const { user, orgId } = await requireOrgSession();
+  const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "COMPLAINTS");
+  const categoryLabels = complaintCategoryLabels(org.tradeKey !== "repair");
   if (!pageAdmits("/complaints", user)) {
     redirect("/dashboard");
   }
@@ -330,7 +332,7 @@ export default async function ComplaintsPage({
               </div>
               <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
                 <span className="mono">{docNo(c.complaintNumber)}</span>
-                <span>{COMPLAINT_CATEGORY_LABELS[c.category]}</span>
+                <span>{categoryLabels[c.category]}</span>
                 {sla === "overdue-ack" ? <span className="font-semibold text-red-600 dark:text-red-400">Not acknowledged in time</span> : null}
                 {sla === "overdue-res" ? <span className="font-semibold text-amber-700 dark:text-amber-400">Resolution overdue</span> : null}
               </p>
@@ -379,7 +381,7 @@ export default async function ComplaintsPage({
             header: "Category",
             cell: (c) => (
               <>
-                <p className="text-[var(--ink)]">{COMPLAINT_CATEGORY_LABELS[c.category]}</p>
+                <p className="text-[var(--ink)]">{categoryLabels[c.category]}</p>
                 <p className="flex flex-wrap gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
                   <span>{enumLabel(c.channel)}</span>
                 </p>

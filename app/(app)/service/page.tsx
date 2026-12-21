@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { shortId } from "@/lib/routing/short-ref";
 import { startOfDayIn } from "@/lib/date-ranges";
@@ -31,6 +32,7 @@ const cardHeadClass =
 
 export default async function ServiceHubPage() {
   const { user, orgId, org } = await requireOrgSession();
+  const sw = await loadScreenWords(orgId);
   // Front desk opens this overview but not Field visits or Complaints: those
   // figures show without a link for them (link audit, 2026-12-08).
   const opens = (href: string) => canFollow(href, user);
@@ -128,7 +130,7 @@ export default async function ServiceHubPage() {
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
 
-      <ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />
+      <ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} workersLabel={sw.staged ? sw.Workers : undefined} />
 
       {/* Phone: StatCards render from lg up, so a compact linked number strip. */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">

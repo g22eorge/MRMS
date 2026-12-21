@@ -20,6 +20,7 @@ import { parsePaymentAccounts, formatPaymentAccounts } from "@/lib/branding-acco
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 import { EIS_ORG_ID } from "@/lib/org";
 import { requireOrgSession } from "@/lib/org-context";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { uploadOrgLogo, deleteBlobObject } from "@/lib/blob-storage";
 import { planLabel, resolveTemplateKey, splitTemplatesByPlan } from "@/lib/pdf/templates";
@@ -148,6 +149,10 @@ export default async function BrandingPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { user, orgId } = await requireOrgSession();
+  // A business in another trade: the standard terms are its trade's own, so
+  // the box starts empty rather than showing repair's, and there is no repair
+  // warranty to state (assessment reports are repair's alone).
+  const tradeBusiness = (await loadScreenWords(orgId)).staged;
   if (!pageAdmits("/settings/branding", user)) {
     redirect("/dashboard");
   }
@@ -484,6 +489,9 @@ export default async function BrandingPage({
                 <option value="false">Do not include VAT (it is added on top)</option>
                 <option value="true">Already include VAT</option>
               </select>
+              {tradeBusiness ? (
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">A job&apos;s client charge always includes VAT. This setting is for quotations, invoices and sales you build line by line.</p>
+              ) : null}
             </div>
             <div>
               <label htmlFor="brand-vatRatePercent" className={labelClass}>VAT rate (percent) <Star /></label>
@@ -509,15 +517,19 @@ export default async function BrandingPage({
           <div className="space-y-3 border-t border-[var(--line)] px-4 py-3">
             <div>
               <label htmlFor="brand-termsText" className={labelClass}>Terms and conditions printed on documents</label>
-              <textarea id="brand-termsText" name="termsText" defaultValue={settings.termsText} className={`${field} min-h-28`} />
+              <textarea id="brand-termsText" name="termsText" defaultValue={tradeBusiness && isShippedDefaultTerms(settings.termsText) ? "" : settings.termsText} className={`${field} min-h-28`} />
               {isShippedDefaultTerms(settings.termsText) ? (
-                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">Leave as is for the standard terms.</p>
+                <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">{tradeBusiness ? "Leave empty for the standard terms for your trade, written for each document." : "Leave as is for the standard terms."}</p>
               ) : null}
             </div>
+            {tradeBusiness ? (
+              <input type="hidden" name="repairWarrantyText" value={settings.repairWarrantyText} />
+            ) : (
             <div>
               <label htmlFor="brand-repairWarrantyText" className={labelClass}>Repair warranty printed on assessment reports</label>
               <textarea id="brand-repairWarrantyText" name="repairWarrantyText" defaultValue={settings.repairWarrantyText} maxLength={200} placeholder="e.g. 3 months on parts and labour. Liquid damage is not covered." className={`${field} min-h-20`} />
             </div>
+            )}
             <div>
               <label htmlFor="brand-footerText" className={labelClass}>Line at the bottom of each document</label>
               <input id="brand-footerText" name="footerText" defaultValue={settings.footerText} className={field} />

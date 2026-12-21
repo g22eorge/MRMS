@@ -261,8 +261,8 @@ export async function syncJobInvoiceLines(
   }
 
   const parts = await partsUsedOnJob(tx, { orgId, jobId: job.id });
-  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true, tradeWords: true } }).catch(() => null);
-  const passRow = await tx.job.findFirst({ where: { id: job.id, orgId }, select: { passThroughCosts: true } }).catch(() => null);
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true, tradeWords: true } });
+  const passRow = await tx.job.findFirst({ where: { id: job.id, orgId }, select: { passThroughCosts: true } });
   const lines = buildJobInvoiceLines({
     passThrough: readPassThrough(passRow?.passThroughCosts),
     // A trade typed at sign up names its own work (lib/trades/new-trade).

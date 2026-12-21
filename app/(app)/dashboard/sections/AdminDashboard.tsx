@@ -180,7 +180,14 @@ export async function AdminDashboard({
   const tradeCards = orgId && workspace && hasJobs
     ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch).catch(readFailed("dashboard/AdminDashboard.tsx", []))
     : [];
-  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={workspace.quickActions} /> : null;
+  // A shortcut only to a module the business has: a hidden one sent people back here.
+  const tradeActions = (workspace?.quickActions ?? []).filter((a) =>
+    a.href.startsWith("/documents/quotations") ? enabledModules.has("INVOICING") || enabledModules.has("SALES")
+    : a.href.startsWith("/inventory") ? enabledModules.has("INVENTORY")
+    : a.href.startsWith("/field") ? enabledModules.has("FIELD")
+    : true,
+  );
+  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={tradeActions} /> : null;
   // The trade's own look (lib/trades/look): its icon and its place by the greeting.
   const look = orgTrade ? tradeLook(orgTrade.template.key) : null;
   // "Something else" says nothing of itself; a trade typed at sign up says its own name.

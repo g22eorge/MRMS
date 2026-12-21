@@ -605,6 +605,7 @@ export function IntakeClient({
   isAdmin,
   canScheduleVisits = false,
   openRequest = null,
+  tradeBusiness = false,
 }: {
   initialRequests: IntakeRequest[];
   /** Opened straight away: the request an alert linked to. */
@@ -613,6 +614,8 @@ export function IntakeClient({
   canManageIntake: boolean;
   isAdmin: boolean;
   canScheduleVisits?: boolean;
+  /** A business in another trade: its requests are service requests, not repairs. */
+  tradeBusiness?: boolean;
 }) {
   const [requests, setRequests] = useState(initialRequests);
   const [selected, setSelected]   = useState<IntakeRequest | null>(openRequest);
@@ -708,7 +711,7 @@ export function IntakeClient({
       <ConfirmDialog
         open={pendingDelete !== null}
         title={`Delete ${pendingDelete?.requestNumber ?? "request"}?`}
-        description="This repair request will be permanently removed. This cannot be undone."
+        description={tradeBusiness ? "This request will be permanently removed. This cannot be undone." : "This repair request will be permanently removed. This cannot be undone."}
         confirmLabel="Delete"
         variant="danger"
         onCancel={() => setPendingDelete(null)}
@@ -729,7 +732,7 @@ export function IntakeClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search requests"
-              placeholder="Search name, phone or device"
+              placeholder={tradeBusiness ? "Search name, phone or request" : "Search name, phone or device"}
               className="h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-[0.8125rem] text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]/50"
             />
           </div>
@@ -785,7 +788,7 @@ export function IntakeClient({
       <DataTable
         rows={filtered}
         getRowKey={(req) => req.id}
-        empty={needle ? "No requests match that search." : filter === "ALL" ? "No repair requests yet. Requests sent from your website form appear here." : "No requests in this category."}
+        empty={needle ? "No requests match that search." : filter === "ALL" ? (tradeBusiness ? "No requests yet. Requests sent from your website form appear here." : "No repair requests yet. Requests sent from your website form appear here.") : "No requests in this category."}
         onRowClick={(req) => { setDrawerMode("view"); setSelected(req); }}
         rowClassName={() => "group cursor-pointer"}
         renderMobileCard={(req) => (
@@ -808,7 +811,7 @@ export function IntakeClient({
         columns={[
           {
             key: "customer",
-            header: "Client and device",
+            header: tradeBusiness ? "Client and request" : "Client and device",
             cell: (req) => (
               <div className="min-w-0 max-w-[22rem] lg:max-w-[16rem] xl:max-w-[18rem] 2xl:max-w-[22rem]">
                 <div className="truncate font-semibold text-[var(--ink)]">{req.customerName}</div>

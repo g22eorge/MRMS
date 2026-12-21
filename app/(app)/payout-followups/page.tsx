@@ -422,7 +422,7 @@ export default async function PayoutFollowupsPage({
               cell: (inv) => (
                 <span className="block min-w-0">
                   <span className="block max-w-[14rem] truncate text-[var(--ink)]">{inv.subject ?? "—"}</span>
-                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{enumLabel(inv.invoiceType)}{inv.client?.phone ? `, ${inv.client.phone}` : ""}</span>
+                  <span className="block whitespace-nowrap text-[0.75rem] text-[var(--ink-muted)]">{inv.invoiceType === "REPAIR" && sw.staged ? "Job" : enumLabel(inv.invoiceType)}{inv.client?.phone ? `, ${inv.client.phone}` : ""}</span>
                 </span>
               ),
             },

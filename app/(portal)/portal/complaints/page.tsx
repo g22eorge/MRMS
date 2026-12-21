@@ -13,7 +13,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
   generateComplaintNumber,
   COMPLAINT_CATEGORIES,
-  COMPLAINT_CATEGORY_LABELS,
+  complaintCategoryLabels,
   COMPLAINT_STATUS_LABELS,
   COMPLAINT_STATUS_STYLES,
   COMPLAINT_CHANNEL_WEB,
@@ -43,6 +43,9 @@ export default async function PortalComplaintsPage({
   const error = typeof sp.error === "string" ? sp.error : null;
 
   const scope = { orgId: org.id, clientId: client.id };
+  const categoryLabels = complaintCategoryLabels(
+    await prisma.organization.findUnique({ where: { id: org.id }, select: { tradeKey: true } }).then((o) => Boolean(o?.tradeKey && o.tradeKey !== "repair")).catch(() => false),
+  );
   const [jobs, complaints] = await Promise.all([
     prisma.job.findMany({
       where: scope,
@@ -162,7 +165,7 @@ export default async function PortalComplaintsPage({
             <label className={labelCls} htmlFor="category">Category</label>
             <select id="category" name="category" defaultValue="OTHER" className={fieldCls}>
               {CATEGORIES.map((c) => (
-                <option key={c} value={c}>{COMPLAINT_CATEGORY_LABELS[c] ?? c}</option>
+                <option key={c} value={c}>{categoryLabels[c] ?? c}</option>
               ))}
             </select>
           </div>
@@ -201,7 +204,7 @@ export default async function PortalComplaintsPage({
                   <span className="text-[0.75rem] text-[var(--ink-muted)]">{formatEATDocDate(new Date(c.createdAt))}</span>
                 </div>
                 <p className="mt-1 text-[0.75rem] text-[var(--ink-muted)]">
-                  {COMPLAINT_CATEGORY_LABELS[c.category] ?? c.category}
+                  {categoryLabels[c.category] ?? c.category}
                   {c.job ? <> · <Link href={`/portal/repairs/${c.job.id}`} className="text-[var(--accent)] hover:underline">{c.job.jobNumber}</Link></> : null}
                 </p>
                 <p className="mt-1 line-clamp-2 text-[0.8125rem] text-[var(--ink)]">{c.description}</p>

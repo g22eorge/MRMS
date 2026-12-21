@@ -61,7 +61,7 @@ function SaveButton() {
   );
 }
 
-export function NotificationPrefsForm({ prefs, morningSummary }: { prefs: Prefs; morningSummary: boolean }) {
+export function NotificationPrefsForm({ prefs, morningSummary, worker = null }: { prefs: Prefs; morningSummary: boolean; /** A trade's word for its workers; null keeps repair's words. */ worker?: string | null }) {
   const initialState: UpdateNotificationPrefsState = {};
   const [state, formAction] = useActionState(updateNotificationPrefsAction, initialState);
 
@@ -77,16 +77,16 @@ export function NotificationPrefsForm({ prefs, morningSummary }: { prefs: Prefs;
       ) : null}
 
       <div className={cardClass}>
-        <p className={cardHead}>Jobs and repairs</p>
+        <p className={cardHead}>{worker ? "Jobs" : "Jobs and repairs"}</p>
         <div className="space-y-3 px-4 py-3">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">Only changes what you are told.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Toggle name="notifyJobCreated" label="New job" hint="When a new job is opened." defaultChecked={prefs.notifyJobCreated} />
-            <Toggle name="notifyRepairRequest" label="Repair request" hint="When a new online repair request arrives." defaultChecked={prefs.notifyRepairRequest} />
+            <Toggle name="notifyRepairRequest" label={worker ? "Service request" : "Repair request"} hint={worker ? "When a new online request arrives." : "When a new online repair request arrives."} defaultChecked={prefs.notifyRepairRequest} />
             <Toggle name="notifyStatusChange" label="Job moves on" hint="When a job moves to a new stage." defaultChecked={prefs.notifyStatusChange} />
             <Toggle name="notifyApprovalNeeded" label="Approval needed" hint="When a job needs the client to approve it." defaultChecked={prefs.notifyApprovalNeeded} />
             <Toggle name="notifyJobAssigned" label="Job given to you" hint="When a job is assigned to you." defaultChecked={prefs.notifyJobAssigned} />
-            <Toggle name="notifyEstimateSubmitted" label="Estimate sent in" hint="When a technician sends in an estimate." defaultChecked={prefs.notifyEstimateSubmitted} />
+            <Toggle name="notifyEstimateSubmitted" label="Estimate sent in" hint={worker ? `When an outside ${worker} sends in an estimate.` : "When a technician sends in an estimate."} defaultChecked={prefs.notifyEstimateSubmitted} />
             <Toggle name="notifyTimelineUpdated" label="Due date changed" hint="When the date a job is expected changes." defaultChecked={prefs.notifyTimelineUpdated} />
             <Toggle name="notifyDelayNote" label="Delay note" hint="When a delay note is added." defaultChecked={prefs.notifyDelayNote} />
             <Toggle name="notifyFieldVisit" label="Field visit" hint="When a field visit is finished." defaultChecked={prefs.notifyFieldVisit} />
@@ -98,7 +98,7 @@ export function NotificationPrefsForm({ prefs, morningSummary }: { prefs: Prefs;
         <p className={cardHead}>Money</p>
         <div className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-2">
           <Toggle name="notifyPaymentReceived" label="Payment received" hint="When a client payment is recorded." defaultChecked={prefs.notifyPaymentReceived} />
-          <Toggle name="notifyPayoutGenerated" label="Technician paid" hint="When a technician payout is recorded." defaultChecked={prefs.notifyPayoutGenerated} />
+          <Toggle name="notifyPayoutGenerated" label={worker ? `${worker.charAt(0).toUpperCase()}${worker.slice(1)} paid` : "Technician paid"} hint={worker ? `When a payout to a ${worker} is recorded.` : "When a technician payout is recorded."} defaultChecked={prefs.notifyPayoutGenerated} />
           <Toggle name="notifyQuotationStatus" label="Quotation accepted or rejected" hint="When a quotation is accepted or rejected." defaultChecked={prefs.notifyQuotationStatus} />
           <Toggle name="notifyCreditNote" label="Credit notes and refunds" hint="When a credit note or refund is issued." defaultChecked={prefs.notifyCreditNote} />
         </div>

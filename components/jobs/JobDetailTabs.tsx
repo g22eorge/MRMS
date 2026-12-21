@@ -1042,12 +1042,19 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   // A staged trade shows its own stages on the rail; a closed job keeps the
   // repair rail, which has a Closed end.
   const railStaged = staged && job.status !== "CLOSED";
+  // A cancelled trade job keeps its own stages up to where it stopped, then
+  // Cancelled; it never falls back to repair's rail.
+  const cancelledAt = staged && job.status === "CLOSED" ? Math.max(0, hereStage ? tradeStages!.indexOf(hereStage) : 0) : -1;
   const stageLabels = railStaged
     ? tradeStages!.map((s) => s.label)
-    : ["Intake", "Diagnosis", "Approval", "Repair", job.status === "CLOSED" ? "Closed" : isReady ? "Ready" : "Complete"];
+    : cancelledAt >= 0
+      ? [...tradeStages!.slice(0, cancelledAt + 1).map((s) => s.label), "Cancelled"]
+      : ["Intake", "Diagnosis", "Approval", "Repair", job.status === "CLOSED" ? "Closed" : isReady ? "Ready" : "Complete"];
   const currentStageIndex = railStaged
     ? Math.max(0, hereStage ? tradeStages!.indexOf(hereStage) : 0)
-    : isReady ? 4 : jobStageIndex(job.status);
+    : cancelledAt >= 0
+      ? cancelledAt + 1
+      : isReady ? 4 : jobStageIndex(job.status);
   const nextActionByStatus: Record<ReturnType<typeof normalizeJobStatus>, string> = {
     RECEIVED: "Start diagnosis",
     DIAGNOSING: "Record what is wrong",
@@ -1603,7 +1610,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           // Before Assessment: its unread mark must show on the smallest phone.
           ...(showMessagesTab ? [{ key: "messages", label: "Messages" } as const] : []),
           { key: "history", label: "History" },
-          ...(assessmentSlot ? [{ key: "assessment", label: "Assessment" } as const] : []),
+          ...(assessmentSlot ? [{ key: "assessment", label: staged ? "Warranty" : "Assessment" } as const] : []),
         ] as const).map((s) => (
           <button
             type="button"
@@ -2160,7 +2167,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   checked={vatInput}
                   onChange={setVatInput}
                   withHiddenFalse
-                  label="VAT applicable (18%)"
+                  label={staged ? "VAT applicable (18%, included in the client charge)" : "VAT applicable (18%)"}
                   className="flex items-center gap-2 text-sm text-[var(--ink)]"
                 />
               ) : null}
@@ -2720,7 +2727,13 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
         <ConfirmDialog
           open={confirmClose}
           title="Close this job?"
-          description={staged ? "This will close the job as not going ahead. This action cannot be undone." : "This will mark the job as non-repairable or client-declined. This action cannot be undone."}
+          description={[
+            staged ? "This will close the job as not going ahead. This action cannot be undone." : "This will mark the job as non-repairable or client-declined. This action cannot be undone.",
+            // Closing moves no money: say what the client paid and what the
+            // invoice still asks for, so staff refund or credit it themselves.
+            staged && totalClientPaid > 0 ? `The client has paid ${formatMoney(totalClientPaid, orgBaseCurrency)} on this job. Closing it does not refund or credit that.` : null,
+            staged && job.invoiceNumber && clientBalanceDue > 0 ? `Its invoice stays open for ${formatMoney(clientBalanceDue, orgBaseCurrency)}. Issue a credit note on the invoice so the client is not asked to pay it.` : null,
+          ].filter(Boolean).join(" ")}
           confirmLabel="Close job"
           variant="danger"
           onCancel={() => setConfirmClose(false)}

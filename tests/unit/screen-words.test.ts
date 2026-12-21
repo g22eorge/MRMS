@@ -61,3 +61,15 @@ describe("what a trade's documents and pages print", () => {
     expect(collected).toContain("not collected");
   });
 });
+
+import { inTradeWords } from "@/lib/help/trade-guides";
+
+describe("help in a trade's words", () => {
+  test("repair is untouched and a trade reads its own nouns", () => {
+    expect(inTradeWords("Book in a repair for a device.", screenWordsFor(tradeTemplate("repair")))).toBe("Book in a repair for a device.");
+    const garage = screenWordsFor(tradeTemplate("garage"));
+    const out = inTradeWords("Book in a repair for a device, then give it to a technician.", garage);
+    expect(out).not.toMatch(/repair|device|technician/i);
+    expect(out).toContain(`${garage.item}`);
+  });
+});

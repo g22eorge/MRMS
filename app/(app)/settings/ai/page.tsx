@@ -142,7 +142,12 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
   const articleState = (article: (typeof articles)[number]) => (
     <StatusBadge tone={article.isActive ? "success" : "neutral"}>{article.isActive ? "In use" : "Off"}</StatusBadge>
   );
-  const articleToggle = (article: (typeof articles)[number]) => (
+  // A shared Duukar article is every workspace's; only the platform admin
+  // turns it off. A business admin's button did nothing, so it is not shown.
+  const mayToggle = (article: (typeof articles)[number]) => article.orgId === orgId || isPlatformAdminEmail(user.email);
+  const articleToggle = (article: (typeof articles)[number]) => !mayToggle(article) ? (
+    <span className="text-[0.75rem] text-[var(--ink-muted)]">Shared by Duukar</span>
+  ) : (
     <form action={toggleArticleAction}>
       <input type="hidden" name="id" value={article.id} />
       <input type="hidden" name="isActive" value={String(article.isActive)} />

@@ -14,8 +14,8 @@ import { isCommercialHost } from "@/lib/commercial-domain";
 async function trackWords() {
   const duukar = isCommercialHost((await headers()).get("host"));
   return duukar
-    ? { title: "Track your job", kicker: "Job status", work: "job", given: "The number you gave us when you booked the job." }
-    : { title: "Track your repair", kicker: "Repair status", work: "repair", given: "The number you gave us when you brought the device in." };
+    ? { title: "Track your job", kicker: "Job status", work: "job", given: "The number you gave us when you booked the job.", contact: "contact us" }
+    : { title: "Track your repair", kicker: "Repair status", work: "repair", given: "The number you gave us when you brought the device in.", contact: "contact the shop" };
 }
 
 export const dynamic = "force-dynamic";
@@ -103,7 +103,7 @@ export default async function TrackRepairPage({
           ) : null}
           {error === "wait" ? (
             <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-800">
-              Too many tries. Please wait a while, or contact us.
+              Too many tries. Please wait a while, or {w.contact}.
             </p>
           ) : null}
           <button type="submit" className="w-full rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">

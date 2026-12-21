@@ -95,22 +95,43 @@ const SAMPLE_SALE = {
   ],
 };
 
-export function buildTemplatePreview({ kind, key, branding, currency, logoUrl }: {
+export function buildTemplatePreview({ kind, key, branding, currency, logoUrl, trade = null }: {
   kind: DocKind;
   key: TemplateKey;
   branding: Branding;
   currency: string;
   logoUrl?: string;
+  /** A business in another trade: a sample job in its own words, not a phone repair. */
+  trade?: { item: string; items: string; Item: string; worker: string; terms: { warranty: boolean; collects: boolean } } | null;
 }) {
+  const SAMPLE_ALL = trade
+    ? {
+        ...SAMPLE,
+        companyTagline: "",
+        deviceType: trade.Item,
+        deviceLabel: `Sample ${trade.item}`,
+        serialOrImei: "",
+        accessories: "",
+        physicalCondition: "",
+        customerIssue: `The client's request for their ${trade.item}, in their own words.`,
+        diagnosisSummary: "What was agreed with the client.",
+        scopeOfWork: "The work as agreed | Materials | Finishing",
+        partsNeeded: "Materials as quoted",
+        technicianNotes: `Notes from the ${trade.worker}.`,
+        recommendation: "Go ahead",
+        notes: `The client is told when their ${trade.item} is ready.`,
+        termsText: "",
+      }
+    : SAMPLE;
   // Apply org branding to sample data where available
   const company = {
-    companyName:         branding.companyName       || SAMPLE.companyName,
-    companyTagline:      branding.companyTagline    || SAMPLE.companyTagline,
-    companyAddressLine1: branding.companyAddressLine1 || SAMPLE.companyAddressLine1,
-    companyAddressLine2: branding.companyAddressLine2 || SAMPLE.companyAddressLine2,
-    companyContacts:     branding.companyContacts   || SAMPLE.companyContacts,
-    companyEmail:        branding.companyEmail      || SAMPLE.companyEmail,
-    companyWebsite:      branding.companyWebsite    || SAMPLE.companyWebsite,
+    companyName:         branding.companyName       || SAMPLE_ALL.companyName,
+    companyTagline:      branding.companyTagline    || SAMPLE_ALL.companyTagline,
+    companyAddressLine1: branding.companyAddressLine1 || SAMPLE_ALL.companyAddressLine1,
+    companyAddressLine2: branding.companyAddressLine2 || SAMPLE_ALL.companyAddressLine2,
+    companyContacts:     branding.companyContacts   || SAMPLE_ALL.companyContacts,
+    companyEmail:        branding.companyEmail      || SAMPLE_ALL.companyEmail,
+    companyWebsite:      branding.companyWebsite    || SAMPLE_ALL.companyWebsite,
     companyTaxId:        branding.companyTaxId       || null,
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -123,57 +144,58 @@ export function buildTemplatePreview({ kind, key, branding, currency, logoUrl }:
     companyLogoUrl:    logoUrl,
     // Invoice fields
     documentTitle:     kind === "QUOTATION" ? "QUOTATION" : "INVOICE",
-    dueDate:           kind === "INVOICE" ? SAMPLE.validUntil : null,
-    invoiceNumber:     SAMPLE.invoiceNumber,
+    dueDate:           kind === "INVOICE" ? SAMPLE_ALL.validUntil : null,
+    invoiceNumber:     SAMPLE_ALL.invoiceNumber,
     // Quotation fields
-    quotationNumber:   SAMPLE.documentNumber,
-    dateIssued:        SAMPLE.dateIssued,
-    validUntil:        SAMPLE.validUntil,
-    repairId:          SAMPLE.repairId,
-    documentNumber:    SAMPLE.repairId,
-    preparedByName:    SAMPLE.preparedByName,
-    preparedByRole:    SAMPLE.preparedByRole,
-    clientName:        SAMPLE.clientName,
-    clientPhone:       SAMPLE.clientPhone,
-    clientEmail:       SAMPLE.clientEmail,
-    clientOrganization: SAMPLE.clientOrganization,
-    deviceType:        SAMPLE.deviceType,
-    deviceLabel:       SAMPLE.deviceLabel,
-    serialOrImei:      SAMPLE.serialOrImei,
-    accessories:       SAMPLE.accessories,
-    physicalCondition: SAMPLE.physicalCondition,
-    customerIssue:     SAMPLE.customerIssue,
-    diagnosisSummary:  SAMPLE.diagnosisSummary,
-    scopeOfWork:       SAMPLE.scopeOfWork,
-    partsNeeded:       SAMPLE.partsNeeded,
-    technicianNotes:   SAMPLE.technicianNotes,
-    workDone:          SAMPLE.scopeOfWork,
-    partsReplaced:     SAMPLE.partsNeeded,
-    repairCost:        SAMPLE.repairCost,
-    vatApplicable:     SAMPLE.vatApplicable,
-    vatLabel:          SAMPLE.vatLabel,
-    vatAmount:         SAMPLE.vatAmount,
-    totalAmountPayable: SAMPLE.totalAmountPayable,
-    amountWords: SAMPLE.amountWords,
-    subtotalValue:     SAMPLE.repairCost,
-    estimatedDuration: SAMPLE.estimatedDuration,
-    approvalStatus:    SAMPLE.approvalStatus,
-    recommendation:    SAMPLE.recommendation,
-    notes:             SAMPLE.notes,
-    status:            SAMPLE.status,
+    quotationNumber:   SAMPLE_ALL.documentNumber,
+    dateIssued:        SAMPLE_ALL.dateIssued,
+    validUntil:        SAMPLE_ALL.validUntil,
+    repairId:          SAMPLE_ALL.repairId,
+    documentNumber:    SAMPLE_ALL.repairId,
+    preparedByName:    SAMPLE_ALL.preparedByName,
+    preparedByRole:    SAMPLE_ALL.preparedByRole,
+    clientName:        SAMPLE_ALL.clientName,
+    clientPhone:       SAMPLE_ALL.clientPhone,
+    clientEmail:       SAMPLE_ALL.clientEmail,
+    clientOrganization: SAMPLE_ALL.clientOrganization,
+    deviceType:        SAMPLE_ALL.deviceType,
+    deviceLabel:       SAMPLE_ALL.deviceLabel,
+    serialOrImei:      SAMPLE_ALL.serialOrImei,
+    accessories:       SAMPLE_ALL.accessories,
+    physicalCondition: SAMPLE_ALL.physicalCondition,
+    customerIssue:     SAMPLE_ALL.customerIssue,
+    diagnosisSummary:  SAMPLE_ALL.diagnosisSummary,
+    scopeOfWork:       SAMPLE_ALL.scopeOfWork,
+    partsNeeded:       SAMPLE_ALL.partsNeeded,
+    technicianNotes:   SAMPLE_ALL.technicianNotes,
+    workDone:          SAMPLE_ALL.scopeOfWork,
+    partsReplaced:     SAMPLE_ALL.partsNeeded,
+    repairCost:        SAMPLE_ALL.repairCost,
+    vatApplicable:     SAMPLE_ALL.vatApplicable,
+    vatLabel:          SAMPLE_ALL.vatLabel,
+    vatAmount:         SAMPLE_ALL.vatAmount,
+    totalAmountPayable: SAMPLE_ALL.totalAmountPayable,
+    amountWords: SAMPLE_ALL.amountWords,
+    subtotalValue:     SAMPLE_ALL.repairCost,
+    estimatedDuration: SAMPLE_ALL.estimatedDuration,
+    approvalStatus:    SAMPLE_ALL.approvalStatus,
+    recommendation:    SAMPLE_ALL.recommendation,
+    notes:             SAMPLE_ALL.notes,
+    status:            SAMPLE_ALL.status,
     isPaid:            false,
     documentMode:      "REPAIR",
     lineItems:         undefined,
     currency,
-    termsText:         branding.termsText || SAMPLE.termsText,
-    footerText:        branding.footerText || SAMPLE.footerText,
-    signatureCompanyLabel: branding.signatureCompanyLabel || SAMPLE.signatureCompanyLabel,
-    signatureClientLabel:  branding.signatureClientLabel  || SAMPLE.signatureClientLabel,
+    termsText:         branding.termsText || SAMPLE_ALL.termsText,
+    footerText:        branding.footerText || SAMPLE_ALL.footerText,
+    signatureCompanyLabel: branding.signatureCompanyLabel || SAMPLE_ALL.signatureCompanyLabel,
+    signatureClientLabel:  branding.signatureClientLabel  || SAMPLE_ALL.signatureClientLabel,
+    trade:             trade ? { Item: trade.Item } : null,
   };
 
   // The preview shows the terms each document really prints, not the raw
   // Branding text, so what an owner checks here is what customers get.
-  const termsCtx = { companyName: company.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays };
+  const termsCtx = { companyName: company.companyName, companyTagline: branding.companyTagline, validityDays: branding.quoteValidityDays, trade: trade ? trade.terms : null };
   if (kind === "INVOICE") {
     const Comp = InvoiceTemplateComponent(key);
     element = createElement(Comp as never, { ...sharedRepairProps, termsText: invoiceTerms(branding.termsText, "REPAIR", termsCtx) });
@@ -188,9 +210,9 @@ export function buildTemplatePreview({ kind, key, branding, currency, logoUrl }:
       ...sharedRepairProps,
       // What a real card carries beside the device: when it is expected, what
       // it is estimated to cost, and the terms for collecting it.
-      expectedBy: SAMPLE.validUntil,
-      estimatedCost: SAMPLE.totalAmountPayable,
-      collectionTerms: collectionTerms(branding.termsText),
+      expectedBy: SAMPLE_ALL.validUntil,
+      estimatedCost: SAMPLE_ALL.totalAmountPayable,
+      collectionTerms: collectionTerms(branding.termsText, trade ? (trade.terms.collects ? { item: trade.item, items: trade.items } : null) : undefined),
     });
     filename = `preview-job-card-${key}.pdf`;
   } else {
@@ -205,8 +227,8 @@ export function buildTemplatePreview({ kind, key, branding, currency, logoUrl }:
       companyAddressLine2: company.companyAddressLine2,
       companyLogoUrl:      logoUrl ?? null,
       vatRatePercent:      branding.vatRatePercent ?? 18,
-      termsText:           branding.termsText || SAMPLE.termsText,
-      footerText:          branding.footerText || SAMPLE.footerText,
+      termsText:           branding.termsText || SAMPLE_ALL.termsText,
+      footerText:          branding.footerText || SAMPLE_ALL.footerText,
     };
     element = createElement(Comp, {
       sale:     SAMPLE_SALE,

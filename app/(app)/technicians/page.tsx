@@ -4,6 +4,8 @@
 export const dynamic = "force-dynamic";
 
 import { loadScreenWords } from "@/lib/trades/screen-words";
+import { currentStage } from "@/lib/trades/stage-moves";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { tradeWordsFor } from "@/lib/trades/words";
 import { canFollow } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -94,6 +96,9 @@ export default async function TechniciansPage({
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const sw = await loadScreenWords(orgId);
+  const tradeStages = sw.staged ? (await loadOrgTrade(orgId)).stages : null;
+  const stageOf = (job: { status: JobStatus; stageKey?: string | null }) =>
+    tradeStages && job.status !== "CLOSED" ? currentStage(tradeStages, { status: job.status, stageKey: job.stageKey ?? null })?.label : undefined;
   const statusOptionLabel = staffStatusWords(org.tradeKey);
   const words = tradeWordsFor(org.tradeKey);
   const filters = await searchParams;
@@ -300,7 +305,7 @@ export default async function TechniciansPage({
     { href: routeWith({ status: "AWAITING_APPROVAL", ready: "" }), label: statusOptionLabel.AWAITING_APPROVAL, count: awaitingApprovalCount, active: filters.status === "AWAITING_APPROVAL" },
   ];
   return (
-    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} />}>
+    <ListPageLayout topBar={<ServiceHubNav viewer={{ role: user.role, permissions: user.permissions ?? [] }} workersLabel={sw.staged ? sw.Workers : undefined} />}>
       {/* ── Mobile KPI strip ── */}
       <div className="grid grid-cols-4 divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:hidden">
         {([
@@ -472,7 +477,7 @@ export default async function TechniciansPage({
                 {/* Line 1: what it is and where it stands. Line 2: the quieter facts. */}
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--ink)]">{device}</p>
-                  <JobStatusBadge status={job.status} />
+                  <JobStatusBadge status={job.status} label={stageOf(job)} />
                 </div>
                 <p className="mt-0.5 flex flex-wrap gap-x-2 text-[0.8125rem] text-[var(--ink-muted)]">
                   <span className="mono">{docNo(job.jobNumber)}</span>
@@ -519,7 +524,7 @@ export default async function TechniciansPage({
             {
               key: "status",
               header: "Status",
-              cell: (job) => <JobStatusBadge status={job.status} />,
+              cell: (job) => <JobStatusBadge status={job.status} label={stageOf(job)} />,
             },
             {
               key: "assigned",

@@ -71,7 +71,15 @@ export default async function EditJobPage({
         issueDescription: job.issueDescription,
       }}
       returnTo={safeReturnTo}
-      trade={sw.staged ? { item: sw.item, Worker: sw.Worker, identifierLabel } : null}
+      trade={sw.staged ? {
+        item: sw.item,
+        Worker: sw.Worker,
+        identifierLabel,
+        fields: orgTrade.template.intakeFields ?? [],
+        answers: Object.fromEntries(
+          Object.entries((job.intakeDetails ?? {}) as Record<string, unknown>).filter(([, v]) => typeof v === "string") as [string, string][],
+        ),
+      } : null}
     />
     </>
   );

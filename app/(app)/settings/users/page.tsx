@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { disconnectGoogle } from "@/lib/auth/google";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
+import { loadScreenWords, type ScreenWords } from "@/lib/trades/screen-words";
 import { inviteSchema, INVITE_TTL_DAYS, type InviteState } from "@/lib/invites";
 import { InvitePanel } from "@/components/settings/InvitePanel";
 import { Disclosure, DisclosureButton, DisclosurePanel } from "@/components/shared/Disclosure";
@@ -438,7 +439,23 @@ const permissionOptions: PermissionOption[] = [
   { key: "download_docs", group: "Delete/Edit Restrictions", action: "Download", label: "Download documents", description: "Download handover, quotation, and invoice PDFs.", permission: "can_generate_job_cards", mutable: true },
 ];
 
-function roleLabel(role: Role) {
+/**
+ * The roles in a trade's own words (lib/trades/screen-words): a garage's
+ * "In-house mechanic" is the role repair calls "Internal Technician". The
+ * roles themselves, and what each may do, are the same for every trade.
+ */
+function rolesInTradeWords(sw: ScreenWords): typeof roleOptions {
+  if (!sw.staged) return roleOptions;
+  const relabel: Partial<Record<Role, { label: string; description: string }>> = {
+    [Role.TECH_MANAGER]: { label: `${sw.Worker} manager`, description: `${sw.Workers}' workload, turnaround and performance.` },
+    [Role.TECH_FIELD]: { label: `Field ${sw.worker}`, description: "Site visits, deliveries and sign-offs." },
+    [Role.TECHNICIAN_INTERNAL]: { label: `In-house ${sw.worker}`, description: "Works the jobs given to them, from start to handover." },
+    [Role.TECHNICIAN_EXTERNAL]: { label: `Outside ${sw.worker}`, description: "Works the jobs sent out to them, without client details or billing." },
+  };
+  return roleOptions.map((o) => ({ ...o, ...(relabel[o.value] ?? {}) }));
+}
+
+function roleLabel(role: Role, options: typeof roleOptions = roleOptions) {
   if (role === "TECHNICIAN_INTERNAL") return "Internal Technician";
   if (role === "TECHNICIAN_EXTERNAL") return "External Technician";
   if (role === "FRONT_DESK" || role === "INTAKE") return "Front Desk";
@@ -447,7 +464,7 @@ function roleLabel(role: Role) {
   if (role === "TECH_MANAGER") return "Tech Manager";
   if (role === "FINANCE") return "Finance";
   if (role === "SALES") return "Sales";
-  const found = roleOptions.find((r) => r.value === role);
+  const found = options.find((r) => r.value === role);
   if (found) return found.label;
   return "Admin";
 }
@@ -488,6 +505,7 @@ export default async function UsersPage({
   if (!pageAdmits("/settings/users", user)) {
     redirect("/dashboard");
   }
+  const shownRoles = rolesInTradeWords(await loadScreenWords(orgId));
 
   async function updateUserDetails(state: UserDetailsState, formData: FormData): Promise<UserDetailsState> {
     "use server";
@@ -1263,7 +1281,7 @@ export default async function UsersPage({
 
   // The stored record of each access change, in words.
   const roleName = (value?: string) =>
-    value && (Object.values(Role) as string[]).includes(value) ? roleLabel(value as Role) : value ?? "";
+    value && (Object.values(Role) as string[]).includes(value) ? roleLabel(value as Role, shownRoles) : value ?? "";
   const historyRows = accessAudit.map((entry) => {
     let detail = "";
     try {
@@ -1313,7 +1331,7 @@ export default async function UsersPage({
               <div className="space-y-1">
                 <label htmlFor="new-user-role" className={labelClass}>Role</label>
                 <select id="new-user-role" name="role" defaultValue="OPS" className={field}>
-                  {roleOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {shownRoles.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div className="space-y-1">
@@ -1327,7 +1345,7 @@ export default async function UsersPage({
             <SubmitButton bare className="btn-premium rounded-lg px-4 py-2 text-[0.8125rem] font-semibold disabled:opacity-60">Create</SubmitButton>
           </form>
         </div>
-        <InvitePanel inviteAction={inviteUser} roleOptions={roleOptions} />
+        <InvitePanel inviteAction={inviteUser} roleOptions={shownRoles} />
       </DisclosurePanel>
 
       {/* The list, or one person: never both */}
@@ -1387,7 +1405,7 @@ export default async function UsersPage({
                   <select id="handover-to" name="handover" defaultValue="" className={`${field} max-w-xs`}>
                     <option value="" disabled>Choose a person</option>
                     {receivers.map((item) => (
-                      <option key={item.id} value={item.id}>{item.name} ({roleLabel(item.role)})</option>
+                      <option key={item.id} value={item.id}>{item.name} ({roleLabel(item.role, shownRoles)})</option>
                     ))}
                     <option value="none">Nobody: leave it in their name</option>
                   </select>
@@ -1448,7 +1466,7 @@ export default async function UsersPage({
                         queryText={q}
                         initialRole={selectedUser.role}
                         initialPermissions={selectedUser.permissionGrants.map((g) => g.permission)}
-                        roleOptions={roleOptions}
+                        roleOptions={shownRoles}
                         roleDefaultPermissions={roleDefaults}
                         roleDefaultCapabilities={roleCapabilities}
                         permissions={permissionOptions}
@@ -1563,7 +1581,7 @@ export default async function UsersPage({
 
             <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
               <RecordSummaryRail
-                headline={{ label: "Role", value: roleLabel(selectedUser.role) }}
+                headline={{ label: "Role", value: roleLabel(selectedUser.role, shownRoles) }}
                 rows={[
                   { label: "Email", value: <span className="[overflow-wrap:anywhere]">{selectedUser.email}</span> },
                   { label: "Can change things", value: selectedUser.accessMode === "READ_ONLY" ? "No, view only" : "Yes" },
@@ -1623,7 +1641,7 @@ export default async function UsersPage({
                 header: "Role",
                 cell: (item) => (
                   <div className="flex flex-wrap items-center gap-1.5 text-[var(--ink)]">
-                    {roleLabel(item.role)}
+                    {roleLabel(item.role, shownRoles)}
                     {item.accessMode === "READ_ONLY" ? <StatusBadge tone="neutral">View only</StatusBadge> : null}
                   </div>
                 ),
@@ -1654,7 +1672,7 @@ export default async function UsersPage({
                   <Link href={userHref(item)} className="block min-w-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.name}</p>
-                    <p className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{roleLabel(item.role)}</p>
+                    <p className="shrink-0 text-[0.75rem] text-[var(--ink-muted)]">{roleLabel(item.role, shownRoles)}</p>
                   </div>
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {item.email}{item.accessMode === "READ_ONLY" ? ", view only" : ""}

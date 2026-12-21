@@ -66,6 +66,7 @@ export default async function WarrantyClaimsPage({
   searchParams: Promise<{ tab?: string; page?: string; size?: string; cost?: string; q?: string; branch?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
+  const tradeBusiness = org.tradeKey !== "repair";
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
 
@@ -274,7 +275,7 @@ export default async function WarrantyClaimsPage({
         empty={
           <>
             {q ? "No claims match that search." : tab.status === "OPEN" ? "No open warranty claims." : "Nothing here yet."}{" "}
-            Raise a claim from the repair&apos;s Assessment tab.
+            {tradeBusiness ? "Raise a claim from the job's Warranty tab." : "Raise a claim from the repair\u2019s Assessment tab."}
           </>
         }
         renderMobileCard={(claim) => (

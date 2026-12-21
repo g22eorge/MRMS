@@ -6,6 +6,8 @@
  * client data is exposed.
  */
 import { pdfInline, safePdfFilename } from "@/lib/pdf/pdf-response";
+import { loadDocTrade } from "@/lib/trades/org-trade";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 
@@ -49,7 +51,11 @@ export async function GET(req: NextRequest) {
   const logoUrl = await resolveInvoiceLogo(orgId);
 
   try {
-    const { element, filename } = buildTemplatePreview({ kind, key, branding, currency, logoUrl });
+    // A business in another trade previews a sample job in its own words.
+    const docTrade = await loadDocTrade(orgId);
+    const sw = docTrade.repair ? null : await loadScreenWords(orgId);
+    const trade = sw && docTrade.terms ? { item: sw.item, items: sw.items, Item: sw.Item, worker: sw.worker, terms: docTrade.terms } : null;
+    const { element, filename } = buildTemplatePreview({ kind, key, branding, currency, logoUrl, trade });
     const pdf = await renderToBuffer(element as never);
     return new Response(new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), {
       headers: {

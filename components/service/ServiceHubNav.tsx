@@ -20,7 +20,7 @@ function isActive(pathname: string, href: string) {
  * reads as one hub (like the Finance/Documents shells). The sub-modules are
  * top-level routes, so this is dropped inline per page rather than via layout.
  */
-export function ServiceHubNav({ viewer }: { viewer: LinkUser }) {
+export function ServiceHubNav({ viewer, workersLabel }: { viewer: LinkUser; /** A trade's word for its workers, in place of "Technicians". */ workersLabel?: string }) {
   const pathname = usePathname();
   // Only the sections this person can open; a single tab is no hub at all.
   const tabs = SERVICE_NAV.filter((item) => canFollow(item.href, viewer));
@@ -40,7 +40,7 @@ export function ServiceHubNav({ viewer }: { viewer: LinkUser }) {
                 : "text-[var(--ink-muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]"
             }`}
           >
-            {item.label}
+            {item.key === "technicians" && workersLabel ? workersLabel : item.label}
           </Link>
         );
       })}

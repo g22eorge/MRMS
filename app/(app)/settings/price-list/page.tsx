@@ -117,6 +117,10 @@ async function addStarterAction() {
 
 export default async function PriceListPage() {
   const { user, orgId, org } = await requireOrgSession();
+  // Repair has no trade price list: its quotations stay as they were.
+  if (org.tradeKey === "repair") redirect("/settings");
+  // An example from the business's own trade, or none.
+  const kitExample = ({ installer: "a solar kit", signs: "a signboard with its stand", equipment: "a service kit", garage: "a service kit", printing: "a branded merchandise pack" } as Record<string, string>)[org.tradeKey] ?? null;
   if (!pageAdmits("/settings/price-list", user)) redirect("/settings");
 
   const [items, parts] = await Promise.all([
@@ -179,7 +183,7 @@ export default async function PriceListPage() {
         <p className={cardHead}>Kits</p>
         <div className="space-y-4 px-4 py-3">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            A kit is a set of your stock items sold together, such as a solar kit. On a quotation it adds each item at its selling price, so stock and the invoice follow as with any item.
+            A kit is a set of your stock items sold together{kitExample ? `, such as ${kitExample}` : ""}. On a quotation it adds each item at its selling price, so stock and the invoice follow as with any item.
           </p>
           {parts.length === 0 ? (
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">Add your stock items in Inventory first, then build kits from them here.</p>

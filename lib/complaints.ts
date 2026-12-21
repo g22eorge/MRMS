@@ -27,6 +27,13 @@ export const COMPLAINT_CATEGORY_LABELS: Record<string, string> = {
   OTHER: "Other",
 };
 
+/** The categories in words for a business in another trade (lib/trades); repair keeps its own. */
+export function complaintCategoryLabels(tradeBusiness: boolean): Record<string, string> {
+  return tradeBusiness
+    ? { ...COMPLAINT_CATEGORY_LABELS, REPAIR_DELAY: "Delay", UNRESOLVED_FAULT: "Work not right" }
+    : COMPLAINT_CATEGORY_LABELS;
+}
+
 export const COMPLAINT_STATUS_LABELS: Record<string, string> = {
   RECEIVED: "Received",
   ACKNOWLEDGED: "Acknowledged",

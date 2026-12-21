@@ -44,7 +44,8 @@ export async function recordInvoicePayment(
     exchangeRateToBase?: number | null;
     method: PaymentMethod;
     /** ADJUSTMENT is books-only: it counts toward paid but has no receipt. */
-    kind?: "PAYMENT" | "ADJUSTMENT";
+    /** DEPOSIT, PARTIAL and BALANCE are payments too, kept as the staff named them. */
+    kind?: "PAYMENT" | "DEPOSIT" | "PARTIAL" | "BALANCE" | "ADJUSTMENT";
     reference?: string | null;
     note?: string | null;
     receivedAt?: Date;

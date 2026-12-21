@@ -1,5 +1,6 @@
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 
 import { getUserPreferences } from "@/lib/notifications";
 import { getCurrentUserRole } from "@/lib/session";
@@ -24,6 +25,9 @@ export default async function NotificationSettingsPage() {
     ? await prisma.paymentReminderSettings.findUnique({ where: { orgId: user.orgId } })
     : null;
 
+  const sw = user.orgId ? await loadScreenWords(user.orgId) : null;
+  const tradeWorker = sw?.staged ? sw.worker : null;
+
   return (
     <section className="max-w-3xl space-y-4">
 
@@ -42,7 +46,7 @@ export default async function NotificationSettingsPage() {
         />
       ) : null}
 
-      <NotificationPrefsForm prefs={prefs} morningSummary={user.role === "ADMIN"} />
+      <NotificationPrefsForm prefs={prefs} morningSummary={user.role === "ADMIN"} worker={tradeWorker} />
     </section>
   );
 }

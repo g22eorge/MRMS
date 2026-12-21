@@ -88,6 +88,8 @@ export async function askGuide(params: {
   question: string;
   history?: GuideTurn[];
   orgKnowledge?: string;
+  /** What the business does, when it is not repair (lib/trades/copilot-brief). */
+  tradeBrief?: string;
 }): Promise<{
   textStream: AsyncGenerator<string>;
   usage: () => { cacheRead: number; cacheWrite: number; input: number; output: number } | null;
@@ -122,6 +124,11 @@ export async function askGuide(params: {
       type: "text",
       text: `This workspace has added its own notes. Prefer them where they conflict with the general procedures:\n\n${params.orgKnowledge.trim()}`,
     });
+  }
+
+  if (params.tradeBrief?.trim()) {
+    // After the cached part, so the cache stays the same for every business.
+    system.push({ type: "text", text: params.tradeBrief.trim() });
   }
 
   const model = await guideModel();

@@ -1,5 +1,7 @@
 import { clientIpFrom } from "@/lib/client-ip";
 import { NextRequest } from "next/server";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { copilotTradeBrief } from "@/lib/trades/copilot-brief";
 
 import { ensureDefaultAiKnowledge, formatKnowledgeContext, retrieveAiKnowledge } from "@/lib/ai-knowledge";
 import { matchProcedure, renderProcedure } from "@/lib/ai-knowledge";
@@ -594,6 +596,8 @@ export async function POST(request: NextRequest) {
       question: askedFrom,
       history: trimmedHistory,
       orgKnowledge: knowledgeContext,
+      // A trade business hears its own words, not repair's.
+      tradeBrief: user?.orgId ? await loadOrgTrade(user.orgId).then((t) => copilotTradeBrief(t.template, t.stages)).catch(() => "") : "",
     });
 
     const encoder = new TextEncoder();

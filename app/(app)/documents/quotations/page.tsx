@@ -258,7 +258,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   return (
     <QuotationPreviewProvider>
-      <QuotationCreateProvider>
+      <QuotationCreateProvider initialOpen={sp.new === "1"}>
       <section className="space-y-4">
         {branchView.showPicker ? (
           <div className="flex justify-end max-sm:justify-stretch">

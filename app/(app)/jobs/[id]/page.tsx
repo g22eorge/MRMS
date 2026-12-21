@@ -524,6 +524,52 @@ export default async function JobDetailPage({
   const assessmentReportReady =
     assessments.length > 0 && canAssess
     && (user.role !== "TECHNICIAN_INTERNAL" || warrantyInfo?.assignedToId === user.id);
+  // Warranty: under the assessment report for repair, on its own for a trade
+  // that gives one (its jobs have no assessment report).
+  const warrantyBlock = (
+      <>
+        {/* A trade that gives no warranty (lib/trades) has no warranty here. */}
+        {orgTrade.template.warranty ? (
+        <div className="border-t border-[var(--line)] pt-3">
+          <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
+          <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
+            {warrantyInfo?.warrantyExpiresAt
+              ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"}, until ${formatEATDate(warrantyInfo.warrantyExpiresAt)}.`
+              : "No warranty set."}
+          </p>
+          {maySetWarranty ? (
+            <form action={setWarrantyAction} className="flex items-center gap-2">
+              <input type="hidden" name="jobId" value={id} />
+              <input name="months" aria-label="Warranty in months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
+              <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
+              <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Set warranty</SubmitButton>
+            </form>
+          ) : null}
+
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
+            <WarrantyClaimsPanel
+              jobId={id}
+              coverageMonths={warrantyInfo?.warrantyMonths ?? null}
+              coverageExpiresAt={warrantyInfo?.warrantyExpiresAt ? warrantyInfo.warrantyExpiresAt.toISOString() : null}
+              claims={warrantyClaims.map((c) => ({
+                id: c.id,
+                status: c.status,
+                reason: c.reason,
+                resolution: c.resolution,
+                openedAt: c.openedAt.toISOString(),
+                closedAt: c.closedAt ? c.closedAt.toISOString() : null,
+                warrantyJob: c.warrantyJob,
+              }))}
+              linkableJobs={sameClientJobs}
+              canRaise={can.createJob(user) || can.approveWork(user)}
+              canSettle={can.approveWork(user)}
+            />
+          </div>
+        </div>
+        ) : null}
+      </>
+  );
+
   const assessmentPanel = (
     <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -596,45 +642,7 @@ export default async function JobDetailPage({
           })
         )}
 
-        {/* A trade that gives no warranty (lib/trades) has no warranty here. */}
-        {orgTrade.template.warranty ? (
-        <div className="border-t border-[var(--line)] pt-3">
-          <p className="mb-1.5 text-[0.75rem] font-bold text-[var(--ink-muted)]">Warranty</p>
-          <p className="mb-2 text-[0.8125rem] text-[var(--ink-muted)]">
-            {warrantyInfo?.warrantyExpiresAt
-              ? `Covered for ${warrantyInfo.warrantyMonths} month${warrantyInfo.warrantyMonths === 1 ? "" : "s"}, until ${formatEATDate(warrantyInfo.warrantyExpiresAt)}.`
-              : "No warranty set."}
-          </p>
-          {maySetWarranty ? (
-            <form action={setWarrantyAction} className="flex items-center gap-2">
-              <input type="hidden" name="jobId" value={id} />
-              <input name="months" aria-label="Warranty in months" type="number" min={0} max={60} defaultValue={warrantyInfo?.warrantyMonths ?? 0} className="w-24 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem]" />
-              <span className="text-[0.8125rem] text-[var(--ink-muted)]">months</span>
-              <SubmitButton bare className="btn-premium-secondary rounded-lg px-3 py-1.5 text-[0.75rem]">Set warranty</SubmitButton>
-            </form>
-          ) : null}
-
-          <div className="mt-4 border-t border-[var(--line)] pt-3">
-            <WarrantyClaimsPanel
-              jobId={id}
-              coverageMonths={warrantyInfo?.warrantyMonths ?? null}
-              coverageExpiresAt={warrantyInfo?.warrantyExpiresAt ? warrantyInfo.warrantyExpiresAt.toISOString() : null}
-              claims={warrantyClaims.map((c) => ({
-                id: c.id,
-                status: c.status,
-                reason: c.reason,
-                resolution: c.resolution,
-                openedAt: c.openedAt.toISOString(),
-                closedAt: c.closedAt ? c.closedAt.toISOString() : null,
-                warrantyJob: c.warrantyJob,
-              }))}
-              linkableJobs={sameClientJobs}
-              canRaise={can.createJob(user) || can.approveWork(user)}
-              canSettle={can.approveWork(user)}
-            />
-          </div>
-        </div>
-        ) : null}
+        {warrantyBlock}
       </div>
   );
 
@@ -778,7 +786,11 @@ export default async function JobDetailPage({
       initialTab={tab}
       documentTimeline={documentTimeline}
       // The assessment report is a repair document; another trade quotes instead.
-      assessmentSlot={orgTrade.stages ? undefined : assessmentPanel}
+      assessmentSlot={orgTrade.stages
+        ? orgTrade.template.warranty
+          ? <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">{warrantyBlock}</div>
+          : undefined
+        : assessmentPanel}
       assessmentReportReady={assessmentReportReady}
       partsSlot={partsPanel}
       moveSlot={movePanel}

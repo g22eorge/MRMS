@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { loadScreenWords } from "@/lib/trades/screen-words";
+import { currentStage } from "@/lib/trades/stage-moves";
 import { tidyClientNames } from "@/lib/names/tidy";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
@@ -86,6 +87,10 @@ export default async function ClientDetailPage({
   const { user, orgId, org } = await requireOrgSession();
   const statusOptionLabel = staffStatusWords(org.tradeKey);
   const sw = await loadScreenWords(orgId);
+  // A trade's job shows its own stage on its badge, not repair's status.
+  const tradeStages = sw.staged ? (await loadOrgTrade(orgId)).stages : null;
+  const stageOf = (job: { status: JobStatus; stageKey?: string | null }) =>
+    tradeStages && job.status !== "CLOSED" ? currentStage(tradeStages, { status: job.status, stageKey: job.stageKey ?? null })?.label : undefined;
   const id = await recordId("client", ref, orgId);
   const hasJobs = (await getOrgModules(orgId)).has("JOBS");
   const canEdit = user.role === "ADMIN" || user.role === "OPS";
@@ -403,7 +408,7 @@ export default async function ClientDetailPage({
         // The organisation is the account; the contact shows in the side panel.
         title={clientDisplayName(client)}
         primary={canEdit && hasJobs ? (
-          <Link href={`/jobs/new?clientId=${client.id}`} className={buttonClasses("primary", "sm")}>New repair</Link>
+          <Link href={`/jobs/new?clientId=${client.id}`} className={buttonClasses("primary", "sm")}>{sw.staged ? "New job" : "New repair"}</Link>
         ) : undefined}
         secondary={canEdit && !editing ? (
           <Link href={`${recordHref}?edit=1`} className={buttonClasses("secondary", "sm")}>Edit</Link>
@@ -518,7 +523,7 @@ export default async function ClientDetailPage({
             {
               key: "status",
               header: "Status",
-              cell: (job) => <JobStatusBadge status={job.status} />,
+              cell: (job) => <JobStatusBadge status={job.status} label={stageOf(job)} />,
             },
             {
               key: "received",
@@ -531,7 +536,7 @@ export default async function ClientDetailPage({
             <div className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <Link href={jobHref(job)} className="mono min-w-0 text-[0.9375rem] font-semibold text-[var(--ink)]">{docNo(job.jobNumber)}</Link>
-                <span className="shrink-0"><JobStatusBadge status={job.status} /></span>
+                <span className="shrink-0"><JobStatusBadge status={job.status} label={stageOf(job)} /></span>
               </div>
               <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
                 <p className="min-w-0 [overflow-wrap:anywhere]">{deviceName(job)}</p>
