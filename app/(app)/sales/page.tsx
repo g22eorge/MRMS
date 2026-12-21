@@ -14,7 +14,7 @@ import { getCurrentUserRole } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownSalesWorkOnly } from "@/lib/nav/page-access";
 import { prisma } from "@/lib/prisma";
-import { formatEATDate } from "@/lib/date-eat";
+import { eatDateKey, formatEATDate } from "@/lib/date-eat";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { loadOrgBaseCurrency } from "@/app/(app)/dashboard/sections/data";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection } from "@/components/shared/RowActionsMenu";
@@ -39,6 +39,9 @@ import { NameTidySection } from "@/components/shared/NameTidySection";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { planNameTidy } from "@/lib/leads/tidy";
 import { ImportForm } from "@/components/settings/ImportForm";
+import { BulkSelectionProvider } from "@/app/(app)/documents/quotations/BulkSelectionProvider";
+import { LeadBulkBar, LeadRowCheckbox } from "./LeadBulkSpread";
+import { nextWorkingDay } from "@/lib/leads/follow-up-dates";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { lostReasonBreakdown, sourceBreakdown } from "@/lib/leads/breakdown";
 import { LEAD_SOURCE_LABEL } from "@/lib/campaigns/audience-rules";
@@ -104,7 +107,7 @@ const LOST_REASONS = ["Price too high", "Chose competitor", "No budget", "Bad ti
 
 const TERMINAL_STATUSES: LeadStatus[] = ["WON", "LOST", "STALE"];
 
-const LEAD_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Phone,Email,Company,Interest,Source,Value,Notes\nJane Akello,0772123456,jane@example.com,Akello Traders,Laptop screen,Referral,450000,Call after 5pm\n");
+const LEAD_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Phone,Email,Company,Interest,Source,Value,Notes,Follow up on\nJane Akello,0772123456,jane@example.com,Akello Traders,Laptop screen,Referral,450000,Call after 5pm,2027-01-05\n");
 
 type SearchParams = {
   tab?: string;
@@ -501,6 +504,9 @@ export default async function SalesPage({
   // A stale lead is still worth working: it can be revived, given a date and
   // given to someone. Only won and lost leads are finished with.
   const leadIsClosed = (lead: { status: LeadStatus }) => lead.status === "WON" || lead.status === "LOST";
+  // Tick open leads and give them follow-up dates a few a day.
+  const canDateLeads = can.createLeads(user);
+  const firstFollowUpDay = nextWorkingDay(eatDateKey(new Date(now.getTime() + 86400000), tz));
 
   // Named so the same menu is reachable in the table AND the phone card.
   const renderLeadActions = (lead: (typeof leads)[number]) => (
@@ -818,7 +824,8 @@ export default async function SalesPage({
 
       {/* ── Leads ── */}
       {activeTab === "leads" ? (
-        <>
+        <BulkSelectionProvider pageIds={canDateLeads ? leads.filter((l) => !leadIsClosed(l)).map((l) => l.id) : []}>
+          {canDateLeads ? <LeadBulkBar today={eatDateKey(now, tz)} defaultStart={firstFollowUpDay} people={orgUsers} /> : null}
           <DataTable stickyHeader
             rows={leads}
             getRowKey={(lead) => lead.id}
@@ -830,6 +837,15 @@ export default async function SalesPage({
               )
             }
             columns={[
+              ...(canDateLeads
+                ? [{
+                    key: "select",
+                    header: "",
+                    className: "w-8",
+                    cell: (lead: (typeof leads)[number]) =>
+                      leadIsClosed(lead) ? null : <LeadRowCheckbox leadId={lead.id} name={lead.fullName} />,
+                  }]
+                : []),
               {
                 key: "name",
                 header: "Lead",
@@ -936,7 +952,7 @@ export default async function SalesPage({
               The leads on this page are worth <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(leadsShownValue, currency)}</span>
             </p>
           ) : null}
-        </>
+        </BulkSelectionProvider>
       ) : (
         /* ── Quotations ── */
         <DataTable stickyHeader
@@ -1108,7 +1124,7 @@ export default async function SalesPage({
         <FoldSection always title="Import leads from a spreadsheet">
           <ImportForm
             title="Import leads"
-            columns="Name and Phone are needed. Email, Company, Interest, Source, Value and Notes are optional. Existing leads are skipped."
+            columns="Name and Phone are needed. Email, Company, Interest, Source, Value, Notes and Follow up on (a date) are optional. For a number already in care, only its follow-up date changes."
             templateHref={LEAD_TEMPLATE}
             action={importLeadsAction}
           />

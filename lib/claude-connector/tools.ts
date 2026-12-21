@@ -5,7 +5,9 @@ import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
 import { CONDITION_LABELS, SOURCE_LABELS, daysPriceHolds, isPriceFresh, parseCondition, parseSource, priceAgeDays } from "@/lib/inventory/supplier-price-facts";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 import { leadScore, leadTemperature, OPEN_LEAD_STATUSES } from "@/lib/leads/score";
+import { MAX_PER_DAY, followUpMoment, parseFollowUpDate, spreadFollowUps } from "@/lib/leads/follow-up-dates";
 import { leadStatusData } from "@/lib/leads/status-change";
+import { eatDateKey } from "@/lib/date-eat";
 import type { Db } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
 import { CAN_BE_GIVEN_WORK } from "@/lib/users/person-choices";
@@ -21,7 +23,8 @@ export { ToolFileResult, ToolInputError, type ToolContext, type ToolDef } from "
  * organisation the connector serves (`ctx.orgId`). All tools only read,
  * except four writers: `import_supplier_prices` (suppliers and supplier
  * prices), `set_lead_status` and `add_lead_note` (one lead's status and its
- * activity history) and `record_expense` (one expense and, when paid, its
+ * activity history), `set_lead_follow_ups` (follow-up dates on open leads)
+ * and `record_expense` (one expense and, when paid, its
  * ledger entry; ./expenses). Nothing else is written. `list_documents` and
  * `get_document` (./documents) hand back care's documents as PDFs.
  */
@@ -528,6 +531,95 @@ const addLeadNote: ToolDef = {
   },
 };
 
+const MAX_FOLLOW_UPS = 500;
+
+const setLeadFollowUps: ToolDef = {
+  name: "set_lead_follow_ups",
+  description:
+    "Set follow up dates on open leads, many at once. Either give items, each a lead id and its date (YYYY-MM-DD), or give ids with start (YYYY-MM-DD) and per_day to spread them over working days in the order given, skipping Sundays and Uganda's fixed public holidays. Won and lost leads, unknown ids and past dates are skipped and listed. Adds a note to each lead's history. Changes nothing else on the lead.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        maxItems: MAX_FOLLOW_UPS,
+        items: { type: "object", properties: { id: { type: "string" }, date: { type: "string" } }, required: ["id", "date"] },
+      },
+      ids: { type: "array", maxItems: MAX_FOLLOW_UPS, items: { type: "string" }, description: "Leads to spread, first called first." },
+      start: { type: "string", description: "With ids: the first day, YYYY-MM-DD. Moves to the next working day if needed." },
+      per_day: { type: "integer", minimum: 1, maximum: MAX_PER_DAY, description: "With ids: leads per working day." },
+    },
+  },
+  readOnly: false,
+  async run(args, { orgId, db, now = new Date() }) {
+    const today = eatDateKey(now);
+    let wanted: Array<{ id: string; day: string | null }>;
+    if (Array.isArray(args.items)) {
+      if (args.ids !== undefined) throw new ToolInputError("Give items or ids, not both.");
+      wanted = args.items.map((item) => {
+        if (!item || typeof item !== "object") throw new ToolInputError("Each item needs an id and a date.");
+        const { id, date } = item as Record<string, unknown>;
+        if (typeof id !== "string" || !id.trim() || typeof date !== "string") throw new ToolInputError("Each item needs an id and a date.");
+        return { id: id.trim(), day: parseFollowUpDate(date) };
+      });
+    } else if (Array.isArray(args.ids)) {
+      const ids = args.ids.map((id) => (typeof id === "string" ? id.trim() : "")).filter(Boolean);
+      const start = parseFollowUpDate(text(args, "start", 20) ?? "");
+      if (!start) throw new ToolInputError("start is required with ids, as YYYY-MM-DD.");
+      if (start < today) throw new ToolInputError("start has passed.");
+      const perDay = Number(args.per_day);
+      if (!Number.isInteger(perDay) || perDay < 1 || perDay > MAX_PER_DAY) throw new ToolInputError(`per_day must be 1 to ${MAX_PER_DAY}.`);
+      wanted = spreadFollowUps([...new Set(ids)], start, perDay);
+    } else {
+      throw new ToolInputError("Give items (id and date) or ids with start and per_day.");
+    }
+    if (wanted.length === 0) throw new ToolInputError("No leads given.");
+    if (wanted.length > MAX_FOLLOW_UPS) throw new ToolInputError(`Up to ${MAX_FOLLOW_UPS} leads at a time.`);
+
+    const leads = await db.lead.findMany({
+      where: { orgId, id: { in: wanted.map((w) => w.id) } },
+      select: { id: true, fullName: true, status: true },
+    });
+    const byId = new Map(leads.map((l) => [l.id, l]));
+    const skipped: Array<{ id: string; reason: string }> = [];
+    const seen = new Set<string>();
+    const plan: Array<{ id: string; name: string; day: string }> = [];
+    for (const w of wanted) {
+      const lead = byId.get(w.id);
+      if (!lead) skipped.push({ id: w.id, reason: "No lead with that id." });
+      else if (seen.has(w.id)) skipped.push({ id: w.id, reason: "Given twice." });
+      else if (lead.status === "WON" || lead.status === "LOST") skipped.push({ id: w.id, reason: `The lead is ${lead.status}.` });
+      else if (!w.day) skipped.push({ id: w.id, reason: "The date is not a date." });
+      else if (w.day < today) skipped.push({ id: w.id, reason: "The date has passed." });
+      else plan.push({ id: w.id, name: lead.fullName, day: w.day });
+      seen.add(w.id);
+    }
+
+    if (plan.length > 0) {
+      const actor = await connectorActor(db, orgId);
+      await db.$transaction(async (tx) => {
+        for (const p of plan) {
+          await tx.lead.updateMany({ where: { id: p.id, orgId }, data: { followUpAt: followUpMoment(p.day) } });
+          await tx.leadActivity.create({
+            data: { leadId: p.id, userId: actor.id, type: "NOTE", note: viaClaude(`Follow-up set for ${p.day}`) },
+          });
+        }
+      });
+      await recordAudit({
+        orgId,
+        actorUserId: actor.id,
+        entityType: "Lead",
+        entityId: "follow-ups",
+        action: "CLAUDE_LEAD_FOLLOW_UPS",
+        summary: `Claude connector set follow-up dates on ${plan.length} lead${plan.length === 1 ? "" : "s"}.`,
+        after: plan.map(({ id, day }) => ({ id, day })),
+      }).catch(() => false);
+    }
+
+    return { set: plan.map(({ id, name, day }) => ({ id, name, followUpOn: day })), skipped };
+  },
+};
+
 export type PriceRow = {
   description: string;
   sku: string | null;
@@ -678,6 +770,7 @@ export const TOOLS: ToolDef[] = [
   importSupplierPrices,
   setLeadStatus,
   addLeadNote,
+  setLeadFollowUps,
   ...documentTools(connectorActor),
   ...expenseTools(connectorActor),
 ];

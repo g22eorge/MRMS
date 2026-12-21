@@ -158,7 +158,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
   # ── 3. Deploy ───────────────────────────────────────────────────────────────
-  # Up to three attempts, each on a new runner with its own address. A later
+  # Up to five attempts, each on a new runner with its own address. A later
   # attempt starts only when the one before never got files onto the server
   # (its `copied` output), so "Pull and restart" runs at most once. The steps
   # are in deploy-to-server.yml.
@@ -195,5 +195,33 @@ jobs:
     uses: ./.github/workflows/deploy-to-server.yml
     with:
       attempt: 3
+    secrets: inherit
+
+  # Three were not always enough: on 20 Dec two runs met three silent runners
+  # in a row (all three on addresses in 3.41.x, 3.42.x or Azure ranges the
+  # server was dropping that day). Each extra attempt costs about 90 seconds,
+  # and only when the ones before it could not reach the server.
+  deploy-4:
+    name: Attempt 4
+    needs: [deploy-3]
+    if: ${{ !cancelled() && needs.deploy-3.result == 'success' && needs.deploy-3.outputs.copied != 'true' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-to-server.yml
+    with:
+      attempt: 4
+    secrets: inherit
+
+  deploy-5:
+    name: Attempt 5
+    needs: [deploy-4]
+    if: ${{ !cancelled() && needs.deploy-4.result == 'success' && needs.deploy-4.outputs.copied != 'true' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-to-server.yml
+    with:
+      attempt: 5
       last: true
     secrets: inherit

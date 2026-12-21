@@ -20,6 +20,8 @@ import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 export type ImportResult = {
   kind?: "clients" | "products";
   created?: number;
+  /** Records already there that the file changed (leads: a new follow-up date). */
+  updated?: number;
   skipped?: Array<{ line: number; reason: string }>;
   error?: string;
 };

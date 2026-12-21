@@ -1,5 +1,5 @@
 # One attempt at putting a commit on the server. Called by deploy.yml up to
-# three times, each on a fresh GitHub runner, because the server sometimes
+# five times, each on a fresh GitHub runner, because the server sometimes
 # does not answer one runner's address at all (see "Check the server
 # answers"). Everything else here is what deploy.yml's deploy job always did.
 #
@@ -142,7 +142,7 @@ jobs:
       # something in front of it) is dropping some GitHub runner addresses, and
       # retrying from the same runner does not help. Instead this job checks
       # quickly and, when the server does not answer, hands over to a fresh
-      # runner (deploy.yml runs up to three). Nothing on the server has changed
+      # runner (deploy.yml runs up to five). Nothing on the server has changed
       # before "Pull and restart", so handing over is safe.
       - name: Check the server answers
         id: reach
@@ -199,7 +199,7 @@ jobs:
           LAST: ${{ inputs.last }}
         run: |
           if [ "$LAST" = "true" ]; then
-            echo "::error::The server could not be reached from three different runners. Nothing on it changed."
+            echo "::error::The server could not be reached from five different runners. Nothing on it changed."
             exit 1
           fi
           echo "::notice::Could not reach the server from this runner; the next attempt runs on a new one."

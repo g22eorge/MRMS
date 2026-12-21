@@ -38,10 +38,10 @@ describe("who a lead can be given to", () => {
     expect(JSON.stringify(where.AND)).toContain("can_create_leads");
   });
 
-  test("the list, the lead page and both server checks use that rule", () => {
+  test("the list, the lead page and every server check use that rule", () => {
     expect(read("app/(app)/sales/page.tsx")).toContain("leadAssigneeWhere(user.orgId)");
     expect(read("app/(app)/sales/leads/[id]/page.tsx")).toContain("leadAssigneeWhere(orgId)");
-    expect(read("app/(app)/sales/actions.ts").match(/leadAssigneeWhere\(orgId\)/g)?.length).toBe(2);
+    expect(read("app/(app)/sales/actions.ts").match(/leadAssigneeWhere\(orgId\)/g)?.length).toBe(3);
   });
 });
 

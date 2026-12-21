@@ -69,7 +69,8 @@ describe("the pages that pick a person use the rule", () => {
   test("a lead keeps the person it has, but a new person must be able to take it", () => {
     const src = read("app/(app)/sales/actions.ts");
     expect(src).toContain("parsed.data.assignedToId !== existing.assignedToId");
-    expect(src.match(/\.\.\.leadAssigneeWhere\(orgId\)/g)?.length).toBe(2);
+    // Edit details, the bulk follow-up spread, and creating a lead.
+    expect(src.match(/\.\.\.leadAssigneeWhere\(orgId\)/g)?.length).toBe(3);
   });
 
   test("the technicians page does not count a removed technician", () => {

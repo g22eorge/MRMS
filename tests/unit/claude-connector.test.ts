@@ -57,12 +57,12 @@ describe("handleMessage", () => {
     expect(await handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }, ctx)).toBeNull();
   });
 
-  test("tools/list marks every tool but the four writers as read only", async () => {
+  test("tools/list marks every tool but the five writers as read only", async () => {
     const r = await handleMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx);
     const tools = (r?.result as { tools: { name: string; annotations: { readOnlyHint: boolean } }[] }).tools;
     expect(tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
     const writers = tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name);
-    expect(writers).toEqual(["import_supplier_prices", "set_lead_status", "add_lead_note", "record_expense"]);
+    expect(writers).toEqual(["import_supplier_prices", "set_lead_status", "add_lead_note", "set_lead_follow_ups", "record_expense"]);
   });
 
   test("an unknown tool or method is an error", async () => {
@@ -103,7 +103,12 @@ describe("parsePriceRows", () => {
 type Call = { model: string; op: string; args: unknown };
 
 /** A pretend database that records every call. The lead is in org_eis_01 only. */
-function fakeDb(lead: { id: string; fullName: string; status: string } | null, admin: { id: string; name: string } | null = { id: "u_george", name: "George" }) {
+type FakeLead = { id: string; fullName: string; status: string };
+function fakeDb(
+  lead: FakeLead | null,
+  admin: { id: string; name: string } | null = { id: "u_george", name: "George" },
+  extraLeads: FakeLead[] = [],
+) {
   const calls: Call[] = [];
   const model = (name: string, answers: Record<string, unknown> = {}) =>
     new Proxy({}, {
@@ -121,6 +126,10 @@ function fakeDb(lead: { id: string; fullName: string; status: string } | null, a
       updateMany: async (args: unknown) => {
         calls.push({ model: "lead", op: "updateMany", args });
         return { count: 1 };
+      },
+      findMany: async (args: { where: { id: { in: string[] }; orgId: string } }) => {
+        calls.push({ model: "lead", op: "findMany", args });
+        return [lead, ...extraLeads].filter((l) => l && args.where.orgId === "org_eis_01" && args.where.id.in.includes(l.id));
       },
     },
     user: model("user", { findFirst: admin }),
@@ -185,6 +194,68 @@ describe("add_lead_note", () => {
     expect(calls.some((c) => c.model === "lead" && c.op !== "findFirst")).toBe(false);
     const activity = calls.find((c) => c.model === "leadActivity")!.args as { data: Record<string, unknown> };
     expect(activity.data).toEqual({ leadId: "lead_1", userId: "u_george", type: "EMAIL", note: "Email sent 19 Dec (via Claude)" });
+  });
+});
+
+describe("set_lead_follow_ups", () => {
+  const NOW = new Date("2026-12-20T10:00:00Z"); // a Sunday
+  const ctx = (db: Db, orgId = "org_eis_01") => ({ orgId, db, now: NOW });
+  const OTHERS = [
+    { id: "lead_2", fullName: "Walimu", status: "CONTACTED" },
+    { id: "lead_3", fullName: "AWYAD", status: "STALE" },
+    { id: "lead_won", fullName: "Done Deal", status: "WON" },
+  ];
+
+  test("refuses unclear input before reading anything", async () => {
+    const { db, calls } = fakeDb(LEAD, undefined, OTHERS);
+    const run = (args: Record<string, unknown>) => tool("set_lead_follow_ups").run(args, ctx(db));
+    await expect(run({})).rejects.toThrow(ToolInputError);
+    await expect(run({ ids: ["lead_1"], per_day: 4 })).rejects.toThrow("start");
+    await expect(run({ ids: ["lead_1"], start: "2026-12-19", per_day: 4 })).rejects.toThrow("passed");
+    await expect(run({ ids: ["lead_1"], start: "2026-12-21", per_day: 0 })).rejects.toThrow("per_day");
+    await expect(run({ items: [{ id: "lead_1", date: "2026-12-21" }], ids: ["lead_1"] })).rejects.toThrow("not both");
+    expect(calls).toEqual([]);
+  });
+
+  test("spreads ids over working days, skipping Sunday and Christmas, and notes each lead", async () => {
+    const { db, calls } = fakeDb(LEAD, undefined, OTHERS);
+    const out = (await tool("set_lead_follow_ups").run(
+      { ids: ["lead_1", "lead_2", "lead_3", "lead_won", "lead_gone"], start: "2026-12-24", per_day: 2 },
+      ctx(db),
+    )) as { set: Array<{ id: string; followUpOn: string }>; skipped: Array<{ id: string }> };
+    // Thu 24 Dec: two. Fri 25 and Sat 26 are holidays, Sun 27 is Sunday: Mon 28 Dec next.
+    expect(out.set.map((s) => [s.id, s.followUpOn])).toEqual([
+      ["lead_1", "2026-12-24"], ["lead_2", "2026-12-24"], ["lead_3", "2026-12-28"],
+    ]);
+    expect(out.skipped.map((s) => s.id)).toEqual(["lead_won", "lead_gone"]);
+    const updates = calls.filter((c) => c.model === "lead" && c.op === "updateMany").map((c) => c.args);
+    expect(updates[0]).toEqual({ where: { id: "lead_1", orgId: "org_eis_01" }, data: { followUpAt: new Date("2026-12-24T09:00:00.000Z") } });
+    expect(updates).toHaveLength(3);
+    const notes = calls.filter((c) => c.model === "leadActivity").map((c) => (c.args as { data: { note: string } }).data.note);
+    expect(notes[0]).toBe("Follow-up set for 2026-12-24 (via Claude)");
+  });
+
+  test("takes one date per lead and skips a past or unreadable one", async () => {
+    const { db, calls } = fakeDb(LEAD, undefined, OTHERS);
+    const out = (await tool("set_lead_follow_ups").run(
+      { items: [{ id: "lead_1", date: "05/01/2027" }, { id: "lead_2", date: "2026-12-01" }, { id: "lead_3", date: "soon" }] },
+      ctx(db),
+    )) as { set: Array<{ id: string; followUpOn: string }>; skipped: Array<{ id: string; reason: string }> };
+    expect(out.set).toEqual([{ id: "lead_1", name: "UHRC, Stephen", followUpOn: "2027-01-05" }]);
+    expect(out.skipped).toEqual([
+      { id: "lead_2", reason: "The date has passed." },
+      { id: "lead_3", reason: "The date is not a date." },
+    ]);
+    expect(calls.filter((c) => c.op === "updateMany")).toHaveLength(1);
+  });
+
+  test("never reaches a lead of another org", async () => {
+    const { db, calls } = fakeDb(LEAD, undefined, OTHERS);
+    const out = (await tool("set_lead_follow_ups").run({ items: [{ id: "lead_1", date: "2027-01-05" }] }, ctx(db, "org_other"))) as {
+      set: unknown[];
+    };
+    expect(out.set).toEqual([]);
+    expect(calls.some((c) => c.op === "updateMany")).toBe(false);
   });
 });
 
