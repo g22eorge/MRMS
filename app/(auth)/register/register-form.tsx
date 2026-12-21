@@ -124,10 +124,10 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="dl-form">
       {/* Full name */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="name">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="name">
           Full name
         </label>
         <input
@@ -136,13 +136,13 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
           type="text"
           required
           autoComplete="name"
-          className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+          className="dl-input"
         />
       </div>
 
       {/* Email */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="email">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="email">
           Work email
         </label>
         <input
@@ -151,16 +151,16 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
           type="email"
           required
           autoComplete="email"
-          className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+          className="dl-input"
         />
       </div>
 
       {/* Password */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="password">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="password">
           Password
         </label>
-        <div className="relative">
+        <div className="dl-input-wrap">
           <input
             id="password"
             name="password"
@@ -168,12 +168,12 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
             required
             autoComplete="new-password"
             placeholder="Min. 8 characters"
-            className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-20 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+            className="dl-input dl-input--reveal"
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-medium text-white/60 transition hover:text-white/60"
+            className="dl-reveal"
           >
             {showPassword ? "Hide" : "Show"}
           </button>
@@ -181,8 +181,8 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
       </div>
 
       {/* Confirm password */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="confirmPassword">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="confirmPassword">
           Confirm password
         </label>
         <input
@@ -192,7 +192,7 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
           required
           autoComplete="new-password"
           placeholder="Repeat password"
-          className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+          className="dl-input"
         />
       </div>
 
@@ -207,14 +207,14 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
       <button
         disabled={isPending}
         type="submit"
-        className="mt-2 w-full rounded-xl bg-[#C9A227] py-3 text-sm font-semibold text-black transition hover:bg-[#c9a430] disabled:opacity-50"
+        className="dl-btn dl-btn--block mt-2"
       >
         {isPending ? "Creating account…" : "Create account"}
       </button>
 
-      <p className="text-center text-[0.8125rem] text-white/60">
+      <p className="dl-form__note">
         By signing up you agree to our{" "}
-        <Link href="/terms" className="text-[#C9A227] underline-offset-2 hover:underline">terms of service</Link>.
+        <Link href="/terms" className="dl-link">terms of service</Link>.
       </p>
     </form>
   );
