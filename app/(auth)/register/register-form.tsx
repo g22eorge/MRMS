@@ -58,15 +58,13 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
 
     setIsPending(true);
     try {
-      const { error } = await authClient.signUp.email(
-        {
-          name,
-          email,
-          password,
-          callbackURL: "/onboarding",
-        },
-        robotCheckSiteKey ? { headers: { [ROBOT_CHECK_HEADER]: robotAnswer } } : undefined,
-      );
+      const { error } = await authClient.signUp.email({
+        name,
+        email,
+        password,
+        callbackURL: "/onboarding",
+        ...(robotCheckSiteKey ? { fetchOptions: { headers: { [ROBOT_CHECK_HEADER]: robotAnswer } } } : {}),
+      });
 
       if (error) {
         toast.error(signUpRefusal(error));

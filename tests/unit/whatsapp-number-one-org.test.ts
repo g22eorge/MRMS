@@ -53,3 +53,28 @@ test("organisations without a Meta number do not clash with each other", async (
   expect((await getOrgWhatsAppConfig(third))?.phoneNumberId).toBe("");
   expect(await findOrgIdByWhatsAppPhoneNumberId("")).toBeNull();
 });
+
+test("the access token and SMS key are stored sealed and read back as typed (owner, 2026-12-21)", async () => {
+  process.env.BETTER_AUTH_SECRET ??= "test-only-secret-for-sealed-keys-0123456789";
+  const { prisma } = await import("@/lib/prisma");
+  await saveOrgWhatsAppConfig(third, { ...config(""), accessToken: "EAAG-plain-token", atApiKey: "atsk_plain_key", smsFallback: true });
+  const raw = await prisma.orgWhatsAppConfig.findUnique({ where: { orgId: third }, select: { accessToken: true, atApiKey: true } });
+  expect(raw?.accessToken.startsWith("enc:v1:")).toBe(true);
+  expect(raw?.atApiKey?.startsWith("enc:v1:")).toBe(true);
+  expect(raw?.accessToken).not.toContain("EAAG");
+  const read = await getOrgWhatsAppConfig(third);
+  expect(read?.accessToken).toBe("EAAG-plain-token");
+  expect(read?.atApiKey).toBe("atsk_plain_key");
+});
+
+test("keys saved plain before encryption are sealed by the startup pass", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { sealStoredProviderKeys } = await import("@/lib/org-whatsapp-config");
+  await prisma.orgWhatsAppConfig.update({ where: { orgId: second }, data: { accessToken: "old-plain-token", atApiKey: "old-plain-key" } });
+  expect((await getOrgWhatsAppConfig(second))?.accessToken).toBe("old-plain-token");
+  await sealStoredProviderKeys();
+  const raw = await prisma.orgWhatsAppConfig.findUnique({ where: { orgId: second }, select: { accessToken: true, atApiKey: true } });
+  expect(raw?.accessToken.startsWith("enc:v1:")).toBe(true);
+  expect(raw?.atApiKey?.startsWith("enc:v1:")).toBe(true);
+  expect((await getOrgWhatsAppConfig(second))?.atApiKey).toBe("old-plain-key");
+});

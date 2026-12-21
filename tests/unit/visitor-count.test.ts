@@ -107,8 +107,13 @@ describe("the security policy", () => {
     const policies = (await nextConfig.headers!()).flatMap((rule) =>
       rule.headers
         .filter((h) => h.key === "Content-Security-Policy")
-        .map((h) => ({ has: rule.has, directives: h.value.split("; ") })),
+        .map((h) => ({ source: rule.source, has: rule.has, directives: h.value.split("; ") })),
     );
+    // The sign-up page has its own policy for the robot check (test below).
+    const register = policies.filter((p) => p.source === "/register");
+    expect(register).toHaveLength(1);
+    expect(register[0].directives).toContain(`connect-src 'self' https://challenges.cloudflare.com ${COUNT_ORIGIN}`);
+    policies.splice(policies.indexOf(register[0]), 1);
     expect(policies).toHaveLength(1 + COUNTING_HOSTS.length);
     const [shared, ...counting] = policies;
     expect(shared.has).toBeUndefined();
@@ -118,5 +123,18 @@ describe("the security policy", () => {
     expect(COUNTING_HOSTS).toEqual([COUNTED_HOST, "duukar.com", "www.duukar.com"]);
     for (const p of counting) expect(p.directives).toContain(`connect-src 'self' ${COUNT_ORIGIN}`);
     for (const policy of policies) expect(policy.directives).toContain("script-src 'self' 'unsafe-inline'");
+  });
+
+  it("lets only the sign-up page load Cloudflare's robot check (owner, 2026-12-21)", async () => {
+    Object.assign(process.env, { NODE_ENV: "production" });
+    const { default: nextConfig } = await import("../../next.config");
+    const rules = await nextConfig.headers!();
+    const withCloudflare = rules.filter((rule) =>
+      rule.headers.some((h) => h.key === "Content-Security-Policy" && h.value.includes("challenges.cloudflare.com")),
+    );
+    expect(withCloudflare.map((rule) => rule.source)).toEqual(["/register"]);
+    const policy = withCloudflare[0].headers.find((h) => h.key === "Content-Security-Policy")!.value.split("; ");
+    expect(policy).toContain("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
+    expect(policy).toContain("frame-src 'self' https://challenges.cloudflare.com");
   });
 });

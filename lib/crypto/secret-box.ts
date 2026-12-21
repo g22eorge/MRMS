@@ -61,7 +61,7 @@ export function isSealed(value: string | null | undefined): boolean {
 
 /** True when the value is sealed with the key a new value would use. */
 export function isSealedWithCurrentKey(value: string | null | undefined): boolean {
-  return isSealed(value) && value!.slice(PREFIX.length, PREFIX.length + 1) === currentKeyId();
+  return typeof value === "string" && isSealed(value) && value.slice(PREFIX.length, PREFIX.length + 1) === currentKeyId();
 }
 
 /** Seal a value for storage. Empty stays empty: "no key" is not a secret. */
