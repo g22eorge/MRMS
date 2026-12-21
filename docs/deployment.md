@@ -411,6 +411,28 @@ upload fails:
 docker compose logs backup | tail
 ```
 
+### Setting these without pasting ENV_CI again
+
+GitHub never shows a secret again once saved, so changing one line of
+`ENV_CI` means pasting all of it. The deploy therefore also reads these keys
+from their own entries in Settings -> Secrets and variables -> Actions, and an
+entry that is set replaces any value `ENV_CI` has:
+
+| Key | Kind |
+| --- | --- |
+| `TURNSTILE_SITE_KEY` | variable |
+| `TURNSTILE_SECRET_KEY` | secret |
+| `BACKUP_REMOTE` | variable, e.g. `offsite:duukar-backups/mrms` |
+| `BACKUP_S3_PROVIDER` | variable, `Cloudflare` for R2 |
+| `BACKUP_S3_ENDPOINT` | variable, `https://<account id>.r2.cloudflarestorage.com` for R2 |
+| `BACKUP_S3_REGION` | variable, `auto` for R2 |
+| `BACKUP_S3_ACCESS_KEY_ID` | secret |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | secret |
+| `BACKUP_AGE_RECIPIENT` | variable, the `age1...` public key |
+| `OPS_ALERT_EMAIL` | variable |
+
+They take effect on the next deploy.
+
 ### Encrypting the off-site copy
 
 Set `BACKUP_AGE_RECIPIENT` to an [age](https://age-encryption.org) public key
