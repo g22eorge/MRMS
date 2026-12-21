@@ -72,7 +72,7 @@ export default async function FeedbackPage({
         .catch(readFailed("(public)/feedback/page.tsx", null))
     : null;
   const shopName =
-    orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Repair feedback");
+    orgName ?? (isCareDomain(await visitorHost()) ? "Eagle Info Solutions" : "Feedback");
 
   async function submitComplaintAction(_previous: ComplaintFormState, formData: FormData): Promise<ComplaintFormState> {
     "use server";

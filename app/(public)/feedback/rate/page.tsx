@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { isCareDomain } from "@/lib/org";
+import { visitorHost } from "@/lib/site-url";
 import { loadPortalWords } from "@/lib/trades/org-trade";
 import { clientTabTitle } from "@/lib/client-tab-title";
 import { revalidatePath } from "next/cache";
@@ -19,8 +21,9 @@ import { shownDeviceName } from "@/lib/jobs/device-name";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ job?: string }> }): Promise<Metadata> {
   const jobNumber = (await searchParams).job?.trim();
-  const owner = jobNumber ? await prisma.job.findUnique({ where: { jobNumber }, select: { org: { select: { name: true } } } }) : null;
-  return { title: await clientTabTitle("Rate your repair", owner?.org?.name), robots: { index: false, follow: false } };
+  const owner = jobNumber ? await prisma.job.findUnique({ where: { jobNumber }, select: { org: { select: { name: true, tradeKey: true } } } }) : null;
+  const trade = Boolean(owner?.org?.tradeKey && owner.org.tradeKey !== "repair");
+  return { title: await clientTabTitle(trade ? "Rate your job" : "Rate your repair", owner?.org?.name), robots: { index: false, follow: false } };
 }
 
 /** The job a rating link points at, or null when the link's key is not the one sent for it. */
@@ -30,7 +33,7 @@ async function jobForLink(jobNumber: string, key: string) {
     where: { jobNumber },
     select: {
       id: true, orgId: true, jobNumber: true,
-      org: { select: { name: true } },
+      org: { select: { name: true, tradeKey: true } },
       brand: true, model: true,
       feedback: { select: { rating: true, complaint: { select: { complaintNumber: true } } } },
     },
@@ -47,13 +50,13 @@ export default async function RateJobPage({ searchParams }: { searchParams: Prom
 
   if (!job) {
     return (
-      <FeedbackShell shopName="Repair feedback" title="This link does not work">
+      <FeedbackShell shopName={isCareDomain(await visitorHost()) ? "Repair feedback" : "Feedback"} title="This link does not work">
         <FeedbackNote>Open the link from the message we sent you. If it still does not work, reply to that message and we will help.</FeedbackNote>
       </FeedbackShell>
     );
   }
 
-  const shopName = job.org?.name?.trim() || "Your repair team";
+  const shopName = job.org?.name?.trim() || (job.org?.tradeKey && job.org.tradeKey !== "repair" ? "Your team" : "Your repair team");
 
   if (job.feedback) {
     const { rating } = job.feedback;

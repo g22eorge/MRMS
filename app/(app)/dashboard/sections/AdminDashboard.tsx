@@ -153,6 +153,9 @@ export async function AdminDashboard({
   const ytdRevenue = rev.reduce((s, m) => s + (m.revenue || 0), 0);
   const ytdMargin = rev.reduce((s, m) => s + (m.margin || 0), 0);
   const marginPct = ytdRevenue > 0 ? Math.round(ytdMargin / ytdRevenue * 100) : 0;
+  // A trade business's costs count once a job's bill is paid in full and its
+  // materials came from stock; until then a 100% margin would mislead.
+  const noCostsYet = staged && ytdRevenue > 0 && ytdMargin >= ytdRevenue;
   const monthName = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1] ?? "";
   const thisMonthRev = rev[rev.length - 1]?.revenue ?? 0;
   const lastMonthRev = rev.length > 1 ? rev[rev.length - 2].revenue : 0;
@@ -399,7 +402,7 @@ export async function AdminDashboard({
               title="Revenue by month"
               href={keep("/reports")}
               hrefLabel={`${routeLabel("/reports")} →`}
-              note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">margin {marginPct}%</span>}
+              note={<span className="text-[0.75rem] text-[var(--dc-ink-3)]">{noCostsYet ? "no costs recorded yet" : `margin ${marginPct}%`}</span>}
             />
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
               <p className="flex items-baseline gap-2">
