@@ -139,9 +139,13 @@ export function EagleInfoJobCardDocument(props: Props) {
   const organization = has(props.clientOrganization) ? tidyText(props.clientOrganization) : "";
   const terms = (props.collectionTerms ?? []).filter((line) => has(line));
   const trade = props.trade ?? null;
-  // The intake answers, then the condition, in two columns.
+  // The intake answers, then the condition when one was noted, in two
+  // columns. A printer's order has no condition to report.
   const tradeRows = trade
-    ? [...trade.rows.map((r) => ({ label: r.label, value: orBlank(r.value) })), { label: "Condition", value: orBlank(props.physicalCondition) }]
+    ? [
+        ...trade.rows.map((r) => ({ label: r.label, value: orBlank(r.value) })),
+        ...(has(props.physicalCondition) ? [{ label: "Condition", value: props.physicalCondition }] : []),
+      ]
     : [];
   const tradeHalf = Math.ceil(tradeRows.length / 2);
 

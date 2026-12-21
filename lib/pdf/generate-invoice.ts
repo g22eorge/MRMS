@@ -17,6 +17,7 @@ import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { InvoiceTemplateComponent, resolveTemplateKey } from "@/lib/pdf/templates";
 import { prisma } from "@/lib/prisma";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { INVOICE_NOT_READY } from "@/lib/commercial/job-invoice";
 import { printedDeviceName } from "@/lib/jobs/device-name";
 
 export type GenerateInvoiceResult =
@@ -57,15 +58,13 @@ export async function generateInvoiceBuffer(
   });
 
   if (!job) return { ok: false, error: "Job not found" };
-  if (!canGenerateInvoiceForStatus(job.status)) {
-    return { ok: false, error: "Invoice can only be generated after repair reaches pickup/completion stage" };
-  }
 
   // Pull Invoice record (if one exists) to get line items and document type
   const invoiceRecord = await prisma.invoice.findUnique({
     where: { jobId: job.id },
     select: {
       invoiceNumber: true,
+      status: true,
       issuedAt: true,
       invoiceType: true,
       dueDate: true,
@@ -81,6 +80,13 @@ export async function generateInvoiceBuffer(
       },
     },
   }).catch(() => null);
+
+  // A deposit issues the invoice before the job is ready, and the job page
+  // lists it, so an issued invoice prints at any stage. Without one, the
+  // invoice waits for the job to be ready.
+  if (!canGenerateInvoiceForStatus(job.status) && (!invoiceRecord || invoiceRecord.status === "VOID")) {
+    return { ok: false, error: INVOICE_NOT_READY };
+  }
 
   const orgId = job.orgId ?? undefined;
   const org = orgId ? await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, baseCurrency: true } }).catch(() => null) : null;

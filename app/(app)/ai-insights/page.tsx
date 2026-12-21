@@ -16,6 +16,7 @@ import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
 import { canReach, findingsFor, type Finding } from "@/lib/ai/findings";
 import { hasAnyRecords } from "@/lib/ai/has-records";
 import { firstRecords, starterQuestions } from "@/lib/ai/starter-questions";
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { branchWhere } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATMediumDate } from "@/lib/date-eat";
@@ -168,10 +169,11 @@ export default async function AiInsightsPage() {
   if (!user.orgId) redirect("/dashboard");
 
   // ADR-012: a person limited to a branch gets that branch's figures.
-  const [data, modules, started] = await Promise.all([
+  const [data, modules, started, sw] = await Promise.all([
     buildBusinessDataPack(user.orgId, new Date(), branchWhere(user)),
     getOrgModules(user.orgId) as Promise<Set<string>>,
     hasAnyRecords(user.orgId),
+    loadScreenWords(user.orgId),
   ]);
   const { currency } = data;
 
@@ -179,10 +181,10 @@ export default async function AiInsightsPage() {
 
   return (
     <InsightsWorkspace
-      copilot={<BusinessCopilot starters={starterQuestions(modules)} />}
+      copilot={<BusinessCopilot starters={starterQuestions(modules, sw)} />}
       figures={
         !started ? (
-          <FirstDays records={firstRecords(modules).filter((r) => canReach(r.href, modules, user))} />
+          <FirstDays records={firstRecords(modules, sw).filter((r) => canReach(r.href, modules, user))} />
         ) : (
         <>
           <TodayFigures today={data.today} currency={currency} />

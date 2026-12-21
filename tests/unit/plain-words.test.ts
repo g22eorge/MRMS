@@ -48,3 +48,14 @@ describe("plain words for stored codes", () => {
     expect(plainDetails(long).endsWith("…")).toBe(true);
   });
 });
+
+describe("a job status in the business's words", () => {
+  it("words a status by the trade, and leaves other fields alone", () => {
+    const json = JSON.stringify({ status: "IN_REPAIR", note: "IN_REPAIR" });
+    expect(plainDetails(json, { status: (code) => (code === "IN_REPAIR" ? "Working" : null) })).toBe("Status: Working, Note: In repair");
+  });
+
+  it("reads as repair's plain words without a trade", () => {
+    expect(plainDetails(JSON.stringify({ toStatus: "IN_REPAIR" }))).toBe("To status: In repair");
+  });
+});

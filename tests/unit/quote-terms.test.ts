@@ -164,3 +164,34 @@ describe("pickQuoteTerms", () => {
     expect(pickQuoteTerms(LEGACY_DEFAULT, false)).toBe(quotationTerms(LEGACY_DEFAULT, "SALE"));
   });
 });
+
+describe("terms for a trade other than repair", () => {
+  const printer = { companyName: "Eagle Printery", trade: { warranty: false, collects: true } };
+
+  it("speaks of goods, not fitted parts, in who owns them", () => {
+    for (const terms of [
+      invoiceTerms(LEGACY_DEFAULT, "REPAIR", printer),
+      quotationTerms(LEGACY_DEFAULT, "SALE", printer),
+      receiptTerms(LEGACY_DEFAULT, "REPAIR", { ...printer, hasBalance: true }),
+    ]) {
+      expect(terms).not.toContain("fitted parts");
+      expect(terms).toContain("Goods remain the property of Eagle Printery");
+    }
+  });
+
+  it("promises no warranty where the trade gives none", () => {
+    for (const terms of [
+      quotationTerms(LEGACY_DEFAULT, "SALE", printer),
+      invoiceTerms(LEGACY_DEFAULT, "SALE", printer),
+      receiptTerms(LEGACY_DEFAULT, "SALE", printer),
+    ]) {
+      expect(terms).not.toMatch(/warranty/i);
+    }
+    expect(invoiceTerms(LEGACY_DEFAULT, "SALE", printer)).toContain("Goods are not returnable except by prior agreement.");
+  });
+
+  it("keeps the warranty for a trade that gives one", () => {
+    const installer = { companyName: "Sun Fit", trade: { warranty: true, collects: false } };
+    expect(quotationTerms(LEGACY_DEFAULT, "SALE", installer)).toContain("manufacturer's warranty");
+  });
+});

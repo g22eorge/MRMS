@@ -9,6 +9,9 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { formatEATDateTime } from "@/lib/date-eat";
 import { plainCode, plainDetails } from "@/lib/ui/plain-words";
+import { JOB_STATUSES, type JobStatus } from "@/lib/job-status";
+import { loadScreenWords } from "@/lib/trades/screen-words";
+import { staffStatusLabel } from "@/lib/trades/status-words";
 import { readFailed } from "@/lib/read-failed";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +23,12 @@ export default async function SettingsAuditPage({
 }) {
   const { user, orgId } = await requireOrgSession();
   if (user.role !== "ADMIN") redirect("/settings");
+  // A business with stages reads a job status in its own words, not repair's.
+  const sw = await loadScreenWords(orgId);
+  const detailWords = {
+    status: (code: string) =>
+      sw.staged && (JOB_STATUSES as readonly string[]).includes(code) ? staffStatusLabel(code as JobStatus, "staged") : null,
+  };
 
   const params = await searchParams;
   const action = typeof params.action === "string" ? params.action.trim() : "";
@@ -149,7 +158,7 @@ export default async function SettingsAuditPage({
             key: "after",
             header: "Details",
             className: "max-w-[260px] align-top text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]",
-            cell: (event) => plainDetails(event.afterJson),
+            cell: (event) => plainDetails(event.afterJson, detailWords),
           },
         ]}
         renderMobileCard={(event) => {
@@ -162,7 +171,7 @@ export default async function SettingsAuditPage({
               </div>
               {event.summary && <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{event.summary}</p>}
               <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{actor ? actor.name : event.actorUserId ?? "-"}, {plainCode(event.entityType)}</p>
-              <p className="mt-1 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{plainDetails(event.afterJson)}</p>
+              <p className="mt-1 line-clamp-2 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{plainDetails(event.afterJson, detailWords)}</p>
             </div>
           );
         }}

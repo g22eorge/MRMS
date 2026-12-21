@@ -44,7 +44,11 @@ function plainValue(value: unknown): string {
 }
 
 /** A stored record as "Name: value, Name: value", cut to a readable length. */
-export function plainDetails(json: string | null | undefined): string {
+/**
+ * `status` words a job status in the business's trade (lib/trades/status-words);
+ * without it a status reads as its code in plain words, which is repair's.
+ */
+export function plainDetails(json: string | null | undefined, words: { status?: (code: string) => string | null } = {}): string {
   if (!json) return "-";
   let parsed: unknown;
   try {
@@ -54,7 +58,12 @@ export function plainDetails(json: string | null | undefined): string {
   }
   const text =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? Object.entries(parsed).map(([key, value]) => `${plainKey(key)}: ${plainValue(value)}`).join(", ")
+      ? Object.entries(parsed)
+          .map(([key, value]) => {
+            const status = /status$/i.test(key) && typeof value === "string" ? words.status?.(value) : null;
+            return `${plainKey(key)}: ${status ?? plainValue(value)}`;
+          })
+          .join(", ")
       : plainValue(parsed);
   return text.length > MAX_DETAILS ? `${text.slice(0, MAX_DETAILS)}…` : text;
 }

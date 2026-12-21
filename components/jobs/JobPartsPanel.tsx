@@ -45,11 +45,13 @@ const REPAIR_WORDS = {
   title: "Parts used", sub: "Taken from inventory as you fit each part.", choose: "Choose a part…", add: "Add part",
   note: "Adding reserves the part; it leaves stock when you mark it fitted.", empty: "No parts recorded on this job yet.",
   mark: "Mark fitted", done: "fitted, removed from stock", badge: "Fitted",
+  source: "Parts come from a stock location.",
 };
 const TRADE_WORDS = {
   title: "Materials used", sub: "Taken from stock as you use each one.", choose: "Choose a material…", add: "Add material",
   note: "Adding reserves it; it leaves stock when you mark it used.", empty: "No materials recorded on this job yet.",
   mark: "Mark used", done: "used, removed from stock", badge: "Used",
+  source: "Materials come from a stock location.",
 };
 
 const rowClass = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] px-3 py-2.5";
@@ -78,7 +80,7 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
       <div className="rounded-lg border border-dashed border-[var(--line)] px-4 py-5 text-sm text-[var(--ink-muted)]">
         <p className="font-medium text-[var(--ink)]">No stock location set up yet</p>
         <p className="mt-1">
-          Parts come from a stock location. Add one under Inventory → Locations.
+          {w.source} Add one under Inventory → Locations.
         </p>
       </div>
     );

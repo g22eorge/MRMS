@@ -180,6 +180,9 @@ export async function jobBillLock(db: Db | TxClient, orgId: string, jobId: strin
 export const BILL_LOCKED_MESSAGE = (invoiceNumber: string) =>
   `Invoice ${invoiceNumber} has been issued, so the bill can't change. Issue a credit note, or void the invoice and invoice again.`;
 
+/** Refusal for an invoice document before the job is ready, in words every trade reads. */
+export const INVOICE_NOT_READY = "Invoice can only be generated once the job is ready";
+
 /**
  * Issue the invoice for a PDF that is going to the customer (download, send,
  * the "Issue invoice" button). Same as issueJobInvoice, but refuses before the
@@ -194,7 +197,7 @@ export async function issueJobInvoiceForDocument(input: {
   const job = await prisma.job.findFirst({ where: { id: input.jobId, orgId: input.orgId }, select: { status: true } });
   if (!job) return { ok: false, error: "Job not found" };
   if (!canGenerateInvoiceForStatus(job.status)) {
-    return { ok: false, error: "Invoice can only be generated after repair reaches pickup/completion stage" };
+    return { ok: false, error: INVOICE_NOT_READY };
   }
   return issueJobInvoice(input);
 }

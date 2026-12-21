@@ -82,11 +82,11 @@ function communicationLabel(value: Props["job"]["communicationStatus"]) {
   return prettyEnum(value);
 }
 
-function recommendationLabel(value: Props["job"]["recommendationOption"]) {
+function recommendationLabel(value: Props["job"]["recommendationOption"], staged = false) {
   if (!value) return "Not set";
-  if (value === "PROCEED_REPAIR") return "Proceed with repair";
+  if (value === "PROCEED_REPAIR") return staged ? "Go ahead with the work" : "Proceed with repair";
   if (value === "REPLACE_DEVICE") return "Replace device";
-  if (value === "RETURN_UNREPAIRED") return "Return unrepaired";
+  if (value === "RETURN_UNREPAIRED") return staged ? "Do not go ahead" : "Return unrepaired";
   return prettyEnum(value);
 }
 
@@ -1092,7 +1092,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
     ? `${job.repairTimeline}${job.timelineConfidence ? ` (${prettyEnum(job.timelineConfidence)})` : ""}`
     : "Not set";
   const clientDecision = communicationLabel(job.communicationStatus);
-  const recommendation = recommendationLabel(job.recommendationOption);
+  const recommendation = recommendationLabel(job.recommendationOption, staged);
   const assignedLabel = job.assignedTo?.name
     ? job.assignedTo.name
     : job.oneTimeExternalAssignment?.technicianName
@@ -1100,7 +1100,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
       : NO_ONE_ASSIGNED;
   // Delivery record (shown once captured at handover) — display only.
   const deliveryMethodLabel =
-    job.deliveryMethod === "PICKUP" ? "Client pickup"
+    job.deliveryMethod === "PICKUP" ? (staged ? "Client collected" : "Client pickup")
     : job.deliveryMethod === "DELIVERY" ? "We delivered"
     : job.deliveryMethod === "COURIER" ? "Courier"
     : null;
@@ -2684,7 +2684,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   <option value="">Not set</option>
                   <option value="PROCEED_REPAIR">{staged ? "Go ahead with the work" : "Proceed with repair"}</option>
                   {staged ? null : <option value="REPLACE_DEVICE">Replace device</option>}
-                  <option value="RETURN_UNREPAIRED">{staged ? "Return without the work" : "Return unrepaired"}</option>
+                  <option value="RETURN_UNREPAIRED">{staged ? "Do not go ahead" : "Return unrepaired"}</option>
                 </select>
               </div>
 
@@ -2707,10 +2707,10 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   <select id="f-workflowReason" name="workflowReason" defaultValue={job.workflowReason ?? "NONE"} className={fieldClass}>
                     <option value="NONE">No specific reason</option>
                     <option value="CLIENT_APPROVED">{staged ? "Client approved, work going ahead" : "Client approved — repair proceeding"}</option>
-                    <option value="CLIENT_APPROVED_PARTS_PENDING">Client approved — parts pending</option>
+                    <option value="CLIENT_APPROVED_PARTS_PENDING">{staged ? "Client approved, waiting for materials" : "Client approved — parts pending"}</option>
                     <option value="CLIENT_APPROVED_AWAITING_DEVICE">{staged ? `Client approved, waiting for the ${tradeWords?.item ?? "item"}` : "Client approved — awaiting device hand-in"}</option>
-                    <option value="PARTS_PENDING">Parts pending</option>
-                    <option value="SPECIALIST_ESCALATION">Specialist escalation</option>
+                    <option value="PARTS_PENDING">{staged ? "Waiting for materials" : "Parts pending"}</option>
+                    <option value="SPECIALIST_ESCALATION">{staged ? "With an outside partner" : "Specialist escalation"}</option>
                     <option value="CLIENT_DECLINED">Client declined</option>
                     <option value="UNREPAIRABLE">{staged ? "Cannot be done" : "Unrepairable"}</option>
                     <option value="CUSTOMER_CANCELLED">Customer cancelled</option>
@@ -2758,7 +2758,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
       {segment === "history" && ["ADMIN", "OPS", "FRONT_DESK"].includes(role) ? (
         <div className={panelShellClass}>
           <p className="mb-3 text-xs font-semibold text-[var(--ink-muted)]">Activity log</p>
-          <AuditTimeline items={job.auditLogs} />
+          <AuditTimeline items={job.auditLogs} stages={tradeStages} currency={orgBaseCurrency} />
         </div>
       ) : null}
 

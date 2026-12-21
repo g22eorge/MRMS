@@ -171,7 +171,14 @@ export function legalName(ctx: TermsContext = {}): string {
 }
 
 function ownership(ctx: TermsContext, until: string): string {
-  return `Goods and fitted parts remain the property of ${legalName(ctx)} until ${until}.`;
+  // Fitted parts are a repair's; another trade's work is just goods.
+  const what = ctx.trade ? "Goods" : "Goods and fitted parts";
+  return `${what} remain the property of ${legalName(ctx)} until ${until}.`;
+}
+
+/** A trade that gives no warranty says nothing of one, the maker's included. */
+function withoutWarranty(lines: readonly string[], ctx: TermsContext): string[] {
+  return ctx.trade && !ctx.trade.warranty ? lines.filter((line) => !/warranty/i.test(line)) : [...lines];
 }
 
 const REPAIR_QUOTE_LINES = [
@@ -204,7 +211,7 @@ export function quotationTerms(
     kind === "SALE" ? "Goods are ordered only once you accept it." : "Work starts only once you accept it.",
   ];
   const repairs = ctx.trade ? [WORK_HEAD, ...TRADE_QUOTE_LINES] : [REPAIRS_HEAD, ...REPAIR_QUOTE_LINES];
-  const goods = [GOODS_HEAD, ...GOODS_QUOTE_LINES];
+  const goods = [GOODS_HEAD, ...withoutWarranty(GOODS_QUOTE_LINES, ctx)];
   const payment = [
     "Payment and ownership:",
     "Payment is due in full before delivery or collection, unless agreed otherwise in writing.",
@@ -246,9 +253,12 @@ export function invoiceTerms(
   if (kind !== "REPAIR") {
     lines.push(
       GOODS_HEAD,
-      "Goods carry the manufacturer's warranty only, where applicable.",
-      "Goods are not returnable except under warranty or by prior agreement.",
+      ...withoutWarranty([
+        "Goods carry the manufacturer's warranty only, where applicable.",
+        "Goods are not returnable except under warranty or by prior agreement.",
+      ], ctx),
     );
+    if (ctx.trade && !ctx.trade.warranty) lines.push("Goods are not returnable except by prior agreement.");
   }
   return lines.join("\n");
 }
@@ -275,7 +285,11 @@ export function receiptTerms(
       : "Keep this receipt: it is your proof of payment and is needed for any warranty claim.",
   ];
   if (ctx.hasBalance) lines.push(ownership(ctx, "the balance is paid in full"));
-  if (kind !== "REPAIR") lines.push("Goods are not returnable except under warranty or by prior agreement.");
+  if (kind !== "REPAIR") {
+    lines.push(ctx.trade && !ctx.trade.warranty
+      ? "Goods are not returnable except by prior agreement."
+      : "Goods are not returnable except under warranty or by prior agreement.");
+  }
   lines.push("This is a computer-generated receipt and is valid without a signature.");
   return lines.join("\n");
 }

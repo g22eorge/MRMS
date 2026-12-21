@@ -1,3 +1,4 @@
+import { loadScreenWords } from "@/lib/trades/screen-words";
 import { VOID_SALE_MONEY_LOCKED, saleIsVoid } from "@/lib/commercial/void-sale";
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export default async function ReceiptsPage({
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "INVOICING");
   const db = orgDb(orgId);
+  const sw = await loadScreenWords(orgId);
   const baseCurrency = org.baseCurrency;
   if (!canOpenPage("/documents/receipts", user)) {
     redirect("/dashboard");
@@ -573,7 +575,7 @@ export default async function ReceiptsPage({
 
   function paymentLabel(p: PaymentRow) {
     return p.invoice?.job?.jobNumber
-      ? `Repair ${p.invoice.job.jobNumber}`
+      ? `${sw.staged ? "Job" : "Repair"} ${p.invoice.job.jobNumber}`
       : p.sale?.saleNumber
         ? `Sale ${p.sale.saleNumber}`
         : p.invoice?.invoiceNumber
@@ -585,7 +587,7 @@ export default async function ReceiptsPage({
     return p.invoice?.job?.id ? `/jobs/${linkRef(p.invoice.job.jobNumber, p.invoice.job.id)}` : p.sale?.id ? `/pos/${linkRef(p.sale.saleNumber, p.sale.id)}` : null;
   }
 
-  /** The payer's number and email: the repair's client, the invoice's, or the sale's. */
+  /** The payer's number and email: the job's client, the invoice's, or the sale's. */
   function payerContact(p: PaymentRow) {
     const client = p.invoice?.job?.client ?? p.invoice?.client ?? p.sale?.client ?? null;
     return { phone: client?.phone ?? null, email: client?.email ?? null };

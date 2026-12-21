@@ -3,6 +3,7 @@
 // every other document list page.
 export const dynamic = "force-dynamic";
 
+import { staffStatusLabel } from "@/lib/trades/status-words";
 import { canFollow } from "@/lib/nav/page-guards";
 import { loadScreenWords } from "@/lib/trades/screen-words";
 import { pageAdmits } from "@/lib/nav/page-guards";
@@ -26,7 +27,7 @@ import { requireOrgSession } from "@/lib/org-context";
 import { branchWhere } from "@/lib/branches/scope";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { formatEATDate } from "@/lib/date-eat";
-import { normalizeJobStatus } from "@/lib/job-status";
+import { normalizeJobStatus, type JobStatus } from "@/lib/job-status";
 
 import { clientDisplayName } from "@/lib/client-name";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
@@ -223,7 +224,7 @@ export default async function JobCardsPage({
         kpis={[
           { label: "Showing", value: total, sub: "job cards" },
           { label: sw.staged ? "In progress" : "In repair", value: byStatus.IN_REPAIR ?? 0, sub: `active ${sw.works}` },
-          { label: "Ready pickup", value: byStatus.READY_FOR_PICKUP ?? 0, sub: "awaiting collection", tone: (byStatus.READY_FOR_PICKUP ?? 0) > 0 ? "good" as const : "neutral" as const },
+          { label: sw.staged ? "Ready" : "Ready pickup", value: byStatus.READY_FOR_PICKUP ?? 0, sub: sw.staged ? "to hand over" : "awaiting collection", tone: (byStatus.READY_FOR_PICKUP ?? 0) > 0 ? "good" as const : "neutral" as const },
           { label: "Awaiting approval", value: byStatus.AWAITING_APPROVAL ?? 0, sub: "need decision", tone: (byStatus.AWAITING_APPROVAL ?? 0) > 0 ? "warn" as const : "neutral" as const },
         ]}
       />
@@ -241,7 +242,7 @@ export default async function JobCardsPage({
           { key: "all", label: "All", href: listHref("/documents/job-cards", listQuery, { status: "" }), active: !statusFilter },
           ...STATUS_OPTIONS.map((st) => ({
             key: st,
-            label: st.charAt(0) + st.slice(1).toLowerCase().replaceAll("_", " "),
+            label: sw.staged ? staffStatusLabel(st as JobStatus, "staged") : st.charAt(0) + st.slice(1).toLowerCase().replaceAll("_", " "),
             href: listHref("/documents/job-cards", listQuery, { status: st }),
             active: statusFilter === st,
           })),

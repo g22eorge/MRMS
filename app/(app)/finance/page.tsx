@@ -226,7 +226,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 <span className="min-w-0">
                   <span className={rowLabelClass}>Costs</span>
                   <span className={rowSubClass}>
-                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods, {formatMoneyCompact(monthFigures.technicianCost, currency)} technicians{monthFigures.bankCharges > 0 ? `, ${formatMoneyCompact(monthFigures.bankCharges, currency)} bank charges` : ""}
+                    {formatMoneyCompact(expensesTotal, currency)} expenses, {formatMoneyCompact(monthFigures.costOfGoods, currency)} cost of goods, {formatMoneyCompact(monthFigures.technicianCost, currency)} {sw.workers}{monthFigures.bankCharges > 0 ? `, ${formatMoneyCompact(monthFigures.bankCharges, currency)} bank charges` : ""}
                   </span>
                 </span>
                 <span className={rowValueClass}>{formatMoney(expTotal, currency)}</span>

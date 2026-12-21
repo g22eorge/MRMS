@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { can } from "@/lib/permissions";
 import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
-import { issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
+import { INVOICE_NOT_READY, issueJobInvoiceForDocument } from "@/lib/commercial/job-invoice";
 import { jobPdfErrorStatus, pdfAttachmentResponse, pdfGenerationErrorResponse, pdfInline } from "@/lib/pdf/pdf-response";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
@@ -62,9 +62,13 @@ export async function GET(
 
   // Downloading issues the invoice, so a downloaded invoice is in receivables
   // and on the client's statement. A read-only workspace only previews it.
+  // A deposit issues the invoice before the job is ready; that one is shown
+  // as it stands, and generateInvoiceBuffer refuses a job with none.
   if (!isReadOnly) {
     const issued = await issueJobInvoiceForDocument({ orgId, jobId: id, actorUserId: session.user.id });
-    if (!issued.ok) return pdfGenerationErrorResponse(issued.error, jobPdfErrorStatus(issued.error));
+    if (!issued.ok && issued.error !== INVOICE_NOT_READY) {
+      return pdfGenerationErrorResponse(issued.error, jobPdfErrorStatus(issued.error));
+    }
   }
   const result = await generateInvoiceBuffer(id, user.name, user.role, orgId);
 

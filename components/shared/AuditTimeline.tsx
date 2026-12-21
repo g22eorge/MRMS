@@ -1,4 +1,8 @@
+import { formatMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
+import { JOB_STATUSES, type JobStatus } from "@/lib/job-status";
+import { staffStatusLabel } from "@/lib/trades/status-words";
+import type { TradeStage } from "@/lib/trades/templates";
 
 type AuditItem = {
   id: string;
@@ -82,10 +86,46 @@ function formatDetailKey(key: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function formatDetailValue(value: unknown) {
+/** What the entries are read against: the business's stages and currency. */
+type DetailContext = {
+  stages: readonly TradeStage[] | null;
+  currency?: string;
+};
+
+const STATUS_KEYS = new Set(["status", "requestedStatus", "fromStatus", "toStatus", "nextStatus", "previousStatus"]);
+const STAGE_KEYS = new Set(["stageKey", "fromStage", "toStage"]);
+const MONEY_KEY = /amount|bill|cost|total|price|paid|balance|charge|deposit/i;
+const CODE_VALUE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+
+function isJobStatus(value: unknown): value is JobStatus {
+  return typeof value === "string" && (JOB_STATUSES as readonly string[]).includes(value);
+}
+
+/**
+ * Whether a key is shown. A business with stages reads a move by its stages,
+ * so the status underneath (In repair, for a printer's Printing) is left out.
+ */
+function showsDetailKey(key: string, entry: Record<string, unknown>, ctx: DetailContext) {
+  if (HIDDEN_DETAIL_KEYS.has(key)) return false;
+  const staged = Boolean(ctx.stages && ctx.stages.length > 0);
+  if (staged && STATUS_KEYS.has(key)) return !("fromStage" in entry || "toStage" in entry);
+  return true;
+}
+
+function formatDetailValue(key: string, value: unknown, ctx: DetailContext) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
-  if (typeof value === "string") return value;
+  if (typeof value === "number") return MONEY_KEY.test(key) ? formatMoney(value, ctx.currency) : String(value);
+  if (typeof value === "string") {
+    if (STAGE_KEYS.has(key)) return ctx.stages?.find((stage) => stage.key === value)?.label ?? value;
+    if (STATUS_KEYS.has(key) && isJobStatus(value)) {
+      return staffStatusLabel(value, ctx.stages && ctx.stages.length > 0 ? "staged" : undefined);
+    }
+    if (CODE_VALUE.test(value)) {
+      const words = value.toLowerCase().replaceAll("_", " ");
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+    return value;
+  }
   return JSON.stringify(value);
 }
 
@@ -105,13 +145,23 @@ function getTrainingSummary(action: string, detailObject: Record<string, unknown
   return "Training dataset activity recorded.";
 }
 
-export function AuditTimeline({ items }: { items: AuditItem[] }) {
+export function AuditTimeline({
+  items,
+  stages = null,
+  currency,
+}: {
+  items: AuditItem[];
+  /** The business's trade stages; null for repair. */
+  stages?: readonly TradeStage[] | null;
+  currency?: string;
+}) {
+  const ctx: DetailContext = { stages, currency };
   return (
     <div className="space-y-3">
       {items.map((item) => {
         const detailObject = parseDetail(item.detail);
         const trainingSummary = getTrainingSummary(item.action, detailObject);
-        const detailEntries = detailObject ? Object.entries(detailObject).filter(([key, value]) => !HIDDEN_DETAIL_KEYS.has(key) && value !== "" && value != null) : [];
+        const detailEntries = detailObject ? Object.entries(detailObject).filter(([key, value]) => showsDetailKey(key, detailObject, ctx) && value !== "" && value != null) : [];
         const actionMeta = getActionMeta(item.action);
 
         const cardCls = `rounded-lg border bg-[var(--panel-strong)] p-3 ${actionMeta.panelClass}`;
@@ -135,7 +185,7 @@ export function AuditTimeline({ items }: { items: AuditItem[] }) {
                 {detailEntries.map(([key, value]) => (
                   <div key={key} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
                     <dt className="text-[0.8125rem] text-[var(--ink-muted)]">{formatDetailKey(key)}</dt>
-                    <dd className="mt-0.5 break-words text-xs font-medium text-[var(--ink)]">{formatDetailValue(value)}</dd>
+                    <dd className="mt-0.5 break-words text-xs font-medium text-[var(--ink)]">{formatDetailValue(key, value, ctx)}</dd>
                   </div>
                 ))}
               </dl>

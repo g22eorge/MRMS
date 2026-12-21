@@ -90,6 +90,13 @@ describe("questions offered", () => {
   test("none asks who, because the answers never carry client names", () => {
     for (const q of starterQuestions(ALL)) expect(q).not.toMatch(/\bwho\b/i);
   });
+
+  test("a business in another trade is asked about its jobs, not repairs", () => {
+    const words = { work: "job", works: "jobs" };
+    expect(starterQuestions(ALL, words).join()).not.toMatch(/repair/i);
+    expect(starterQuestions(ALL, words)).toContain("Which jobs are blocked or overdue?");
+    expect(firstRecords(ALL, words).map((r) => `${r.question} ${r.record}`).join()).not.toMatch(/repair/i);
+  });
 });
 
 describe("the morning email", () => {

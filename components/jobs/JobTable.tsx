@@ -133,6 +133,9 @@ function getJobListFlag(job: JobRow, canManagePricing: boolean, currency: string
     // A trade's jobs are not repairs and carry no device.
     if (staged && cfg && job.workflowReason === "UNREPAIRABLE") return { ...cfg, label: "Cannot be done" };
     if (staged && cfg && job.workflowReason === "CLIENT_APPROVED_AWAITING_DEVICE") return { ...cfg, label: "Approved, waiting for the item" };
+    if (staged && cfg && job.workflowReason === "PARTS_PENDING") return { ...cfg, label: "Waiting for materials" };
+    if (staged && cfg && job.workflowReason === "CLIENT_APPROVED_PARTS_PENDING") return { ...cfg, label: "Approved, waiting for materials" };
+    if (staged && cfg && job.workflowReason === "SPECIALIST_ESCALATION") return { ...cfg, label: "With an outside partner" };
     return cfg;
   }
 
