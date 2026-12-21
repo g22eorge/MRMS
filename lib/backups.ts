@@ -74,7 +74,16 @@ export function pruneCandidates(entries: BackupEntry[], keepDays: number, now: D
 /** The file the backup service writes after each run (scripts/pg-backup.sh). */
 export const BACKUP_STATUS_FILE = "backup-status.txt";
 
-export type BackupRunStatus = { at: string | null; dump: string | null; offsite: string | null };
+export type BackupRunStatus = {
+  at: string | null;
+  dump: string | null;
+  offsite: string | null;
+  /** "yes" when the off-site copy was encrypted with age before it left the server. */
+  offsiteEncrypted: string | null;
+  /** The last restore test: ok, failed, or never. Null from a service older than the test. */
+  restore: string | null;
+  restoreAt: string | null;
+};
 
 /** Reads `at=… dump=… offsite=…` lines. Pure: the caller reads the file. */
 export function parseBackupStatus(text: string | null | undefined): BackupRunStatus | null {
@@ -84,7 +93,14 @@ export function parseBackupStatus(text: string | null | undefined): BackupRunSta
     const [key, ...rest] = line.split("=");
     if (key && rest.length) values.set(key.trim(), rest.join("=").trim());
   }
-  return { at: values.get("at") ?? null, dump: values.get("dump") ?? null, offsite: values.get("offsite") ?? null };
+  return {
+    at: values.get("at") ?? null,
+    dump: values.get("dump") ?? null,
+    offsite: values.get("offsite") ?? null,
+    offsiteEncrypted: values.get("offsite_encrypted") ?? null,
+    restore: values.get("restore") ?? null,
+    restoreAt: values.get("restore_at") || null,
+  };
 }
 
 /**
@@ -107,6 +123,22 @@ export function backupWarnings(input: { newest: Date | null; status: BackupRunSt
     out.push("Backups are kept on this server only. If the server is lost, they are lost with it. Set an off-site copy (BACKUP_REMOTE).");
   } else if (input.status?.offsite === "failed") {
     out.push("The last off-site copy failed, so the newest backup is on this server only.");
+  } else if (input.status?.offsite === "ok" && input.status.offsiteEncrypted === "no") {
+    out.push("The off-site copy is not encrypted, so whoever reaches that storage can read every business's records. Set BACKUP_AGE_RECIPIENT.");
+  }
+  if (input.status?.restore === "failed") {
+    out.push("The last restore test failed, so the newest backup may not bring the data back. Check the backup service's log.");
+  } else if (input.status?.restore === "ok" && input.status.restoreAt) {
+    const tested = stampToDate(input.status.restoreAt);
+    if (tested && now.getTime() - tested.getTime() > 9 * day) {
+      out.push(`No restore test has passed in ${Math.floor((now.getTime() - tested.getTime()) / day)} days.`);
+    }
   }
   return out;
+}
+
+/** 20261221T020000Z, as the backup service writes it, to a Date. Null when it does not read. */
+export function stampToDate(stamp: string): Date | null {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(stamp);
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null;
 }

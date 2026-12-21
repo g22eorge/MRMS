@@ -32,3 +32,26 @@ test("a failed off-site copy is named", () => {
     "The last off-site copy failed, so the newest backup is on this server only.",
   ]);
 });
+
+test("an off-site copy that left the server unencrypted is named", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=no\nrestore=ok\nrestore_at=20261219T020000Z");
+  const warnings = backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now });
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("BACKUP_AGE_RECIPIENT");
+});
+
+test("an encrypted off-site copy with a recent restore test is fine", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=ok\nrestore_at=20261219T020000Z");
+  expect(status?.restoreAt).toBe("20261219T020000Z");
+  expect(backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now })).toEqual([]);
+});
+
+test("a failed restore test is named", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=failed\nrestore_at=20261220T020000Z");
+  expect(backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now }).join(" ")).toContain("restore test failed");
+});
+
+test("a restore test that has not run for over a week is named", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=ok\nrestore_at=20261201T020000Z");
+  expect(backupWarnings({ newest: hoursAgo(2), status, remote: "offsite:b", now }).join(" ")).toContain("No restore test has passed in 19 days");
+});

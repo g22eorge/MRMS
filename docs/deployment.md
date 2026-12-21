@@ -411,6 +411,40 @@ upload fails:
 docker compose logs backup | tail
 ```
 
+### Encrypting the off-site copy
+
+Set `BACKUP_AGE_RECIPIENT` to an [age](https://age-encryption.org) public key
+and every off-site copy is encrypted before it leaves the server; the bucket
+holds only `mrms-<stamp>.dump.age`. The server keeps only the public key, so
+neither the storage company nor anyone who reaches the server can read the
+off-site copies. Make the key pair on your own computer, never on the server:
+
+```bash
+age-keygen -o duukar-backup-key.txt     # prints "Public key: age1..."
+```
+
+Put the `age1...` line in `BACKUP_AGE_RECIPIENT` (in `ENV_CI`). Keep
+`duukar-backup-key.txt` offline, in two places, such as a password manager and
+a USB stick in a safe. Without it the off-site copies cannot be opened. To use
+one:
+
+```bash
+age -d -i duukar-backup-key.txt -o mrms-<stamp>.dump mrms-<stamp>.dump.age
+```
+
+The local dumps stay unencrypted, so Settings -> Backups can still download
+them. Settings -> Backups warns while off-site copies leave unencrypted.
+
+### Automatic restore test
+
+Every `BACKUP_RESTORE_TEST_DAYS` days (default 7; 0 turns it off) the service
+restores the newest dump into a scratch database, `<db>_restore_check`, checks
+that it has the same tables as the live one and at least one business, and
+drops it. The live database is never touched. The result is written to
+`backup-status.txt` (`restore=ok|failed`, `restore_at=`) and Settings -> Backups
+warns when a test failed or none has passed for over nine days. Logs:
+`restore test passed` or `RESTORE TEST FAILED`.
+
 ### Restore drill — do this before you need it
 
 ```bash
