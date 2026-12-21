@@ -131,10 +131,17 @@ CMD ["node", "scripts/scheduler.mjs"]
 # ── backup ──────────────────────────────────────────────────────────────────
 # pg_dump on a schedule. Based on the Postgres image so the client tools match
 # the server major version exactly — a newer server refuses an older pg_dump.
+# age 1.3 or later, built from its Go module (checked against Go's checksum
+# database). Alpine's package lags behind and cannot encrypt to the
+# post-quantum keys (age1pq1...) that today's age-keygen makes by default.
+FROM golang:1-alpine AS age
+RUN CGO_ENABLED=0 GOBIN=/out go install filippo.io/age/cmd/...@v1.4.0
+
 FROM postgres:18-alpine AS backup
 # rclone sends each dump to a second place when BACKUP_REMOTE is set; age
 # encrypts that copy first when BACKUP_AGE_RECIPIENT is set.
-RUN apk add --no-cache rclone age
+RUN apk add --no-cache rclone
+COPY --from=age /out/age /out/age-keygen /usr/local/bin/
 COPY scripts/pg-backup.sh /usr/local/bin/pg-backup
 RUN chmod +x /usr/local/bin/pg-backup
 CMD ["pg-backup"]
