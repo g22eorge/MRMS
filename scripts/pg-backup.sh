@@ -85,6 +85,7 @@ while true; do
   dump_state="failed"
   offsite_state="off"
   offsite_encrypted="no"
+  offsite_error=""
   restore_state="$(sed -n 's/^restore=//p' "$STATUS_FILE" 2>/dev/null | head -1)"
   restore_at="$(sed -n 's/^restore_at=//p' "$STATUS_FILE" 2>/dev/null | head -1)"
   restore_state="${restore_state:-never}"
@@ -105,6 +106,7 @@ while true; do
           upload="${target}.age"
           offsite_encrypted="yes"
         else
+          offsite_error="encryption: $(tail -1 /tmp/age.err 2>/dev/null)"
           log "ENCRYPTION FAILED — $(tail -1 /tmp/age.err 2>/dev/null); nothing sent off-site this run"
           upload=""
         fi
@@ -118,6 +120,7 @@ while true; do
           rclone delete --min-age "${BACKUP_REMOTE_KEEP_DAYS}d" "$BACKUP_REMOTE" 2>>/tmp/rclone.err || true
         fi
       else
+        offsite_error="upload: $(tail -1 /tmp/rclone.err 2>/dev/null)"
         log "OFF-SITE COPY FAILED — $(tail -1 /tmp/rclone.err 2>/dev/null); the local dump is intact"
         offsite_state="failed"
       fi
@@ -145,8 +148,11 @@ while true; do
   # What the last run did, for Settings → Backups and the platform health
   # check: a failure was only ever written to this container's log, where
   # nobody looks (owner, 2026-12-20). Written whole, then moved into place.
-  printf 'at=%s\ndump=%s\noffsite=%s\noffsite_encrypted=%s\nrestore=%s\nrestore_at=%s\nrestore_every_days=%s\n' \
-    "$stamp" "$dump_state" "$offsite_state" "$offsite_encrypted" "$restore_state" "${restore_at:-}" "$BACKUP_RESTORE_TEST_DAYS" > "${BACKUP_DIR}/backup-status.tmp" \
+  # The reason a copy failed, on one line and short, so Settings -> Backups
+  # can say what to fix without anyone reading the container log.
+  offsite_error="$(printf '%s' "$offsite_error" | tr '\r\n' '  ' | cut -c1-240)"
+  printf 'at=%s\ndump=%s\noffsite=%s\noffsite_encrypted=%s\noffsite_error=%s\nrestore=%s\nrestore_at=%s\nrestore_every_days=%s\n' \
+    "$stamp" "$dump_state" "$offsite_state" "$offsite_encrypted" "$offsite_error" "$restore_state" "${restore_at:-}" "$BACKUP_RESTORE_TEST_DAYS" > "${BACKUP_DIR}/backup-status.tmp" \
     && mv "${BACKUP_DIR}/backup-status.tmp" "${BACKUP_DIR}/backup-status.txt"
 
   deleted="$(find "$BACKUP_DIR" -name 'mrms-*.dump' -type f -mtime "+${BACKUP_KEEP_DAYS}" -print -delete | wc -l | tr -d ' ')"

@@ -80,6 +80,8 @@ export type BackupRunStatus = {
   offsite: string | null;
   /** "yes" when the off-site copy was encrypted with age before it left the server. */
   offsiteEncrypted: string | null;
+  /** Why the last off-site copy failed, from the encryption or upload tool. */
+  offsiteError: string | null;
   /** The last restore test: ok, failed, or never. Null from a service older than the test. */
   restore: string | null;
   restoreAt: string | null;
@@ -100,6 +102,7 @@ export function parseBackupStatus(text: string | null | undefined): BackupRunSta
     dump: values.get("dump") ?? null,
     offsite: values.get("offsite") ?? null,
     offsiteEncrypted: values.get("offsite_encrypted") ?? null,
+    offsiteError: values.get("offsite_error") || null,
     restore: values.get("restore") ?? null,
     restoreAt: values.get("restore_at") || null,
     restoreEveryDays: Number(values.get("restore_every_days")) > 0 ? Number(values.get("restore_every_days")) : null,
@@ -125,7 +128,8 @@ export function backupWarnings(input: { newest: Date | null; status: BackupRunSt
   if (!input.remote?.trim() && input.status?.offsite !== "ok") {
     out.push("Backups are kept on this server only. If the server is lost, they are lost with it. Set an off-site copy (BACKUP_REMOTE).");
   } else if (input.status?.offsite === "failed") {
-    out.push("The last off-site copy failed, so the newest backup is on this server only.");
+    const why = input.status.offsiteError ? ` The tool said: ${input.status.offsiteError}` : "";
+    out.push(`The last off-site copy failed, so the newest backup is on this server only.${why}`);
   } else if (input.status?.offsite === "ok" && input.status.offsiteEncrypted === "no") {
     out.push("The off-site copy is not encrypted, so whoever reaches that storage can read every business's records. Set BACKUP_AGE_RECIPIENT.");
   }

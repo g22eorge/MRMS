@@ -62,3 +62,9 @@ test("the restore test warning follows the service's own interval, and is quiet 
   const off = parseBackupStatus("dump=ok\noffsite=ok\noffsite_encrypted=yes\nrestore=off\nrestore_at=20261101T020000Z\nrestore_every_days=0");
   expect(backupWarnings({ newest: hoursAgo(2), status: off, remote: "offsite:b", now })).toEqual([]);
 });
+
+test("a failed off-site copy says what the tool reported", () => {
+  const status = parseBackupStatus("dump=ok\noffsite=failed\noffsite_error=upload: AccessDenied: Access Denied\n");
+  const warnings = backupWarnings({ newest: new Date(), status, remote: "offsite:bucket/mrms" });
+  expect(warnings.some((w) => w.includes("The tool said: upload: AccessDenied"))).toBe(true);
+});
