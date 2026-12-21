@@ -14,11 +14,18 @@ import { jobHistoryWrite } from "@/lib/audit/record";
 
 export const CANCEL_CREDIT_REASON = "Job cancelled. What the client paid stays with them as credit.";
 
-export async function creditCancelledTradeJob(input: { orgId: string; jobId: string; actorUserId: string | null }): Promise<"CREDITED" | "NOTHING" | "REPAIR" | "FAILED"> {
+/** Who may let a cancel credit an invoice: the roles that issue credit notes by hand. */
+const CREDIT_ROLES = ["ADMIN", "OPS", "MANAGER", "OPERATIONS_MANAGER"];
+
+export async function creditCancelledTradeJob(input: { orgId: string; jobId: string; actorUserId: string | null }): Promise<"CREDITED" | "NOTHING" | "REPAIR" | "NOT_ALLOWED" | "FAILED"> {
   const { orgId, jobId, actorUserId } = input;
   if (!actorUserId) return "NOTHING";
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true, baseCurrency: true } });
   if (!org || org.tradeKey === "repair") return "REPAIR";
+  // A technician may close a job, but only someone who issues credit notes
+  // clears its bill. Otherwise the invoice stays for a manager to credit.
+  const actor = await prisma.user.findFirst({ where: { id: actorUserId, orgId }, select: { role: true } });
+  if (!actor || !CREDIT_ROLES.includes(actor.role)) return "NOT_ALLOWED";
   const invoice = await prisma.invoice.findFirst({
     where: { orgId, jobId, status: "ISSUED" },
     orderBy: { createdAt: "desc" },

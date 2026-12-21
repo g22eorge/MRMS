@@ -34,7 +34,7 @@ async function applyToProfile(profileId: string, change: { field: string; value:
 }
 
 /** Count the businesses behind one change and move it on when enough agree. */
-async function recount(profileId: string, field: string, fingerprint: string, value: unknown, trade: { status: string }): Promise<void> {
+async function recount(profileId: string, field: string, fingerprint: string, value: unknown): Promise<void> {
   const orgCount = await prisma.tradeSuggestion.count({ where: { profileId, field, fingerprint } });
   const learning = await prisma.tradeLearning.upsert({
     where: { profileId_field_fingerprint: { profileId, field, fingerprint } },
@@ -43,13 +43,9 @@ async function recount(profileId: string, field: string, fingerprint: string, va
     update: { orgCount },
   });
   if (learning.status === "GATHERING" && orgCount >= LEARN_AFTER) {
-    if (trade.status === "PUBLIC") {
-      // A trade offered to everyone changes only after review.
-      await prisma.tradeLearning.update({ where: { id: learning.id }, data: { status: "WAITING" } });
-    } else {
-      const applied = await applyToProfile(profileId, { field, value: learning.value });
-      await prisma.tradeLearning.update({ where: { id: learning.id }, data: applied ? { status: "APPLIED", decidedAt: new Date() } : { status: "DISMISSED", decidedAt: new Date() } });
-    }
+    // Every shared change waits for review, hidden trades too: two free sign
+    // ups by one person must not write the words other businesses see.
+    await prisma.tradeLearning.update({ where: { id: learning.id }, data: { status: "WAITING" } });
   } else if (learning.status === "WAITING" && orgCount < LEARN_AFTER) {
     await prisma.tradeLearning.update({ where: { id: learning.id }, data: { status: "GATHERING" } });
   }
@@ -102,7 +98,7 @@ export async function learnFromBusiness(orgId: string): Promise<void> {
       if (!known) continue;
       value = known.value;
     }
-    await recount(profileId, change.field, change.fingerprint, value, profile);
+    await recount(profileId, change.field, change.fingerprint, value);
   }
 }
 
@@ -115,7 +111,7 @@ export function learnQuietly(orgId: string): Promise<void> {
 
 export type WaitingChange = { id: string; field: string; value: unknown; orgCount: number };
 
-/** Platform console: changes to public trades waiting for review, and how many each trade has learned. */
+/** Platform console: changes to shared trades waiting for review, and how many each trade has learned. */
 export async function learningsByTrade(): Promise<Map<string, { waiting: WaitingChange[]; applied: number }>> {
   const rows = await prisma.tradeLearning.findMany({
     where: { status: { in: ["WAITING", "APPLIED"] } },
@@ -132,7 +128,7 @@ export async function learningsByTrade(): Promise<Map<string, { waiting: Waiting
   return out;
 }
 
-/** Platform console: take a waiting change into a public trade's shared words, or turn it down. */
+/** Platform console: take a waiting change into a trade's shared words, or turn it down. */
 export async function decideLearning(id: string, accept: boolean): Promise<{ ok: boolean; name?: string }> {
   const learning = await prisma.tradeLearning.findUnique({ where: { id }, include: { profile: { select: { name: true } } } });
   if (!learning || learning.status !== "WAITING") return { ok: false };

@@ -64,7 +64,7 @@ describe("suggestions from a business's settings", () => {
 });
 
 describe("learning against the database", () => {
-  it.skipIf(!process.env.DATABASE_URL)("two businesses change the shared words; a public trade waits for review", async () => {
+  it.skipIf(!process.env.DATABASE_URL)("two businesses change the shared words only after review", async () => {
     const { prisma } = await import("@/lib/prisma");
     const { giveNewTrade } = await import("@/lib/trades/new-trade-server");
     const { learnFromBusiness, decideLearning, sharedDraft } = await import("@/lib/trades/trade-learning-server");
@@ -87,9 +87,15 @@ describe("learning against the database", () => {
     let saved = sharedDraft((await prisma.tradeProfile.findUniqueOrThrow({ where: { id: profile.id } })))!;
     expect(saved.stages.find((s) => s.key === "design")!.label).not.toBe("Shoot");
 
-    // A second business agrees: the shared words take it.
+    // A second business agrees: the change waits for review, even on a
+    // hidden trade, and the shared words take it only once accepted.
     expect(LEARN_AFTER).toBe(2);
     await rename(orgs[1], "design", "shoot");
+    saved = sharedDraft((await prisma.tradeProfile.findUniqueOrThrow({ where: { id: profile.id } })))!;
+    expect(saved.stages.find((s) => s.key === "design")!.label).not.toBe("Shoot");
+    const first = await prisma.tradeLearning.findFirstOrThrow({ where: { profileId: profile.id, field: "stage.label:design" } });
+    expect(first.status).toBe("WAITING");
+    expect((await decideLearning(first.id, true)).ok).toBe(true);
     saved = sharedDraft((await prisma.tradeProfile.findUniqueOrThrow({ where: { id: profile.id } })))!;
     expect(saved.stages.find((s) => s.key === "design")!.label).toBe("Shoot");
     // The businesses' own lists are their own.

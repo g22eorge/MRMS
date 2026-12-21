@@ -273,6 +273,18 @@ describe("a trade job cancelled after a deposit", () => {
     expect(invoice.status).toBe("PAID");
   });
 
+  it("leaves the bill alone when someone who cannot issue credit notes cancels", async () => {
+    const { creditCancelledTradeJob } = await import("@/lib/trades/cancel-credit");
+    const orgId = `org_trade_gaps_furniture_${RUN}`;
+    const techId = `trade-gaps-tech-${RUN}`;
+    await prisma.user.upsert({
+      where: { id: techId },
+      update: { orgId, role: "TECHNICIAN_INTERNAL" },
+      create: { id: techId, name: "Trade Gaps Tech", email: `trade-gaps-tech-${RUN}@example.invalid`, orgId, role: "TECHNICIAN_INTERNAL" },
+    });
+    expect(await creditCancelledTradeJob({ orgId, jobId: "none", actorUserId: techId })).toBe("NOT_ALLOWED");
+  });
+
   it("leaves a repair shop's cancelled jobs as they always were", async () => {
     const { creditCancelledTradeJob } = await import("@/lib/trades/cancel-credit");
     const orgId = `org_trade_gaps_repair_${RUN}`;

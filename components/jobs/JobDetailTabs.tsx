@@ -2737,8 +2737,12 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             // Closing moves no money: say what the client paid and what the
             // invoice still asks for, so staff refund or credit it themselves.
             // What closing does with the money (lib/trades/cancel-credit).
-            staged && job.invoiceNumber && clientBalanceDue > 0 ? `Its invoice is credited, so the client is not asked for the ${formatMoney(clientBalanceDue, orgBaseCurrency)} still open.` : null,
-            staged && totalClientPaid > 0 ? `The ${formatMoney(totalClientPaid, orgBaseCurrency)} the client paid stays with them as credit, to refund or use later. Nothing is refunded by itself.` : null,
+            staged && job.invoiceNumber && clientBalanceDue > 0
+              ? ["ADMIN", "OPS", "MANAGER", "OPERATIONS_MANAGER"].includes(role)
+                ? `Its invoice is credited, so the client is not asked for the ${formatMoney(clientBalanceDue, orgBaseCurrency)} still open.`
+                : `Its invoice still asks for ${formatMoney(clientBalanceDue, orgBaseCurrency)} until a manager credits it.`
+              : null,
+            staged && totalClientPaid > 0 && ["ADMIN", "OPS", "MANAGER", "OPERATIONS_MANAGER"].includes(role) ? `The ${formatMoney(totalClientPaid, orgBaseCurrency)} the client paid stays with them as credit, to refund or use later. Nothing is refunded by itself.` : null,
           ].filter(Boolean).join(" ")}
           confirmLabel="Close job"
           variant="danger"
