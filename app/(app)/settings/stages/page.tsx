@@ -249,8 +249,8 @@ export default async function StagesPage() {
               )}
             </div>
           ))}
-          <div className="flex justify-end">
-            <SubmitButton>Save stages</SubmitButton>
+          <div className="flex">
+            <SubmitButton pendingLabel="Saving">Save stages</SubmitButton>
           </div>
         </div>
       </form>
@@ -284,8 +284,8 @@ export default async function StagesPage() {
               <span>Message when a job is ready</span>
               <input name="ready" defaultValue={trade.ownWords.messages.ready} maxLength={160} className={field} />
             </label>
-            <div className="flex justify-end">
-              <SubmitButton>Save words</SubmitButton>
+            <div className="flex">
+              <SubmitButton pendingLabel="Saving">Save words</SubmitButton>
             </div>
           </div>
         </form>
@@ -320,8 +320,8 @@ export default async function StagesPage() {
                 </label>
               </div>
             ))}
-            <div className="flex justify-end">
-              <SubmitButton>Save questions</SubmitButton>
+            <div className="flex">
+              <SubmitButton pendingLabel="Saving">Save questions</SubmitButton>
             </div>
           </div>
         </form>
@@ -333,7 +333,7 @@ export default async function StagesPage() {
           <p className={cardHead}>Start again</p>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">Go back to the stages {trade.template.name} comes with. Your own stages are removed.</p>
-            <SubmitButton variant="secondary">Use the trade&apos;s stages</SubmitButton>
+            <SubmitButton variant="secondary" pendingLabel="Resetting">Use the trade&apos;s stages</SubmitButton>
           </div>
         </form>
       ) : null}

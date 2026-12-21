@@ -140,7 +140,7 @@ export default async function PriceListPage() {
           <p className={cardHead}>Start from your trade</p>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <p className="text-[0.8125rem] text-[var(--ink-muted)]">Add the services and kits most businesses in your trade charge for, then fill in your own prices.</p>
-            <SubmitButton>Add the starter list</SubmitButton>
+            <SubmitButton pendingLabel="Adding">Add the starter list</SubmitButton>
           </div>
         </form>
       ) : null}
@@ -173,8 +173,8 @@ export default async function PriceListPage() {
               )}
             </div>
           ))}
-          <div className="flex justify-end">
-            <SubmitButton>Save services</SubmitButton>
+          <div className="flex">
+            <SubmitButton pendingLabel="Saving">Save services</SubmitButton>
           </div>
         </div>
       </form>
@@ -213,13 +213,13 @@ export default async function PriceListPage() {
                     ))}
                   </div>
                 ) : null}
-                <div className="flex items-center justify-end gap-3">
+                <div className="flex items-center gap-3">
                   {kit ? (
                     <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                       <input type="checkbox" name="remove" /> Remove kit
                     </label>
                   ) : null}
-                  <SubmitButton variant="secondary">{kit ? "Save kit" : "Add kit"}</SubmitButton>
+                  <SubmitButton variant="secondary" pendingLabel="Saving">{kit ? "Save kit" : "Add kit"}</SubmitButton>
                 </div>
               </form>
             );
