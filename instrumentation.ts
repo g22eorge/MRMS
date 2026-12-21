@@ -36,4 +36,14 @@ export async function onRequestError(
     kind: context?.routeType ?? null,
     digest: digest || null,
   });
+
+  // The owner hears of a new kind of failure the day it first happens
+  // (lib/ops-alerts.ts), without the details that could name a customer.
+  const { fingerprintOf, withoutAddresses } = await import("@/lib/error-events");
+  const { readOnlyMessage } = await import("@/lib/read-only-refusal");
+  if (readOnlyMessage(digest || null)) return;
+  const message = withoutAddresses(error instanceof Error ? error.message || error.name : String(error)).slice(0, 300);
+  const route = context?.routePath ?? null;
+  const { alertServerError } = await import("@/lib/ops-alerts");
+  await alertServerError({ message, route, fingerprint: fingerprintOf(message, route) });
 }

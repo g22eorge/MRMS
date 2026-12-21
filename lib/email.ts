@@ -145,6 +145,18 @@ export async function sendSignUpCodeEmail(to: string, name: string, code: string
   );
 }
 
+/** An alert for the owner (lib/ops-alerts.ts). Each line is one plain sentence or label. */
+export async function sendOpsAlert(to: string, subject: string, lines: string[]): Promise<boolean> {
+  return send(
+    to,
+    subject,
+    base(`
+      <h2 style="font-size:18px;margin:0 0 12px">${esc(subject)}</h2>
+      ${lines.map((line) => `<p style="font-size:14px;line-height:1.6;margin:0 0 10px">${esc(line)}</p>`).join("")}
+    `),
+  );
+}
+
 /** A page crashed in somebody's browser. `message` comes from that browser. */
 export async function sendCrashAlert(to: string, page: string, message: string): Promise<boolean> {
   return send(to, `A page crashed: ${page}`, base(`

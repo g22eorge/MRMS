@@ -180,7 +180,10 @@ export async function accountSignInPaused(scope: string, email: string): Promise
 /** Count one failed sign-in against the account. */
 export async function recordFailedSignIn(scope: string, email: string): Promise<void> {
   if (!email.trim() || authRateLimitBypassed()) return;
-  await checkRateLimit(accountKey(scope, email), ACCOUNT_SIGN_IN);
+  const result = await checkRateLimit(accountKey(scope, email), ACCOUNT_SIGN_IN);
+  // The owner hears of a burst across accounts, or of this account pausing (lib/ops-alerts.ts).
+  const { noteFailedSignIn } = await import("@/lib/ops-alerts");
+  await noteFailedSignIn(email, !result.allowed);
 }
 
 // ── Test bypass ───────────────────────────────────────────────────────────────

@@ -468,6 +468,37 @@ docker compose exec backup pg_restore -d mrms --no-owner /backups/<file>.dump
 docker compose up -d
 ```
 
+## A deploy user instead of root
+
+The deploy signs in to the server over SSH with `SERVER_USER`. When that is
+`root`, anyone who takes over the deploy (a leaked `SERVER_SSH_KEY`, or a
+hijacked tool in the workflow) owns the whole server, care and Duukar alike.
+The workflow's outside tools are pinned to exact commits, but the account
+itself should hold only what a deploy needs. On the server, as root:
+
+```bash
+adduser --disabled-password --gecos "" deploy
+usermod -aG docker deploy                     # pull images and restart the stack
+chown -R deploy:deploy /var/www/mrms /var/www/mrms-staging
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+cp /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys   # the key in SERVER_SSH_KEY
+chown deploy:deploy /home/deploy/.ssh/authorized_keys
+```
+
+Then set the `SERVER_USER` secret to `deploy`, run one deploy by hand
+(`workflow_dispatch`), and once it passes set `PermitRootLogin no` in
+`/etc/ssh/sshd_config` and reload sshd. Membership of the docker group is still
+powerful, so keep the key in GitHub's secrets only.
+
+## Alerts
+
+`OPS_ALERT_EMAIL` (or, when unset, `REPAIR_REQUEST_ALERT_EMAIL`) gets an email
+for a new kind of server error (once a day each, ten a day in all), for more
+than 30 failed sign-ins in ten minutes, and when an account's sign-in pauses
+after ten wrong passwords (lib/ops-alerts.ts). `.github/workflows/security-scan.yml`
+runs `bun audit` and CodeQL on each push to main and every Monday; GitHub
+emails the owner when either fails.
+
 ## Health
 
 `/api/health` returns `{ok, db, uptime}` and **503** when the database is
