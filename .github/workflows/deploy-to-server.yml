@@ -92,19 +92,19 @@ jobs:
           CLAUDE_CONNECTOR_ORG_ID_VAR: ${{ vars.CLAUDE_CONNECTOR_ORG_ID || 'org_eis_01' }}
           CLAUDE_CONNECTOR_HOST_VAR: ${{ vars.CLAUDE_CONNECTOR_HOST || 'care.eagleinfosolutions.com' }}
           # Robot check, off-site backups and ops alerts (docs/deployment.md).
-          # Each is its own repository variable or secret, so turning one on
-          # never means pasting the whole ENV_CI again. Set, it replaces any
-          # value ENV_CI has for that key.
-          TURNSTILE_SITE_KEY_VAR: ${{ vars.TURNSTILE_SITE_KEY }}
-          TURNSTILE_SECRET_KEY_VAR: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          BACKUP_REMOTE_VAR: ${{ vars.BACKUP_REMOTE }}
-          BACKUP_S3_PROVIDER_VAR: ${{ vars.BACKUP_S3_PROVIDER }}
-          BACKUP_S3_ENDPOINT_VAR: ${{ vars.BACKUP_S3_ENDPOINT }}
-          BACKUP_S3_REGION_VAR: ${{ vars.BACKUP_S3_REGION }}
-          BACKUP_S3_ACCESS_KEY_ID_VAR: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
-          BACKUP_S3_SECRET_ACCESS_KEY_VAR: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
-          BACKUP_AGE_RECIPIENT_VAR: ${{ vars.BACKUP_AGE_RECIPIENT }}
-          OPS_ALERT_EMAIL_VAR: ${{ vars.OPS_ALERT_EMAIL }}
+          # Each is its own repository variable or secret (either tab works),
+          # so turning one on never means pasting the whole ENV_CI again. Set,
+          # it replaces any value ENV_CI has for that key.
+          TURNSTILE_SITE_KEY_VAR: ${{ vars.TURNSTILE_SITE_KEY || secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY_VAR: ${{ vars.TURNSTILE_SECRET_KEY || secrets.TURNSTILE_SECRET_KEY }}
+          BACKUP_REMOTE_VAR: ${{ vars.BACKUP_REMOTE || secrets.BACKUP_REMOTE }}
+          BACKUP_S3_PROVIDER_VAR: ${{ vars.BACKUP_S3_PROVIDER || secrets.BACKUP_S3_PROVIDER }}
+          BACKUP_S3_ENDPOINT_VAR: ${{ vars.BACKUP_S3_ENDPOINT || secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_REGION_VAR: ${{ vars.BACKUP_S3_REGION || secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_ACCESS_KEY_ID_VAR: ${{ vars.BACKUP_S3_ACCESS_KEY_ID || secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY_VAR: ${{ vars.BACKUP_S3_SECRET_ACCESS_KEY || secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_AGE_RECIPIENT_VAR: ${{ vars.BACKUP_AGE_RECIPIENT || secrets.BACKUP_AGE_RECIPIENT }}
+          OPS_ALERT_EMAIL_VAR: ${{ vars.OPS_ALERT_EMAIL || secrets.OPS_ALERT_EMAIL }}
         run: |
           {
             # Keys a repository variable sets are dropped from ENV_CI first, so
