@@ -141,7 +141,8 @@ test("one tap on Next while typing moves on, and the photos are saved with the j
   await page.waitForURL(/\/jobs\/(?!new)/);
   const job = await prisma.job.findFirstOrThrow({ where: { orgId, client: { fullName: "Photo Person" } } });
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toContain("front.png");
+  // Sent shrunk, as a JPEG (lib/photos/shrink), not as the file picked.
+  expect(sent[0]).toContain('filename="photo.jpg"');
   expect(sent[0]).toContain(job.id);
 
   // And they are seen on the job, in a section of their own. History, where
