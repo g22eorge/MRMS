@@ -787,7 +787,7 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
       <section className="dl-container dl-section">
         <h2>Made at a shop in Nalubega Complex</h2>
         <p className="dl-section__intro">
-          Duukar is made by Eagle Info Solutions, a computer and phone repair and supply shop at {SHOP_ADDRESS}. We book in
+          Duukar is made in Kampala, at a computer and phone repair and supply shop in Nalubega Complex. We book in
           jobs, sell at the counter and send our invoices on it every day.
           {many ? " The same system now carries each trade in its own words." : " It is built around how a shop really works."}
         </p>

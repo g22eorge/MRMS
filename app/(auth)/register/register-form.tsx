@@ -64,7 +64,7 @@ export function RegisterForm({ robotCheckSiteKey = null }: { robotCheckSiteKey?:
   const drawRobotCheck = useCallback(() => {
     const api = turnstile();
     if (!api || !robotCheckSiteKey || !robotBox.current || robotWidget.current) return;
-    robotWidget.current = api.render(robotBox.current, { sitekey: robotCheckSiteKey, theme: "dark" });
+    robotWidget.current = api.render(robotBox.current, { sitekey: robotCheckSiteKey, theme: "light" });
   }, [robotCheckSiteKey]);
 
   useEffect(() => {
