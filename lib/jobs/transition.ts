@@ -88,11 +88,12 @@ export async function jobTransitionFields(
     if (!job.completedAt) data.completedAt = now;
   }
 
-  // Finished with nothing to charge (including an unrepairable job with no
-  // bill): record a zero bill. The job is then issued a PAID zero invoice and
-  // reads client-paid (ADR-006). A bill already on record is kept and stays
-  // owed until paid or credited.
-  if (to === "COMPLETED" || to === "CLOSED" || (to === "DELIVERED" && !job.completedAt)) {
+  // Finished with nothing to charge: record a zero bill. The job is then
+  // issued a PAID zero invoice and reads client-paid (ADR-006). A bill already
+  // on record is kept and stays owed until paid or credited. A job closed
+  // with no price stays unpriced and gets no invoice at all (owner,
+  // 2026-12-21): nothing was agreed, so nothing is billed, not even zero.
+  if (to === "COMPLETED" || (to === "DELIVERED" && !job.completedAt)) {
     const bill = typeof facts.clientBill === "number" ? facts.clientBill : job.clientBill;
     if (bill === null || bill === 0) data.clientBill = 0;
   }

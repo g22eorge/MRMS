@@ -118,11 +118,11 @@ describe("client paid follows the invoice", () => {
     expect(await state(j.id)).toMatchObject({ clientPaid: true, invoice: { status: "PAID", totalAmount: 0 } });
   });
 
-  it("closing an unrepairable job with no bill issues a zero invoice and is paid", async () => {
+  it("closing an unrepairable job with no price issues no invoice at all (owner, 2026-12-21)", async () => {
     const j = await job("IN_REPAIR", null);
     const res = await move(j, { nextStatus: "CLOSED", workflowReason: "UNREPAIRABLE" });
     expect(res.error ?? "(no error)").toBe("(no error)");
-    expect(await state(j.id)).toMatchObject({ clientPaid: true, clientBill: 0, invoice: { status: "PAID", totalAmount: 0 } });
+    expect(await state(j.id)).toMatchObject({ clientBill: null, invoice: null });
   });
 
   it("closing with a bill on record does not mark the client paid", async () => {

@@ -70,7 +70,15 @@ export async function runDataHeal(prisma: Db, options: RunDataHealOptions = {}) 
   //    invoice issued and the payment recorded on the date it was marked paid.
   const { invoiceNoChargeJob, recordLegacyClientPayment } = await import("@/lib/commercial/job-invoice");
   const noChargeJobs = await prisma.job.findMany({
-    where: { status: { in: ["COMPLETED", "CLOSED"] }, OR: [{ clientBill: null }, { clientBill: 0 }], invoice: { is: null } },
+    // A job closed with no price gets no invoice at all (owner, 2026-12-21);
+    // a closed job set to no charge, and a finished one, still do.
+    where: {
+      invoice: { is: null },
+      OR: [
+        { status: "COMPLETED", OR: [{ clientBill: null }, { clientBill: 0 }] },
+        { status: "CLOSED", clientBill: 0 },
+      ],
+    },
     select: { id: true, orgId: true, jobNumber: true },
     orderBy: { completedAt: "asc" },
     take: limit,
