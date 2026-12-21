@@ -142,7 +142,7 @@ beforeAll(() => {
 describe("every trade, from booking to the last payment", () => {
   for (const template of TRADE_TEMPLATES.filter((t) => t.stages !== null)) {
     it(`${template.name}`, async () => {
-      const orgId = `org_every_trade_${template.key}`;
+      const orgId = `org_every_trade_${template.key}_${RUN}`;
       await asAdminOf(orgId, template.key);
       const trade = await loadOrgTrade(orgId);
       const ws = tradeWorkspace(template.key)!;
@@ -201,7 +201,7 @@ describe("every trade, from booking to the last payment", () => {
 
 describe("repair, unchanged", () => {
   it("walks the repair statuses and invoices a repair line", async () => {
-    const orgId = "org_every_trade_repair";
+    const orgId = `org_every_trade_repair_${RUN}`;
     await asAdminOf(orgId, "repair");
     const jobId = await book(orgId, [{
       deviceType: "PHONE_ANDROID", brand: "Samsung", model: "A12", serialOrImei: `SN${RUN}`,
@@ -223,7 +223,7 @@ describe("repair, unchanged", () => {
 
 describe("a delivery handed over with money still owed", () => {
   it("lands a trade job on its finishing stage, as a field delivery does", async () => {
-    const orgId = "org_every_trade_furniture";
+    const orgId = `org_every_trade_furniture_${RUN}`;
     await asAdminOf(orgId, "furniture");
     const stages = (await loadOrgTrade(orgId)).stages!;
     const ready = stages.find((s) => s.phase === "READY_FOR_PICKUP")!;

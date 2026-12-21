@@ -4036,6 +4036,59 @@ model TradeProfile {
   updatedAt     DateTime           @updatedAt
   reviewedAt    DateTime?
   organizations Organization[]
+  suggestions   TradeSuggestion[]
+  learnings     TradeLearning[]
 
   @@index([status])
+}
+
+/// One business's own wording that differs from its new trade's shared words
+/// (lib/trades/trade-learning): a renamed stage, an added question, a
+/// rewritten message. Labels and wording only. Rewritten from the business's
+/// settings each time it saves them.
+model TradeSuggestion {
+  id          String       @id @default(cuid())
+  profileId   String
+  profile     TradeProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  orgId       String
+  /// What it changes: "words.item", "stage.label:<key>", "stage.add", "intake.add" and so on.
+  field       String
+  /// The change made plain, so two businesses' similar changes match.
+  fingerprint String
+  value       Json
+  createdAt   DateTime     @default(now())
+
+  @@unique([profileId, orgId, field, fingerprint])
+  @@index([profileId, field, fingerprint])
+}
+
+/// What one change to a new trade's shared words stands at: how many
+/// businesses made it, and whether it was applied (hidden trade), waits for
+/// review (public trade) or was turned down.
+model TradeLearning {
+  id          String              @id @default(cuid())
+  profileId   String
+  profile     TradeProfile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  field       String
+  fingerprint String
+  value       Json
+  orgCount    Int                 @default(0)
+  status      TradeLearningStatus @default(GATHERING)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  decidedAt   DateTime?
+
+  @@unique([profileId, field, fingerprint])
+  @@index([profileId, status])
+}
+
+enum TradeLearningStatus {
+  /// Fewer businesses than needed have made it.
+  GATHERING
+  /// In the shared words: the next sign up gets it.
+  APPLIED
+  /// Enough businesses made it, on a public trade: waits for review.
+  WAITING
+  /// Turned down in review.
+  DISMISSED
 }

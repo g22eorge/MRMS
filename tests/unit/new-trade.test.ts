@@ -204,7 +204,7 @@ describe("a trade typed at sign up", () => {
   }, 60_000);
 
   it("runs a business's jobs in its own words, from booking to the last payment", async () => {
-    const orgId = "org_new_trade_bakery";
+    const orgId = `org_new_trade_bakery_${RUN}`;
     await asAdminOf(orgId, "custom");
     const profile = await prisma.tradeProfile.findUniqueOrThrow({ where: { slug: "bakery" }, select: { id: true } });
     await prisma.orgJobStage.deleteMany({ where: { orgId } });

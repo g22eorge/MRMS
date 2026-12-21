@@ -17,6 +17,7 @@ import { STAGE_PROBLEMS, stageListProblems } from "@/lib/trades/stage-rules";
 import { MAX_CUSTOM_FIELDS, MAX_STAGES, PHASE_LABEL, STAGE_PHASES } from "@/lib/trades/templates";
 import { INTAKE_TYPES, INTAKE_TYPE_LABEL, intakeFieldsFromForm } from "@/lib/trades/intake-edit";
 import { tradeWordsFromForm } from "@/lib/trades/new-trade";
+import { learnQuietly } from "@/lib/trades/trade-learning-server";
 
 /**
  * A business's own job stages (trade templates, step 7). It starts from its
@@ -97,6 +98,8 @@ async function saveStagesAction(formData: FormData) {
     summary: `Job stages: ${stages.map((s) => s.label).join(", ")}`,
   });
   revalidatePath("/", "layout");
+  // A new trade's shared words learn from what businesses change (lib/trades/trade-learning).
+  await learnQuietly(orgId);
   redirect(flash(PATH, "Stages saved"));
 }
 
@@ -140,6 +143,8 @@ async function saveIntakeAction(formData: FormData) {
     summary: `Intake questions: ${fields.map((f) => f.label).join(", ")}`,
   });
   revalidatePath("/", "layout");
+  // A new trade's shared words learn from what businesses change (lib/trades/trade-learning).
+  await learnQuietly(orgId);
   redirect(flash(PATH, "Questions saved"));
 }
 
@@ -168,6 +173,8 @@ async function saveWordsAction(formData: FormData) {
     summary: `Trade words: ${words.words.item}, ${words.words.worker}, ${words.lineWord}`,
   });
   revalidatePath("/", "layout");
+  // A new trade's shared words learn from what businesses change (lib/trades/trade-learning).
+  await learnQuietly(orgId);
   redirect(flash(PATH, "Words saved"));
 }
 

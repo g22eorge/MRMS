@@ -10,7 +10,9 @@ import { LeftoverFiles } from "@/components/platform/LeftoverFiles";
 import { Panel, platformSelectClass } from "@/components/platform/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { tradeReleases } from "@/lib/trades/release";
-import { setNewTradeStatusAction, setTradeReleaseAction } from "./actions";
+import { decideTradeLearningAction, setNewTradeStatusAction, setTradeReleaseAction } from "./actions";
+import { learningsByTrade } from "@/lib/trades/trade-learning-server";
+import { describeSuggestion } from "@/lib/trades/trade-learning";
 import { listNewTrades } from "@/lib/trades/new-trade-server";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
@@ -25,6 +27,7 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
   const planPrices = await getEffectivePlanPrices();
   const trades = await tradeReleases();
   const newTrades = await listNewTrades().catch(() => []);
+  const learned = await learningsByTrade().catch(() => new Map<string, { waiting: never[]; applied: number }>());
 
   // The IPN id is read through getStoredIpnId so the page shows the one that
   // applies to the current environment, not a sandbox id while running live.
@@ -150,6 +153,7 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
                 key: "trade",
                 header: "Trade",
                 cell: (t) => (
+                  <>
                   <details>
                     <summary className="cursor-pointer font-semibold text-[var(--ink)]">{t.name}</summary>
                     <div className="mt-2 space-y-1 text-[0.8125rem] text-[var(--ink-muted)]">
@@ -162,8 +166,26 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
                       {t.stages ? <p>Stages: {t.stages.map((st) => st.label).join(", ")}</p> : <p>Stages could not be read.</p>}
                       {t.questions.length ? <p>Questions: {t.questions.join(", ")}</p> : null}
                       {t.words ? <p>Messages: “{t.words.messages.booked}” and “{t.words.messages.ready}”</p> : null}
+                      {learned.get(t.id)?.applied ? <p>Learned from businesses: {learned.get(t.id)!.applied} change{learned.get(t.id)!.applied === 1 ? "" : "s"}.</p> : null}
                     </div>
                   </details>
+                  {(learned.get(t.id)?.waiting ?? []).length > 0 ? (
+                    <div className="mt-2 space-y-1.5">
+                      <p className="text-[0.75rem] font-semibold text-[var(--ink)]">Changes businesses made, waiting for you</p>
+                      {learned.get(t.id)!.waiting.map((w) => (
+                        <form key={w.id} action={decideTradeLearningAction} className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                          <input type="hidden" name="learning" value={w.id} />
+                          <span className="min-w-0 flex-1">
+                            {describeSuggestion(w, t.words && t.stages ? { words: t.words, stages: t.stages, intakeFields: [] } : null)}
+                            <span className="text-[var(--ink-muted)]"> · {w.orgCount} businesses</span>
+                          </span>
+                          <SubmitButton variant="secondary" name="decision" value="accept">Take in</SubmitButton>
+                          <SubmitButton variant="secondary" name="decision" value="dismiss">Turn down</SubmitButton>
+                        </form>
+                      ))}
+                    </div>
+                  ) : null}
+                  </>
                 ),
               },
               { key: "base", header: "Starts from", cell: (t) => t.baseName },

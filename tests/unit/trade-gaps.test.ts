@@ -144,7 +144,7 @@ describe("service reminders", () => {
   });
 
   it("is scheduled on handover, and a new job for the same item calls it off", async () => {
-    const orgId = "org_trade_gaps_equipment";
+    const orgId = `org_trade_gaps_equipment_${RUN}`;
     await asAdminOf(orgId, "equipment");
     const serial = `GEN-${RUN}`;
     const phone = `+2567${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
@@ -164,7 +164,7 @@ describe("service reminders", () => {
 
 describe("a tailor's fitting", () => {
   it("is booked on the job, the client hears of it, and Today counts it", async () => {
-    const orgId = "org_trade_gaps_tailoring";
+    const orgId = `org_trade_gaps_tailoring_${RUN}`;
     await asAdminOf(orgId, "tailoring");
     const { jobId, stages } = await bookFor(orgId);
     const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
@@ -186,7 +186,7 @@ describe("a tailor's fitting", () => {
 
 describe("a clearing agent's duty and taxes", () => {
   it("goes on the invoice at cost with no VAT, and the bill grows by it", async () => {
-    const orgId = "org_trade_gaps_clearing";
+    const orgId = `org_trade_gaps_clearing_${RUN}`;
     await asAdminOf(orgId, "clearing");
     const { jobId, stages } = await bookFor(orgId);
     await save(jobId, { clientBill: String(BILL) });
@@ -219,7 +219,7 @@ describe("a clearing agent's duty and taxes", () => {
 
 describe("a garage's insurance job", () => {
   it("records the insurer's approval and moves the job on", async () => {
-    const orgId = "org_trade_gaps_garage";
+    const orgId = `org_trade_gaps_garage_${RUN}`;
     await asAdminOf(orgId, "garage");
     const { jobId, stages } = await bookFor(orgId);
     // Not waiting for approval yet: refused.
@@ -246,7 +246,7 @@ describe("a garage's insurance job", () => {
   }, 60_000);
 
   it("is refused for a trade without insurers", async () => {
-    const orgId = "org_trade_gaps_printing";
+    const orgId = `org_trade_gaps_printing_${RUN}`;
     await asAdminOf(orgId, "printing");
     const { jobId } = await bookFor(orgId);
     expect(await recordInsurerApprovalAction(jobId, { insurer: "X", reference: "Y", amount: null })).toEqual({ ok: false, error: "This business does not record insurer approvals." });

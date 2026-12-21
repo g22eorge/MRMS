@@ -1,6 +1,7 @@
 "use server";
 
 import { listNewTrades, setNewTradeStatus } from "@/lib/trades/new-trade-server";
+import { decideLearning } from "@/lib/trades/trade-learning-server";
 import { isClaudeModel, modelId } from "@/lib/ai/model-name";
 import { setPlatformSetting, deletePlatformSetting } from "@/lib/platform-settings";
 import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey, isActiveIpn } from "@/lib/pesapal";
@@ -251,4 +252,25 @@ export async function setNewTradeStatusAction(formData: FormData) {
   });
   revalidatePlatformSettings();
   redirect(flash(`${PLATFORM_SETTINGS_PATH}#new-trades`, status === "PUBLIC" ? `${trade.name} is now offered at sign up` : `${trade.name} is hidden again`));
+}
+
+/**
+ * Take a change businesses made to a public new trade's words into its shared
+ * words, or turn it down (lib/trades/trade-learning).
+ */
+export async function decideTradeLearningAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const id = String(formData.get("learning") ?? "");
+  const accept = String(formData.get("decision") ?? "") === "accept";
+  const result = await decideLearning(id, accept);
+  if (!result.ok) redirect(flashError(`${PLATFORM_SETTINGS_PATH}#new-trades`, "That change could not be taken in: it no longer fits the trade's words."));
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "TradeLearning",
+    entityId: id,
+    action: "PLATFORM_SETTINGS_SAVED",
+    summary: `New trade ${result.name ?? ""}: change ${accept ? "taken in" : "turned down"}`,
+  });
+  revalidatePlatformSettings();
+  redirect(flash(`${PLATFORM_SETTINGS_PATH}#new-trades`, accept ? `${result.name} words updated for the next sign up` : "Change turned down"));
 }
