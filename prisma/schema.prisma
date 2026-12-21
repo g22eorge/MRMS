@@ -64,6 +64,13 @@ model Organization {
   tradeKey             String                @default("repair")
   /// A custom trade's own intake questions (lib/trades/intake-edit); null uses the trade's.
   intakeFields         Json?
+  /// A trade typed at sign up that is not on the list (lib/trades/new-trade):
+  /// its own words (name, item, worker, client message lines), the business's
+  /// copy to edit. Null for every listed trade.
+  tradeWords           Json?
+  /// The shared new trade it came from, when it came from one.
+  tradeProfileId       String?
+  tradeProfile         TradeProfile?         @relation(fields: [tradeProfileId], references: [id], onDelete: SetNull)
 
   // Flutterwave subscription tracking
   billingStatus     OrgBillingStatus @default(TRIALING)
@@ -770,9 +777,9 @@ model Job {
   /// Ticks done at the trade's stage checklists, by stage code (lib/trades/workspace).
   stageChecks            Json?
   /// A booked appointment (a tailor's fitting), shown on the job and the dashboard.
-  appointmentAt DateTime?
+  appointmentAt          DateTime?
   /// Costs paid for the client and passed on at cost, no VAT (lib/trades/pass-through).
-  passThroughCosts Json?
+  passThroughCosts       Json?
   workflowReason         WorkflowReason        @default(NONE)
   statusNote             String?
   diagnosisNotes         String?
@@ -3989,4 +3996,46 @@ enum PriceSource {
   EMAIL
   PHONE
   OTHER
+}
+
+/// Whether a new trade typed at sign up shows on the public list.
+enum TradeProfileStatus {
+  /// Reused for a later sign up with similar words, never listed.
+  HIDDEN
+  /// Offered to everyone at sign up, beside the built in trades.
+  PUBLIC
+}
+
+/// A trade a business typed at sign up that is not on the list
+/// (lib/trades/new-trade): the words Ask Duukar drafted for it, starting from
+/// the closest listed trade. Saved hidden; the next sign up with similar words
+/// gets the same words; a platform administrator may make it public. Words
+/// only: never warranty, prices or terms.
+model TradeProfile {
+  id            String             @id @default(cuid())
+  /// The trade's name as shown, such as "Bakery".
+  name          String
+  /// The name made plain for matching ("bakery"); unique.
+  slug          String             @unique
+  /// Other names typed for the same trade, made plain.
+  synonyms      String[]           @default([])
+  /// The listed trade it starts from (lib/trades/templates.ts): its modules.
+  baseKey       String
+  /// name, words, lineWord, messages (lib/trades/new-trade TradeWordsOverlay).
+  words         Json
+  /// The stages, in order (key, label, clientLabel, phase).
+  stages        Json
+  /// The intake questions (lib/trades/intake-edit).
+  intakeFields  Json
+  /// "ai" when Ask Duukar drafted it, "base" when it fell back to the base trade's words.
+  draftedBy     String             @default("ai")
+  status        TradeProfileStatus @default(HIDDEN)
+  /// How many businesses have signed up with it.
+  uses          Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  reviewedAt    DateTime?
+  organizations Organization[]
+
+  @@index([status])
 }

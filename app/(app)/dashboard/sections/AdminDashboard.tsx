@@ -180,7 +180,8 @@ export async function AdminDashboard({
   const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={workspace.quickActions} /> : null;
   // The trade's own look (lib/trades/look): its icon and its place by the greeting.
   const look = orgTrade ? tradeLook(orgTrade.template.key) : null;
-  const tradeLine = look && orgTrade && orgTrade.template.key !== "custom" ? `${orgTrade.template.name}. Your ${look.place} today` : null;
+  // "Something else" says nothing of itself; a trade typed at sign up says its own name.
+  const tradeLine = look && orgTrade && (orgTrade.template.key !== "custom" || orgTrade.ownWords) ? `${orgTrade.template.name}. Your ${look.place} today` : null;
 
   return (
     <div className="space-y-5">

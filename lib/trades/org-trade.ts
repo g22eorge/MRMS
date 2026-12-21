@@ -15,6 +15,7 @@ import { staffStatusWords } from "./status-words";
 import { clientStatusLabel, clientWordsFor } from "./client-words";
 import { tradeWorkspace } from "./workspace";
 import { readIntakeFields } from "./intake-edit";
+import { readTradeWords, type TradeWordsOverlay } from "./new-trade";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -22,6 +23,8 @@ export type OrgTrade = {
   stages: readonly TradeStage[] | null;
   /** Whether the stages are the business's own edit rather than the template's. */
   ownStages: boolean;
+  /** A trade typed at sign up (lib/trades/new-trade): its own words; null otherwise. */
+  ownWords?: TradeWordsOverlay | null;
 };
 
 /** Turns stored stage rows into stages, in their order. */
@@ -39,13 +42,21 @@ export function resolveOrgTrade(
   rows: Parameters<typeof stagesFromRows>[0],
   /** A custom trade's own intake questions (lib/trades/intake-edit), as saved. */
   ownIntake?: unknown,
+  /** A trade typed at sign up: its own words (lib/trades/new-trade), as saved. */
+  savedWords?: unknown,
 ): OrgTrade {
   const base = tradeTemplate(tradeKey);
   const intake = base.custom ? readIntakeFields(ownIntake) : null;
-  const template = intake ? { ...base, intakeFields: intake } : base;
-  if (template.stages === null) return { template, stages: null, ownStages: false };
-  if (rows.length > 0) return { template, stages: stagesFromRows(rows), ownStages: true };
-  return { template, stages: template.stages, ownStages: false };
+  // Its own name and words over "Something else"; never over a listed trade.
+  const ownWords = base.custom ? readTradeWords(savedWords) : null;
+  const template = {
+    ...base,
+    ...(intake ? { intakeFields: intake } : {}),
+    ...(ownWords ? { name: ownWords.name, words: ownWords.words } : {}),
+  };
+  if (template.stages === null) return { template, stages: null, ownStages: false, ownWords };
+  if (rows.length > 0) return { template, stages: stagesFromRows(rows), ownStages: true, ownWords };
+  return { template, stages: template.stages, ownStages: false, ownWords };
 }
 
 /**
@@ -58,10 +69,11 @@ export const loadOrgTrade = cache(async function loadOrgTrade(orgId: string): Pr
     select: {
       tradeKey: true,
       intakeFields: true,
+      tradeWords: true,
       jobStages: { select: { key: true, label: true, clientLabel: true, phase: true, position: true } },
     },
   });
-  return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? [], org?.intakeFields);
+  return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? [], org?.intakeFields, org?.tradeWords);
 });
 
 /** The stage a new job starts in, or null for repair, whose jobs need none. */
@@ -91,7 +103,7 @@ export async function loadJobClientView(orgId: string, jobId: string, status: st
   ]);
   return {
     /** The trade's own message lines (lib/trades/workspace); null for repair. */
-    lines: tradeWorkspace(trade.template.key)?.messages ?? null,
+    lines: trade.ownWords?.messages ?? tradeWorkspace(trade.template.key)?.messages ?? null,
     words: clientWordsFor(trade.template),
     statusLabel: clientStatusLabel(trade.stages, { status, stageKey: job?.stageKey ?? null }),
   };

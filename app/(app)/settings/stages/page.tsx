@@ -16,6 +16,7 @@ import { stagesFromForm, type StageFormRow } from "@/lib/trades/stage-edit";
 import { STAGE_PROBLEMS, stageListProblems } from "@/lib/trades/stage-rules";
 import { MAX_CUSTOM_FIELDS, MAX_STAGES, PHASE_LABEL, STAGE_PHASES } from "@/lib/trades/templates";
 import { INTAKE_TYPES, INTAKE_TYPE_LABEL, intakeFieldsFromForm } from "@/lib/trades/intake-edit";
+import { tradeWordsFromForm } from "@/lib/trades/new-trade";
 
 /**
  * A business's own job stages (trade templates, step 7). It starts from its
@@ -142,6 +143,34 @@ async function saveIntakeAction(formData: FormData) {
   redirect(flash(PATH, "Questions saved"));
 }
 
+/**
+ * A trade typed at sign up: the words Ask Duukar drafted, the business's own
+ * to change (lib/trades/new-trade). Words only.
+ */
+async function saveWordsAction(formData: FormData) {
+  "use server";
+  const { user, orgId } = await adminSession();
+  const trade = await loadOrgTrade(orgId);
+  if (!trade.ownWords) redirect(PATH);
+  const text = (k: string) => String(formData.get(k) ?? "");
+  const words = tradeWordsFromForm(trade.ownWords, {
+    item: text("item"), items: text("items"), worker: text("worker"), workers: text("workers"),
+    lineWord: text("lineWord"), booked: text("booked"), ready: text("ready"),
+  });
+  if (!words) redirect(flashError(PATH, "Fill in every word with letters only, and keep each message to one short sentence with no links or numbers."));
+  await prisma.organization.update({ where: { id: orgId }, data: { tradeWords: words } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "ORG_STAGES_SAVED",
+    summary: `Trade words: ${words.words.item}, ${words.words.worker}, ${words.lineWord}`,
+  });
+  revalidatePath("/", "layout");
+  redirect(flash(PATH, "Words saved"));
+}
+
 export default async function StagesPage() {
   const { user, orgId } = await requireOrgSession();
   if (!pageAdmits("/settings/stages", user)) redirect("/settings");
@@ -209,6 +238,42 @@ export default async function StagesPage() {
         </div>
       </form>
 
+      {trade.ownWords ? (
+        <form action={saveWordsAction} className={cardClass}>
+          <p className={cardHead}>Words for {trade.ownWords.name}</p>
+          <div className="space-y-3 px-4 py-3">
+            <p className="text-[0.8125rem] text-[var(--ink-muted)]">
+              Ask Duukar wrote these for your trade when you signed up. Change any of them: they show on your screens, documents and client messages. Write {"{item}"} in a message where the item&apos;s name goes.
+            </p>
+            <div className="grid gap-2 md:grid-cols-2">
+              {([
+                ["item", "One job's item", trade.ownWords.words.item],
+                ["items", "Items", trade.ownWords.words.items],
+                ["worker", "Who does the work", trade.ownWords.words.worker],
+                ["workers", "Plural", trade.ownWords.words.workers],
+                ["lineWord", "Invoice line", trade.ownWords.lineWord],
+              ] as const).map(([name, label, value]) => (
+                <label key={name} className="space-y-1 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
+                  <span>{label}</span>
+                  <input name={name} defaultValue={value} maxLength={30} className={field} />
+                </label>
+              ))}
+            </div>
+            <label className="block space-y-1 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
+              <span>Message when a job is booked in</span>
+              <input name="booked" defaultValue={trade.ownWords.messages.booked} maxLength={160} className={field} />
+            </label>
+            <label className="block space-y-1 text-[0.75rem] font-semibold text-[var(--ink-muted)]">
+              <span>Message when a job is ready</span>
+              <input name="ready" defaultValue={trade.ownWords.messages.ready} maxLength={160} className={field} />
+            </label>
+            <div className="flex justify-end">
+              <SubmitButton>Save words</SubmitButton>
+            </div>
+          </div>
+        </form>
+      ) : null}
+
       {trade.template.custom ? (
         <form action={saveIntakeAction} className={cardClass}>
           <p className={cardHead}>Questions asked when a job is booked in</p>
@@ -245,7 +310,8 @@ export default async function StagesPage() {
         </form>
       ) : null}
 
-      {trade.ownStages ? (
+      {/* A trade typed at sign up has no listed stages to go back to. */}
+      {trade.ownStages && !trade.ownWords ? (
         <form action={resetStagesAction} className={cardClass}>
           <p className={cardHead}>Start again</p>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

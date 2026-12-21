@@ -1,5 +1,6 @@
 "use server";
 
+import { listNewTrades, setNewTradeStatus } from "@/lib/trades/new-trade-server";
 import { isClaudeModel, modelId } from "@/lib/ai/model-name";
 import { setPlatformSetting, deletePlatformSetting } from "@/lib/platform-settings";
 import { registerIpn, getRegisteredIpns, ipnCallbackUrl, ipnSettingKey, isActiveIpn } from "@/lib/pesapal";
@@ -228,3 +229,26 @@ export async function setTradeReleaseAction(formData: FormData) {
 }
 
 const PLATFORM_SETTINGS_PATH = "/platform/settings";
+
+/**
+ * Put a new trade typed at sign up on the public list, or take it off
+ * (lib/trades/new-trade). Businesses already using it keep their words.
+ */
+export async function setNewTradeStatusAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const id = String(formData.get("profile") ?? "");
+  const status = String(formData.get("status") ?? "");
+  const trade = (await listNewTrades()).find((t) => t.id === id);
+  if (!trade || (status !== "PUBLIC" && status !== "HIDDEN")) redirect(flashError(`${PLATFORM_SETTINGS_PATH}#new-trades`, "That trade or setting is not known."));
+  if (status === "PUBLIC" && !trade.stages) redirect(flashError(`${PLATFORM_SETTINGS_PATH}#new-trades`, `${trade.name} cannot be listed: its stages are not usable.`));
+  await setNewTradeStatus(id, status);
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "TradeProfile",
+    entityId: id,
+    action: "PLATFORM_SETTINGS_SAVED",
+    summary: `New trade ${trade.name}: ${trade.status === "PUBLIC" ? "public" : "hidden"} to ${status === "PUBLIC" ? "public" : "hidden"}`,
+  });
+  revalidatePlatformSettings();
+  redirect(flash(`${PLATFORM_SETTINGS_PATH}#new-trades`, status === "PUBLIC" ? `${trade.name} is now offered at sign up` : `${trade.name} is hidden again`));
+}

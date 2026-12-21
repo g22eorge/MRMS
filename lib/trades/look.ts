@@ -7,6 +7,10 @@
  *
  * Repair has no look here: it keeps Duukar's gold and its own icons.
  *
+ * Every accent is a tint, shade or close warm tone of that gold (brass, copper,
+ * amber, champagne, bronze and so on), so the trades look like one family on
+ * Duukar's gold and near black (owner, 2026-12-21). The icons tell them apart.
+ *
  * Two colours per trade, as Duukar's gold has:
  * - `accent` is the filled colour under dark text (buttons, badges) and the
  *   colour of text in the dark themes; every one clears 5:1 under the dark label.
@@ -36,8 +40,8 @@ export type TradeLook = {
 
 const LOOKS: Record<string, TradeLook> = {
   appliance: {
-    accent: "#3CB9D6",
-    ink: "#0E6E85",
+    accent: "#D4B13C",
+    ink: "#6B5711",
     place: "workshop",
     icon: [
       { el: "rect", x: 3, y: 4, width: 18, height: 12, rx: 2 },
@@ -45,19 +49,19 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "line", x1: 8, y1: 20, x2: 16, y2: 20 },
     ],
     emptyJobs: { title: "No appliances in yet", body: "Book in the first one with its serial number, and its history follows it every time it comes back." },
-    documentAccent: "#0E6E85",
+    documentAccent: "#6B5711",
   },
   equipment: {
-    accent: "#8FC23A",
-    ink: "#4A6E12",
+    accent: "#B5AE3A",
+    ink: "#5A560F",
     place: "service yard",
     icon: [{ el: "path", d: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z" }],
     emptyJobs: { title: "No units in for service yet", body: "Book in the first generator or machine with its serial number, and Duukar reminds the client when its next service is near." },
-    documentAccent: "#4A6E12",
+    documentAccent: "#5A560F",
   },
   garage: {
-    accent: "#F07C2A",
-    ink: "#A84A0C",
+    accent: "#D98B3A",
+    ink: "#8A4D12",
     place: "workshop",
     icon: [
       { el: "path", d: "M3 16v-4l2.5-5h13L21 12v4h-2" },
@@ -67,11 +71,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "circle", cx: 17, cy: 16, r: 2 },
     ],
     emptyJobs: { title: "No vehicles in the workshop yet", body: "Book in the first car with its plate, and every visit it makes, whoever brings it, shows on its history." },
-    documentAccent: "#A84A0C",
+    documentAccent: "#8A4D12",
   },
   printing: {
-    accent: "#E2629F",
-    ink: "#A3245F",
+    accent: "#D99A7E",
+    ink: "#8C4A30",
     place: "print room",
     icon: [
       { el: "polyline", points: "6 9 6 3 18 3 18 9" },
@@ -79,11 +83,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "rect", x: 6, y: 14, width: 12, height: 7 },
     ],
     emptyJobs: { title: "No orders yet", body: "Take the first brief, send the proof from the job, and the client approves it from their link." },
-    documentAccent: "#A3245F",
+    documentAccent: "#8C4A30",
   },
   tailoring: {
-    accent: "#C48ADB",
-    ink: "#7E3F99",
+    accent: "#E3C67F",
+    ink: "#735A1C",
     place: "studio",
     icon: [
       { el: "circle", cx: 6, cy: 6, r: 3 },
@@ -93,11 +97,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "line", x1: 8.12, y1: 8.12, x2: 12, y2: 12 },
     ],
     emptyJobs: { title: "No garments in yet", body: "Take the first order with its measurements; they stay on the client for next time, dated." },
-    documentAccent: "#7E3F99",
+    documentAccent: "#735A1C",
   },
   installer: {
-    accent: "#2FBFA8",
-    ink: "#0D7565",
+    accent: "#E8AA2A",
+    ink: "#7A540A",
     place: "projects board",
     icon: [
       { el: "rect", x: 3, y: 4, width: 18, height: 10, rx: 1 },
@@ -108,11 +112,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "line", x1: 8, y1: 20, x2: 16, y2: 20 },
     ],
     emptyJobs: { title: "No installations yet", body: "Book the first site with its address, plan the survey from the job, and send the quote for approval." },
-    documentAccent: "#0D7565",
+    documentAccent: "#7A540A",
   },
   furniture: {
-    accent: "#D99A5B",
-    ink: "#8A5520",
+    accent: "#C4935A",
+    ink: "#7A4F24",
     place: "workshop",
     icon: [
       { el: "path", d: "M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3" },
@@ -121,11 +125,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "line", x1: 19, y1: 17, x2: 19, y2: 20 },
     ],
     emptyJobs: { title: "No pieces in the workshop yet", body: "Take the first order, send the design for approval, and plan the delivery from the job." },
-    documentAccent: "#8A5520",
+    documentAccent: "#7A4F24",
   },
   signs: {
-    accent: "#F26B5E",
-    ink: "#B0322A",
+    accent: "#E0B062",
+    ink: "#7D5718",
     place: "studio",
     icon: [
       { el: "rect", x: 3, y: 3, width: 18, height: 11, rx: 1 },
@@ -134,11 +138,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "line", x1: 7, y1: 8.5, x2: 17, y2: 8.5 },
     ],
     emptyJobs: { title: "No signs on order yet", body: "Take the first order with its site, send the design for approval, and plan the install visit from the job." },
-    documentAccent: "#B0322A",
+    documentAccent: "#7D5718",
   },
   clearing: {
-    accent: "#7C9CF0",
-    ink: "#3354B5",
+    accent: "#C8B88A",
+    ink: "#5E5434",
     place: "desk",
     icon: [
       { el: "path", d: "M2 20c2 1 4 1 6 0s4-1 6 0 4 1 6 0" },
@@ -147,11 +151,11 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "rect", x: 13, y: 4, width: 4, height: 8 },
     ],
     emptyJobs: { title: "No consignments yet", body: "Open the first file with its bill of lading, tick the documents as they come, and pass duty on at cost." },
-    documentAccent: "#3354B5",
+    documentAccent: "#5E5434",
   },
   custom: {
-    accent: "#9DB5A3",
-    ink: "#4E6B56",
+    accent: "#B39A6B",
+    ink: "#65522F",
     place: "business",
     icon: [
       { el: "rect", x: 3, y: 3, width: 7, height: 7, rx: 1 },
@@ -160,7 +164,7 @@ const LOOKS: Record<string, TradeLook> = {
       { el: "rect", x: 14, y: 14, width: 7, height: 7, rx: 1 },
     ],
     emptyJobs: { title: "No jobs yet", body: "Book the first one with your own questions; its stages follow the steps you set." },
-    documentAccent: "#4E6B56",
+    documentAccent: "#65522F",
   },
 };
 

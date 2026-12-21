@@ -1,4 +1,5 @@
 
+import { readTradeWords } from "@/lib/trades/new-trade";
 import { roundMoney } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 import { printedDeviceName } from "@/lib/jobs/device-name";
@@ -260,11 +261,12 @@ export async function syncJobInvoiceLines(
   }
 
   const parts = await partsUsedOnJob(tx, { orgId, jobId: job.id });
-  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true } }).catch(() => null);
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true, tradeWords: true } }).catch(() => null);
   const passRow = await tx.job.findFirst({ where: { id: job.id, orgId }, select: { passThroughCosts: true } }).catch(() => null);
   const lines = buildJobInvoiceLines({
     passThrough: readPassThrough(passRow?.passThroughCosts),
-    lineWord: tradeWorkspace(org?.tradeKey)?.lineWord ?? null,
+    // A trade typed at sign up names its own work (lib/trades/new-trade).
+    lineWord: (org?.tradeKey === "custom" ? readTradeWords(org?.tradeWords)?.lineWord : null) ?? tradeWorkspace(org?.tradeKey)?.lineWord ?? null,
     job,
     clientBill,
     vatApplicable: job.vatApplicable ?? vatDefaultApplicable,

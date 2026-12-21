@@ -8,6 +8,7 @@ import { OnboardingForm } from "./OnboardingForm";
 import { getCurrentUserRole } from "@/lib/session";
 import { getEffectivePlanPrices } from "@/lib/plan-prices";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
+import { publicNewTrades } from "@/lib/trades/new-trade-server";
 
 export const metadata: Metadata = { title: "Set up your business" };
 
@@ -34,7 +35,14 @@ export default async function OnboardingPage() {
 
         <OnboardingForm
           prices={await getEffectivePlanPrices()}
-          trades={(await tradesOfferedAtSignUp()).map((t) => ({ key: t.key, name: t.name, description: t.description }))}
+          trades={await (async () => {
+            const listed = (await tradesOfferedAtSignUp()).map((t) => ({ key: t.key, name: t.name, description: t.description }));
+            // New trades a platform administrator made public (lib/trades/new-trade),
+            // before "Something else", which stays last.
+            const made = (await publicNewTrades()).map((p) => ({ key: `profile:${p.id}`, name: p.name, description: p.description, base: p.baseKey }));
+            const other = listed.filter((t) => t.key === "custom");
+            return [...listed.filter((t) => t.key !== "custom"), ...made, ...other];
+          })()}
         />
 
         <p className="text-center text-xs text-[var(--ink-muted)]">

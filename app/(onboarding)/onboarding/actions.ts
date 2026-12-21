@@ -17,6 +17,8 @@ import { heardFromOrNull } from "@/lib/heard-from";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { updateBranding } from "@/lib/document-branding";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
+import { resolveTypedTrade } from "@/lib/trades/draft-trade";
+import { giveNewTrade, newTradeBase, publicNewTrades } from "@/lib/trades/new-trade-server";
 import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 
 const schema = z.object({
@@ -78,9 +80,28 @@ export async function createOrganization(
   // The trade picked at sign up, if it is one offered now; repair otherwise.
   // The business keeps it (owner, 2026-12-20).
   const pickedTrade = String(formData.get("tradeKey") ?? "");
-  const tradeKey = (await tradesOfferedAtSignUp()).some((t) => t.key === pickedTrade) ? pickedTrade : DEFAULT_TRADE_KEY;
+  const offered = (await tradesOfferedAtSignUp()).map((t) => t.key);
+  let tradeKey = offered.includes(pickedTrade) ? pickedTrade : DEFAULT_TRADE_KEY;
+  // A new trade (lib/trades/new-trade): one made public, picked from the list,
+  // or one typed under "Something else", which Ask Duukar sets up in its own
+  // words, or finds already set up for an earlier business.
+  let profileId: string | null = null;
+  if (pickedTrade.startsWith("profile:")) {
+    const id = pickedTrade.slice("profile:".length);
+    if ((await publicNewTrades()).some((p) => p.id === id)) {
+      profileId = id;
+      tradeKey = "custom";
+    }
+  } else if (tradeKey === "custom") {
+    const typed = String(formData.get("tradeName") ?? "").trim();
+    const choice = typed ? await resolveTypedTrade(typed, offered).catch(() => null) : null;
+    if (choice?.kind === "listed") tradeKey = choice.key;
+    if (choice?.kind === "profile") profileId = choice.profileId;
+  }
+  // A new trade gets the modules of the listed trade it starts from.
+  const moduleKey = profileId ? ((await newTradeBase(profileId)) ?? tradeKey) : tradeKey;
   // A module that does not fit the trade is never granted (lib/trades/modules).
-  const modules = pickedModules.filter((m) => tradeOffersModule(tradeKey, m));
+  const modules = pickedModules.filter((m) => tradeOffersModule(moduleKey, m));
   if (modules.length === 0) return { fieldErrors: { modules: ["Select at least one module"] } };
 
   // The plan the trial is of, or the free plan.
@@ -140,6 +161,8 @@ export async function createOrganization(
     await tx.orgModuleGrant.createMany({
       data: modules.map((module) => ({ orgId: org.id, module })),
     });
+    // A new trade's words, stages and questions, the business's own to edit.
+    if (profileId) await giveNewTrade(tx, org.id, profileId);
     // The trade's starter price list, prices left for the business to fill.
     const starter = starterPriceItems(tradeKey);
     if (starter.length > 0) {

@@ -58,8 +58,8 @@ describe("trade looks", () => {
     expect(css).toContain("html:root {");
     expect(css).toContain("prefers-color-scheme: dark");
     expect(css).toContain("html.theme-blackgold {");
-    expect(css).toContain("--accent: #F07C2A");
-    expect(css).toContain("--dc-accent-2: #A84A0C");
+    expect(css).toContain("--accent: #D98B3A");
+    expect(css).toContain("--dc-accent-2: #8A4D12");
     expect(css).not.toContain("undefined");
     expect(css).not.toContain("NaN");
   });

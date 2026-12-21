@@ -10,7 +10,8 @@ import { LeftoverFiles } from "@/components/platform/LeftoverFiles";
 import { Panel, platformSelectClass } from "@/components/platform/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { tradeReleases } from "@/lib/trades/release";
-import { setTradeReleaseAction } from "./actions";
+import { setNewTradeStatusAction, setTradeReleaseAction } from "./actions";
+import { listNewTrades } from "@/lib/trades/new-trade-server";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { planLabel } from "@/lib/plan-labels";
@@ -23,6 +24,7 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
   const { files } = await searchParams;
   const planPrices = await getEffectivePlanPrices();
   const trades = await tradeReleases();
+  const newTrades = await listNewTrades().catch(() => []);
 
   // The IPN id is read through getStoredIpnId so the page shows the one that
   // applies to the current environment, not a sandbox id while running live.
@@ -128,6 +130,63 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
             },
           ]}
         />
+      </Panel>
+
+      <Panel
+        id="new-trades"
+        title="New trades from sign up"
+        description="Trades typed under Something else. Ask Duukar drafted their words from the closest trade. Hidden: reused for anyone who types something similar. Public: offered to everyone at sign up."
+        flush
+      >
+        {newTrades.length === 0 ? (
+          <p className="px-4 py-6 text-[0.8125rem] text-[var(--ink-muted)]">No new trades yet.</p>
+        ) : (
+          <DataTable
+            frameless
+            rows={newTrades}
+            getRowKey={(t) => t.id}
+            columns={[
+              {
+                key: "trade",
+                header: "Trade",
+                cell: (t) => (
+                  <details>
+                    <summary className="cursor-pointer font-semibold text-[var(--ink)]">{t.name}</summary>
+                    <div className="mt-2 space-y-1 text-[0.8125rem] text-[var(--ink-muted)]">
+                      {t.synonyms.length ? <p>Also typed as: {t.synonyms.join(", ")}</p> : null}
+                      {t.words ? (
+                        <p>
+                          Item: {t.words.words.item}, {t.words.words.items}. Worker: {t.words.words.worker}, {t.words.words.workers}. Invoice line: {t.words.lineWord}.
+                        </p>
+                      ) : null}
+                      {t.stages ? <p>Stages: {t.stages.map((st) => st.label).join(", ")}</p> : <p>Stages could not be read.</p>}
+                      {t.questions.length ? <p>Questions: {t.questions.join(", ")}</p> : null}
+                      {t.words ? <p>Messages: “{t.words.messages.booked}” and “{t.words.messages.ready}”</p> : null}
+                    </div>
+                  </details>
+                ),
+              },
+              { key: "base", header: "Starts from", cell: (t) => t.baseName },
+              { key: "by", header: "Words by", cell: (t) => (t.draftedBy === "ai" ? "Ask Duukar" : "Closest trade") },
+              { key: "uses", header: "Businesses", align: "right", className: "tabular-nums", cell: (t) => t.uses },
+              {
+                key: "status",
+                header: "Setting",
+                align: "right",
+                cell: (t) => (
+                  <form action={setNewTradeStatusAction} className="flex items-center justify-end gap-2">
+                    <input type="hidden" name="profile" value={t.id} />
+                    <select name="status" defaultValue={t.status} aria-label={`Setting for ${t.name}`} className={platformSelectClass}>
+                      <option value="HIDDEN">Hidden</option>
+                      <option value="PUBLIC">Public</option>
+                    </select>
+                    <SubmitButton variant="secondary">Save</SubmitButton>
+                  </form>
+                ),
+              },
+            ]}
+          />
+        )}
       </Panel>
 
       <Panel title="Plan prices" description="Changed only by a release." flush>

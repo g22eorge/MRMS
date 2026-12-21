@@ -63,7 +63,8 @@ function SubmitButton() {
 
 const initial: CreateOrgState = {};
 
-type TradeChoice = { key: string; name: string; description: string };
+/** A trade offered at sign up; a new trade made public names the listed trade it starts from. */
+type TradeChoice = { key: string; name: string; description: string; base?: string };
 
 export function OnboardingForm({ prices, trades = [] }: { prices: Record<string, number>; trades?: TradeChoice[] }) {
   const [state, action] = useActionState(createOrganization, initial);
@@ -71,6 +72,10 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
   // offered; until then every business is a repair business, as before.
   const askTrade = trades.length > 1;
   const [tradeKey, setTradeKey] = useState("repair");
+  // "Something else": the trade in the business's own words, set up by Ask Duukar.
+  const [tradeName, setTradeName] = useState("");
+  // The listed trade whose modules apply: a public new trade's base.
+  const moduleKey = trades.find((t) => t.key === tradeKey)?.base ?? tradeKey;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [businessName, setBusinessName] = useState("");
@@ -97,9 +102,9 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
   // the business can still change them on the next step.
   function chooseTrade(key: string) {
     setTradeKey(key);
-    setSelected(new Set(signUpModulesFor(key)));
+    setSelected(new Set(signUpModulesFor(trades.find((t) => t.key === key)?.base ?? key)));
   }
-  const offeredModules = ALL_MODULES.filter((m) => tradeOffersModule(tradeKey, m));
+  const offeredModules = ALL_MODULES.filter((m) => tradeOffersModule(moduleKey, m));
   const moduleLabel = (m: OrgModule) => (m === "JOBS" && tradeKey !== "repair" ? "Jobs" : MODULE_LABELS[m]);
   const moduleDescription = (m: OrgModule) =>
     m === "JOBS" && tradeKey !== "repair" ? "Jobs from booking in to handover, in your trade's stages" : MODULE_DESCRIPTIONS[m];
@@ -213,7 +218,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                       />
                       {(() => {
                         // Each trade in its own colour and icon, as its workspace will look.
-                        const look = tradeLook(t.key);
+                        const look = tradeLook(t.base ?? t.key);
                         return (
                           <span
                             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
@@ -231,6 +236,22 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
                   );
                 })}
               </div>
+              {tradeKey === "custom" ? (
+                <div className="space-y-1 pt-1">
+                  <label htmlFor="tradeName" className="block text-sm font-medium text-[var(--ink)]">What is your trade?</label>
+                  <input
+                    id="tradeName"
+                    value={tradeName}
+                    onChange={(e) => setTradeName(e.target.value)}
+                    maxLength={40}
+                    placeholder="Bakery, car wash, photography…"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                  />
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Ask Duukar sets up your job stages, questions and client messages in your trade&apos;s words. You can change them later in Settings.
+                  </p>
+                </div>
+              ) : null}
             </fieldset>
           ) : null}
           <button
@@ -319,6 +340,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
           {/* Hidden fields passed to server action */}
           <input type="hidden" name="businessName" value={businessName} />
           {askTrade ? <input type="hidden" name="tradeKey" value={tradeKey} /> : null}
+          {askTrade && tradeKey === "custom" ? <input type="hidden" name="tradeName" value={tradeName} /> : null}
           {/* The browser's own time zone, so the business starts on its own clock. */}
           <input type="hidden" name="timezone" value={browserZone} suppressHydrationWarning />
           {[...selected].map((m) => (
