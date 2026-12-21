@@ -1,6 +1,7 @@
 "use server";
 
 import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { LEAKED_PASSWORD_MESSAGE, passwordIsLeaked } from "@/lib/auth/leaked-password";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
@@ -35,6 +36,8 @@ export async function changeIssuedPasswordAction(formData: FormData): Promise<vo
 
   const valid = await verifyPassword({ hash: account!.password!, password: current }).catch(() => false);
   if (!valid) fail("That current password isn't right.");
+
+  if (await passwordIsLeaked(next)) fail(LEAKED_PASSWORD_MESSAGE);
 
   const hashed = await hashPassword(next);
   await prisma.$transaction([

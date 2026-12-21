@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { ASKED_PAGE_HEADER, pageAfterSignIn } from "@/lib/auth/safe-path";
+import { isTwoStepSetupPage, TWO_STEP_SETUP_PAGE, twoStepStatus } from "@/lib/auth/two-step-policy";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { isPlatformAdminEmail } from "@/lib/platform-admin";
 import { EIS_ORG_ID } from "@/lib/org";
@@ -71,6 +72,7 @@ export async function loadSessionUser(userId: string) {
       orgId: true,
       branchId: true,
       mustChangePassword: true,
+      twoFactorEnabled: true,
       permissionGrants: { select: { permission: true } },
       groupMemberships: {
         select: { group: { select: { orgId: true, permissions: { select: { permission: true } } } } },
@@ -103,6 +105,7 @@ export async function loadSessionUser(userId: string) {
     branchId: row.branchId ?? null,
     permissions,
     mustChangePassword: row.mustChangePassword === true,
+    twoFactorEnabled: row.twoFactorEnabled === true,
   };
 }
 
@@ -121,6 +124,14 @@ export async function getCurrentUserRole() {
   // requireOrgSession come through, so the rule is kept here; /change-password
   // reads the session with requireSession and does not come back this way.
   if (user.mustChangePassword) redirect("/change-password");
+
+  // Owners, managers and finance must use two-step sign-in once its date has
+  // passed (lib/auth/two-step-policy.ts). Only the page where it is turned on
+  // stays open until they do.
+  if (twoStepStatus(user) === "required") {
+    const asked = (await headers()).get(ASKED_PAGE_HEADER);
+    if (!isTwoStepSetupPage(asked)) redirect(`${TWO_STEP_SETUP_PAGE}?two-step=required`);
+  }
 
   // Impersonation is applied here rather than in requireOrgSession, because
   // requireOrgSession is not the only door: 28 pages read this user directly and

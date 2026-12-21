@@ -37,6 +37,13 @@ const env = {
   DATABASE_URL:
     process.env.DATABASE_URL
     ?? "postgresql://mrms:mrms_dev_password@localhost:5434/mrms_scratch?schema=public",
+  // No calls to the leaked password service from tests (lib/auth/leaked-password.ts);
+  // its own test passes a stand-in fetch.
+  PASSWORD_LEAK_CHECK: process.env.PASSWORD_LEAK_CHECK ?? "off",
+  // Test accounts are ADMIN without two-step sign-in; the policy's own test
+  // passes its date in (lib/auth/two-step-policy.ts), so the suite does not
+  // start failing on the day the requirement begins.
+  TWO_STEP_REQUIRED_FROM: process.env.TWO_STEP_REQUIRED_FROM ?? "off",
 };
 
 let pass = 0, fail = 0, skip = 0;

@@ -1,6 +1,7 @@
 "use server";
 
 import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { LEAKED_PASSWORD_MESSAGE, passwordIsLeaked } from "@/lib/auth/leaked-password";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -138,6 +139,8 @@ export async function changePasswordAction(
   if (!validPassword) {
     return { error: "Current password is incorrect" };
   }
+
+  if (await passwordIsLeaked(parsed.data.newPassword)) return { error: LEAKED_PASSWORD_MESSAGE };
 
   const googleGone = await prisma.$transaction(async (tx) => {
     await tx.account.update({

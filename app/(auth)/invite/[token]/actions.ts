@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { LEAKED_PASSWORD_MESSAGE, passwordIsLeaked } from "@/lib/auth/leaked-password";
 import { z } from "zod";
 
 import { redeemInvite } from "@/lib/invite-redeem";
@@ -39,6 +40,7 @@ export async function acceptInvite(
   }
 
   const { token, name, password } = parsed.data;
+  if (await passwordIsLeaked(password)) return { error: LEAKED_PASSWORD_MESSAGE };
 
   const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
   const result = await redeemInvite({ token, name, password, signedInUserId: session?.user?.id ?? null });

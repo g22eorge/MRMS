@@ -4,6 +4,7 @@ import { verifyPassword } from "better-auth/crypto";
 import { toNextJsHandler } from "better-auth/next-js";
 
 import { auth } from "@/lib/auth";
+import { LEAKED_PASSWORD_MESSAGE, passwordIsLeaked } from "@/lib/auth/leaked-password";
 import { getDeploymentContext } from "@/lib/deployment-context";
 import { checkIsPlatformAdmin } from "@/lib/platform-admin";
 import { prisma } from "@/lib/prisma";
@@ -150,6 +151,16 @@ export async function POST(request: NextRequest) {
         { message: "Too many requests. Please wait before trying again.", code: "RATE_LIMITED" },
         { status: 429, headers: rateLimitHeaders(rl.retryAfterMs) },
       );
+    }
+  }
+
+  // A password a person chooses must not be one from a public leak
+  // (lib/auth/leaked-password.ts). Sign-up sends `password`, a reset `newPassword`.
+  if (path.endsWith("/sign-up/email") || path.endsWith("/reset-password")) {
+    const body = await request.clone().json().catch(() => null);
+    const chosen = typeof body?.newPassword === "string" ? body.newPassword : typeof body?.password === "string" ? body.password : "";
+    if (chosen && (await passwordIsLeaked(chosen))) {
+      return NextResponse.json({ message: LEAKED_PASSWORD_MESSAGE, code: "PASSWORD_COMPROMISED" }, { status: 400 });
     }
   }
 

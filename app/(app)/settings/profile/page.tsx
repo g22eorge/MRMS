@@ -15,6 +15,8 @@ import { LOCALES, localeOrDefault } from "@/lib/i18n";
 import { LanguageForm } from "@/components/settings/LanguageForm";
 import { disconnectGoogleAction, setOrgLocaleAction } from "./actions";
 import { readFailed } from "@/lib/read-failed";
+import { TwoStepNotice } from "@/components/settings/TwoStepNotice";
+import { twoStepStatus } from "@/lib/auth/two-step-policy";
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const { error } = await searchParams;
@@ -35,6 +37,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="max-w-3xl space-y-4">
+      {(() => {
+        const status = twoStepStatus({ role: user.role, twoFactorEnabled: security?.twoFactorEnabled });
+        return status === "ok" ? null : <TwoStepNotice status={status} onSetupPage />;
+      })()}
       <ProfileForm name={user.name} email={user.email} role={user.role} phone={user.phone} />
       <ChangePasswordForm />
       <TwoFactorCard enabled={Boolean(security?.twoFactorEnabled)} />
