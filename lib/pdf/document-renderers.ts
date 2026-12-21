@@ -128,11 +128,15 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
   const issuedAtDate = invoice.issuedAt ?? new Date();
   const dueDateVal = invoice.dueDate ?? new Date(issuedAtDate.getTime() + 14 * 86400000);
   const client = invoice.client;
-  const isPaid = invoice.status === "PAID";
   // total - credited - net paid, in the invoice's currency (lib/commercial/amount-owed).
   const owed = documentOwed(invoice, normalizeCurrency(org?.baseCurrency, currency));
   const paidAmount = owed.netPaid;
   const balanceDue = owed.doc.owed;
+  // A trade bill cleared by a credit note (a cancelled job) is not stamped
+  // Paid: the money did not come in. Repair keeps its stamp as before.
+  const invoiceTrade = orgId ? await loadDocTrade(orgId).catch(() => null) : null;
+  const creditedOff = Boolean(invoiceTrade && !invoiceTrade.repair) && owed.credited > 0 && paidAmount < invoice.totalAmount;
+  const isPaid = invoice.status === "PAID" && !creditedOff;
 
   const element = createElement(InvoiceDoc as never, {
     companyName: branding.companyName,

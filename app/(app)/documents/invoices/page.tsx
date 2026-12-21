@@ -520,10 +520,13 @@ export default async function InvoicesPage({
     // menu should say "Voided". A draft with no lines yet has a zero balance for
     // the same arithmetic reason and was labelled paid on the same line.
     const isPaid = !isVoid && inv.totalAmount > 0 && (balance <= 0 || inv.status === "PAID");
+    // A job finished or closed with nothing to charge gets a settled zero
+    // invoice (ADR-006): it is neither paid money nor owed.
+    const isNoCharge = !isVoid && inv.status === "PAID" && inv.totalAmount <= 0;
     // Owed means issued and not yet settled. A draft is not owed: the customer
     // has not been sent it. This is the dashboard's receivables rule, so the
     // Outstanding figure and the aging buckets here agree with it.
-    const isOwed = !isPaid && !isVoid && inv.status !== "DRAFT";
+    const isOwed = !isPaid && !isNoCharge && !isVoid && inv.status !== "DRAFT";
     let daysOverdue = 0;
     if (isOwed) {
       daysOverdue = Math.floor((now.getTime() - invoiceDueDate(inv, paymentTermsDays).getTime()) / 86400000);
@@ -534,7 +537,7 @@ export default async function InvoicesPage({
     // Settled by a credit note rather than money (a trade job cancelled with
     // its bill cleared): it reads Credited, so nobody takes it for money in.
     const isCreditedOff = tradeOrg && isPaid && owed.credited > 0 && owed.netPaid < inv.totalAmount;
-    return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue, isCreditedOff };
+    return { ...inv, balance, balanceBase, isPaid, isVoid, isOwed, daysOverdue, isOverdue, isCreditedOff, isNoCharge };
   };
   const withAging = invoices.map(ageOf);
   // Every issued invoice under the current status tab (none under Paid, Draft
@@ -551,7 +554,8 @@ export default async function InvoicesPage({
   const tabCounts: Record<string, number> = {
     all: statusCounts.reduce((s, r) => s + r._count._all, 0),
     ISSUED: countByStatus.get("ISSUED") ?? 0,
-    PAID: countByStatus.get("PAID") ?? 0,
+    // A bill cleared by a credit note is not money in: the Paid tab leaves it out.
+    PAID: Math.max(0, (countByStatus.get("PAID") ?? 0) - withAging.filter((i) => i.isCreditedOff || i.isNoCharge).length),
     OVERDUE: issuedAging.filter((i) => i.isOverdue).length,
   };
 
@@ -562,7 +566,11 @@ export default async function InvoicesPage({
     // invoice; the other views read the newest 150.
     const owedView = agingFilter !== "all" || statusFilter === "OVERDUE" || statusFilter === "ISSUED";
     const rows = owedView ? (owedScope ? issuedAging : []) : withAging;
-    const base = statusFilter === "OVERDUE" ? rows.filter((i) => i.isOverdue) : rows;
+    const base = statusFilter === "OVERDUE"
+      ? rows.filter((i) => i.isOverdue)
+      : statusFilter === "PAID"
+        ? rows.filter((i) => !i.isCreditedOff && !i.isNoCharge)
+        : rows;
     // Every invoice past its due date and still owed: what the dashboard's
     // "Overdue invoices" row counts and opens.
     if (agingFilter === "overdue") return base.filter((i) => i.isOverdue);
@@ -853,6 +861,7 @@ export default async function InvoicesPage({
               const INV_STATUS_TONES: Record<string, BadgeTone> = {
                 Paid: "success",
                 Credited: "neutral",
+                "No charge": "neutral",
                 Overdue: "danger",
                 Outstanding: "warning",
                 Void: "neutral",
@@ -867,7 +876,9 @@ export default async function InvoicesPage({
                 const clientName = printedCustomerName(inv.customerName, clientDisplayName(inv.job?.client ?? inv.client, "—"));
                 const invoiceCurrency = normalizeCurrency(inv.currency ?? orgCurrency, "UGX");
                 const isOverdue = inv.isOverdue;
-                const statusLabel = inv.isCreditedOff
+                const statusLabel = inv.isNoCharge
+                  ? "No charge"
+                  : inv.isCreditedOff
                   ? "Credited"
                   : inv.isPaid
                   ? "Paid"

@@ -843,7 +843,11 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   // The big button follows the happy path (IN_REPAIR → READY_FOR_PICKUP, not
   // the WAITING_FOR_PARTS side branch that leads the raw list), so repeated
   // presses walk the job to completion. Alternates still list everything.
-  const primaryStatusAction = staged ? ((primaryStage?.phase as JobStatus | undefined) ?? null) : primaryNextStatus(job.status, statusActions);
+  // Close is never the main button: it asks first, from More. A job waiting
+  // for its price shows a price prompt in the main button's place.
+  const primaryStatusActionRaw = staged ? ((primaryStage?.phase as JobStatus | undefined) ?? null) : primaryNextStatus(job.status, statusActions);
+  const primaryStatusAction = primaryStatusActionRaw === "CLOSED" ? null : primaryStatusActionRaw;
+  const waitsForPrice = !staged && needsPriceFirst(job.status, "IN_REPAIR", job.clientBill) && nextJobStatuses(job.status, permissionUser).includes("IN_REPAIR");
   // The diagnosis card advances only during the diagnosis phase; later the
   // card is Save-only and moves happen from the progress bar.
   const diagnosisAdvanceTo = !staged && ["RECEIVED", "DIAGNOSING", "REFERRED"].includes(job.status)
@@ -858,6 +862,11 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   // refunded item is neither owed nor paid.
   const clientCredited = job.clientCredited ?? 0;
   const clientBalanceDue = clientBillValue - clientCredited - totalClientPaid;
+  // For a trade, below zero is the client's credit (a cancelled job's
+  // deposit), not a debt. Repair shows its balance as it always has.
+  const showsCredit = staged && clientBalanceDue < 0;
+  const balanceLabel = showsCredit ? "Client credit" : "Balance due";
+  const balanceShown = formatMoney(showsCredit ? -clientBalanceDue : clientBalanceDue, orgBaseCurrency);
   const paymentStatus =
     clientBillValue <= 0
       ? "No bill set"
@@ -1136,7 +1145,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
         ["Client bill", formatMoney(clientBillValue, orgBaseCurrency)],
         ...(clientCredited > 0 ? [["Credited", formatMoney(clientCredited, orgBaseCurrency)] as [string, string]] : []),
         ["Amount paid", formatMoney(totalClientPaid, orgBaseCurrency)],
-        ["Balance due", formatMoney(clientBalanceDue, orgBaseCurrency)],
+        [balanceLabel, balanceShown],
         ["Payment status", paymentStatus],
       ],
     },
@@ -1267,6 +1276,10 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 )}
               </SubmitButton>
             </form>
+          ) : waitsForPrice && !isTerminal ? (
+            <button type="button" onClick={() => setSegment("money")} className="btn-premium flex shrink-0 items-center gap-2 rounded-lg px-5 py-2.5 text-[0.8125rem] font-semibold">
+              Set the price for approval
+            </button>
           ) : isTerminal ? (
             <div className="flex shrink-0 items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2">
               <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1377,6 +1390,10 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               )}
             </SubmitButton>
           </form>
+        ) : waitsForPrice && !isTerminal ? (
+          <button type="button" onClick={() => setSegment("money")} className="btn-premium flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold">
+            Set the price for approval
+          </button>
         ) : isTerminal ? (
           <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1559,7 +1576,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               {/* With the currency, in ink; colour only when money is owed. */}
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Client bill</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(clientBillValue, orgBaseCurrency)}</span></div>
               <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Paid</span><span className="text-[0.8125rem] font-semibold tabular-nums text-[var(--ink)]">{formatMoney(totalClientPaid, orgBaseCurrency)}</span></div>
-              <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">Balance due</span><span className={`text-[0.8125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>{formatMoney(clientBalanceDue, orgBaseCurrency)}</span></div>
+              <div className="flex items-center justify-between"><span className="text-[0.75rem] text-[var(--ink-muted)]">{balanceLabel}</span><span className={`text-[0.8125rem] font-bold tabular-nums ${clientBalanceDue > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>{balanceShown}</span></div>
             </div>
             <button type="button" onClick={() => setSegment("money")} className="mt-3 !px-0 text-left text-[0.75rem] font-semibold text-[var(--accent)] hover:underline">View money</button>
           </div>
@@ -1872,7 +1889,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               >
                 Save
               </button>
-              {diagnosisAdvanceTo && diagnosisAdvanceTo !== "CLOSED" ? (
+              {diagnosisAdvanceTo ? (
                 <button
                   type="submit"
                   data-advance-to={diagnosisAdvanceTo}
@@ -2110,7 +2127,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             {([
               { label: "Client bill",  value: formatMoney(clientBillValue, orgBaseCurrency),  tone: "text-[var(--accent-fg)]" },
               { label: "Amount paid",  value: formatMoney(totalClientPaid, orgBaseCurrency),  tone: "text-emerald-600" },
-              { label: "Balance due",  value: formatMoney(clientBalanceDue, orgBaseCurrency), tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
+              { label: balanceLabel,  value: balanceShown, tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
               { label: repairCostLabel, value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
               { label: staged ? `${Worker} paid` : "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
               { label: "Margin",       value: formatMoney(clientBillValue - technicianCost, orgBaseCurrency), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },

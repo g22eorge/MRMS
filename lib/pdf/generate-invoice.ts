@@ -205,7 +205,8 @@ export async function generateInvoiceBuffer(
     approvalStatus: job.clientApproved === true ? "Approved" : "Not recorded",
     recommendation: compactText(job.recommendationOption ?? job.recommendedRepair, 80),
     notes: compactListText(job.technicianNotes ?? job.statusNote, 160),
-    isPaid: balanceDue <= 0 && clientBill > 0,
+    // A trade bill cleared by a credit note is not stamped Paid (cancelled job).
+    isPaid: balanceDue <= 0 && clientBill > 0 && !(tradeWords && owed.credited > 0 && paidAmount < clientBill),
     status: prettyEnum(job.status),
     currency,
     // Invoice terms, not the quotation wording stored in Branding: payment,
