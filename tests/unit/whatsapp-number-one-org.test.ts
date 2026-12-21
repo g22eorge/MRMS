@@ -24,6 +24,8 @@ const config = (phoneNumberId: string) => ({
 });
 
 beforeAll(async () => {
+  // Keys are sealed on save (lib/crypto/secret-box.ts), which needs the server's secret.
+  process.env.BETTER_AUTH_SECRET ??= "test-only-secret-for-sealed-keys-0123456789";
   const db = await setupTestDb();
   first = (await createOrg(db, "wa-one")).id;
   second = (await createOrg(db, "wa-two")).id;

@@ -67,7 +67,9 @@ describe("forgotten passwords", () => {
 
 describe("the server's safety nets", () => {
   it("can copy each backup off the server", () => {
-    expect(read("scripts/pg-backup.sh")).toContain('rclone copy --no-traverse "$target" "$BACKUP_REMOTE"');
+    // The upload is the dump, or its encrypted copy when BACKUP_AGE_RECIPIENT is set (owner, 2026-12-21).
+    expect(read("scripts/pg-backup.sh")).toContain('rclone copy --no-traverse "$upload" "$BACKUP_REMOTE"');
+    expect(read("scripts/pg-backup.sh")).toContain('age -r "$BACKUP_AGE_RECIPIENT"');
     expect(read("Dockerfile")).toContain("apk add --no-cache rclone");
     expect(read("docker-compose.yml")).toContain("BACKUP_REMOTE: ${BACKUP_REMOTE:-}");
   });
