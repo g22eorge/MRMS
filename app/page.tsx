@@ -20,8 +20,6 @@ import { RepairRequestForm } from "@/components/public/RepairRequestForm";
 import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import { TRADE_TEMPLATES } from "@/lib/trades/templates";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
-import { tradeLook, type IconShape } from "@/lib/trades/look";
-import { TradeIcon } from "@/components/trades/TradeIcon";
 import "./landing.css";
 
 // Reads the live session and request headers; never prerender.
@@ -144,114 +142,109 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // ── Module definitions ─────────────────────────────────────────────────────────
-// One neutral card style across the board — the palette is intentionally
-// black/white with a single gold accent, so nothing reads as a rainbow demo.
+// One neutral line style across the board: black and white with a single gold
+// accent, so nothing reads as a rainbow demo.
+
+const ICON = "h-5 w-5";
 
 const MODULES = [
   {
-    group: "Jobs & Work Orders",
-    blurb: "Every job tracked from booking to handover, in your trade's own stages.",
+    group: "Jobs",
+    blurb: "Book a job in, move it through your trade's stages and see who is working on what.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
       </svg>
     ),
-    items: ["Work Orders & Job Tracking", "Booking & Intake", "Site Visits & Scheduling", "Team Dispatch & Payouts", "Complaints Handling"],
   },
   {
-    group: "Stock & Supply",
-    blurb: "Know what you hold and what to reorder.",
+    group: "Stock and suppliers",
+    blurb: "What is on the shelf, what is running low, and what you still owe the supplier.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
         <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
       </svg>
     ),
-    items: ["Inventory Item Levels", "Purchase Orders", "Goods Received", "Supplier Bills", "Stock Counts & Transfers"],
   },
   {
-    group: "Customers & Sales",
-    blurb: "Sell, chase leads, and keep clients close.",
+    group: "Clients and the till",
+    blurb: "Sell at the counter, keep each client's history, and follow up the people who asked for a price.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
         <circle cx="9" cy="7" r="4" />
         <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
       </svg>
     ),
-    items: ["Client Directory", "Point of Sale (POS)", "Sales CRM & Leads", "Sales Visits", "Campaigns & Outreach"],
   },
   {
     group: "Documents",
-    blurb: "Branded quotes, invoices, and receipts.",
+    blurb: "Quotations, invoices, receipts and delivery notes with your own name and logo on them.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
         <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
       </svg>
     ),
-    items: ["Job Cards", "Invoices & Receipts", "Quotations", "Delivery Notes", "Credit Notes & Refunds"],
   },
   {
-    group: "Finance",
-    blurb: "See profit, cash, and who owes you.",
+    group: "Money",
+    blurb: "Expenses, bank and mobile money, profit for the month, and who owes you.",
+    // A ledger, not a dollar sign: the amounts here are shillings.
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
-        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
+        <path d="M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21Z" />
+        <path d="M9 8h6M9 12h6M9 16h3" />
       </svg>
     ),
-    items: ["Expenses & Bank", "P&L, Balance Sheet", "Cash Flow Statements", "Aged Receivables"],
   },
   {
-    group: "Reports & Analytics",
-    blurb: "Turn daily activity into decisions.",
+    group: "Reports",
+    blurb: "Takings by day and month, stock value, client statements and how each person is doing.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M3 3v18h18" />
         <path d="m19 9-5 5-4-4-3 3" />
       </svg>
     ),
-    items: ["Team Performance", "Operations Dashboard", "Inventory Value Report", "Customer Statements", "Revenue Analytics"],
   },
   {
-    group: "Communications",
-    blurb: "Reach clients on WhatsApp automatically.",
+    group: "Messages",
+    blurb: "Job updates and reminders reach your clients on WhatsApp once you connect it.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
       </svg>
     ),
-    items: ["WhatsApp Notifications", "Message Templates", "Meta Business Integration", "Delivery Outbox", "Status Alerts"],
   },
   {
-    group: "Client Portal",
-    blurb: "Your customers follow their jobs and get updates themselves.",
+    group: "Client portal",
+    blurb: "Your clients follow their own jobs and download their receipts.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <rect x="3" y="4" width="18" height="14" rx="2" />
         <path d="M3 8h18" />
         <circle cx="12" cy="12.4" r="1.6" />
         <path d="M9.2 15.8a2.8 2.8 0 0 1 5.6 0" />
       </svg>
     ),
-    items: ["Live Job Tracking", "Online Service Requests", "Receipts & Documents", "Status Notifications", "Secure Client Login"],
   },
   {
-    group: "Security & Admin",
-    blurb: "Right access per role, fully audited.",
+    group: "Staff and access",
+    blurb: "Choose what each person can see. A cashier does not need the profit figures.",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden>
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
       </svg>
     ),
-    items: ["15 Role-Based Access Levels", "Full Audit Trail", "User Management", "Data Heal & Diagnostics"],
   },
 ];
 
 /**
- * The trades a business can pick at sign up (lib/trades/templates), each with
- * its own stages and look (lib/trades/look). Read from the templates, so the
- * page never offers a trade the app does not have.
+ * The trades a business can pick at sign up (lib/trades/templates), named and
+ * staged from the templates, so the page never offers a trade the app does
+ * not have.
  */
 const SHORT_TRADE_NAME: Record<string, string> = {
   repair: "Phone and computer repair",
@@ -266,26 +259,51 @@ const SHORT_TRADE_NAME: Record<string, string> = {
   clearing: "Clearing and forwarding",
 };
 const REPAIR_FLOW = ["Received", "Diagnosing", "Awaiting approval", "In repair", "Ready for pickup", "Collected"];
-const WRENCH: readonly IconShape[] = [
-  { el: "path", d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" },
-];
-const shownTrades = (live: readonly { key: string }[]) => TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key] && (t.key === "repair" || live.some((l) => l.key === t.key))).map((t) => {
-  const look = tradeLook(t.key);
-  const flow = t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW;
-  // Long flows show their start and their end: the middle is the trade's own.
-  const shown = flow.length > 5 ? [...flow.slice(0, 4), flow[flow.length - 1]] : flow;
-  return {
-    key: t.key,
-    name: SHORT_TRADE_NAME[t.key],
-    accent: look?.accent ?? "#C9A227",
-    icon: look?.icon ?? WRENCH,
-    flow: shown,
-    more: flow.length - shown.length,
-    words: `${t.words.items}, ${t.words.workers}`,
-  };
-});
+const shownTrades = (live: readonly { key: string }[]) => TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key] && (t.key === "repair" || live.some((l) => l.key === t.key))).map((t) => ({
+  key: t.key,
+  name: SHORT_TRADE_NAME[t.key],
+  flow: t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW,
+}));
 
-// ── Pricing — mirrors the in-app billing plans (lib/pesapal, lib/plan-limits) ──
+/**
+ * One trade shown in depth: a made up job partway through that trade's own
+ * stages. The details are an example and the page says so; the stage names,
+ * and what the client reads at each, come from the template.
+ */
+const TRADE_EXAMPLES: Record<string, { title: string; facts: ReadonlyArray<readonly [string, string]>; at: string }> = {
+  garage: {
+    title: "Rear door dent and respray",
+    facts: [["Make", "Toyota"], ["Model", "Premio"], ["Colour", "Silver"], ["Quote approved", "UGX 850,000"]],
+    at: "paint",
+  },
+  tailoring: {
+    title: "Kanzu and coat for a wedding",
+    facts: [["Garment", "Kanzu and coat"], ["Fabric", "Client's own"], ["Occasion date", "Saturday"], ["Deposit paid", "UGX 120,000"]],
+    at: "fitting",
+  },
+};
+
+function tradeInDepth(live: readonly { key: string }[]) {
+  const pick =
+    ["garage", "tailoring"].map((k) => live.find((l) => l.key === k)).find(Boolean) ??
+    live.find((l) => l.key !== "repair");
+  const template = pick ? TRADE_TEMPLATES.find((t) => t.key === pick.key && t.stages) : undefined;
+  if (!template?.stages) return null;
+  const example = TRADE_EXAMPLES[template.key];
+  const stages = template.stages;
+  const atIndex = Math.max(0, stages.findIndex((s) => s.key === (example?.at ?? stages.find((st) => st.phase === "IN_REPAIR")?.key)));
+  return {
+    key: template.key,
+    name: SHORT_TRADE_NAME[template.key] ?? template.name,
+    item: template.words.item,
+    worker: template.words.worker,
+    example,
+    stages,
+    atIndex,
+  };
+}
+
+// ── Pricing: mirrors the in-app billing plans (lib/pesapal, lib/plan-limits) ──
 // Display names use the branded Duukar ladder; internal billing keys stay
 // STARTER/STANDARD/GROWTH/PREMIUM/ENTERPRISE. Names come from the one label
 // table and prices from the reader checkout uses, so neither can drift.
@@ -299,7 +317,7 @@ const pricingFor = (prices: Record<string, number>): Array<{
   tagline: string;
   inherits?: string;
   features: string[];
-  popular?: boolean;
+  free?: boolean;
   cta: string;
   href: string;
   external?: boolean;
@@ -307,14 +325,15 @@ const pricingFor = (prices: Record<string, number>): Array<{
   {
     name: planLabel("STARTER"),
     price: null,
-    tagline: "Everything to get started",
+    free: true,
+    tagline: "For trying it out, or a shop of two",
     cta: "Start free",
     href: "/register",
-    features: ["2 team members", `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs / month`, `${PLAN_LIMITS.STARTER.maxDocumentsPerMonth} quotations and invoices / month`, "Reports and complaints", "1 branch"],
+    features: ["2 team members", `${PLAN_LIMITS.STARTER.maxJobsPerMonth} jobs a month`, `${PLAN_LIMITS.STARTER.maxDocumentsPerMonth} quotations and invoices a month`, "Reports and complaints", "1 branch"],
   },
   // This block held its own formatted strings, so
   // the public site advertised one ladder while checkout charged another the
-  // moment the table changed — the same drift as the two price tables that made
+  // moment the table changed: the same drift as the two price tables that made
   // every payment fail, now on the page a prospect reads before they trust you.
   {
     name: planLabel("STANDARD"),
@@ -322,20 +341,19 @@ const pricingFor = (prices: Record<string, number>): Array<{
     yearly: prices.STANDARD ? priceForCycle(prices.STANDARD, "YEARLY").toLocaleString("en-US") : null,
     tagline: "For a growing business",
     inherits: planLabel("STARTER"),
-    cta: "Get started",
+    cta: `Choose ${planLabel("STANDARD")}`,
     href: "/register",
-    features: ["5 team members", "100 jobs / month", "Unlimited quotations and invoices", "100 inventory items", "Team invite links"],
+    features: ["5 team members", "100 jobs a month", "Unlimited quotations and invoices", "100 inventory items", "Team invite links"],
   },
   {
     name: planLabel("GROWTH"),
     price: prices.GROWTH?.toLocaleString("en-US") ?? null,
     yearly: prices.GROWTH ? priceForCycle(prices.GROWTH, "YEARLY").toLocaleString("en-US") : null,
-    tagline: "Best for most teams",
+    tagline: "For a shop with a second branch",
     inherits: planLabel("STANDARD"),
-    popular: true,
-    cta: "Get started",
+    cta: `Choose ${planLabel("GROWTH")}`,
     href: "/register",
-    features: ["15 team members", "500 jobs / month", "3 branches", "Custom branding"],
+    features: ["15 team members", "500 jobs a month", "3 branches", "Custom branding"],
   },
   {
     name: planLabel("PREMIUM"),
@@ -343,21 +361,21 @@ const pricingFor = (prices: Record<string, number>): Array<{
     yearly: prices.PREMIUM ? priceForCycle(prices.PREMIUM, "YEARLY").toLocaleString("en-US") : null,
     tagline: "For busy operations",
     inherits: planLabel("GROWTH"),
-    cta: "Get started",
+    cta: `Choose ${planLabel("PREMIUM")}`,
     href: "/register",
-    features: ["30 team members", "2,000 jobs / month", "1,000 inventory items", "8 branches"],
+    features: ["30 team members", "2,000 jobs a month", "1,000 inventory items", "8 branches"],
   },
   {
     name: planLabel("ENTERPRISE"),
     price: prices.ENTERPRISE?.toLocaleString("en-US") ?? null,
     yearly: prices.ENTERPRISE ? priceForCycle(prices.ENTERPRISE, "YEARLY").toLocaleString("en-US") : null,
     priceFrom: true,
-    tagline: "Unlimited scale",
+    tagline: "For large operations",
     inherits: planLabel("PREMIUM"),
-    cta: "Talk to sales",
+    cta: "Ask us on WhatsApp",
     href: "https://wa.me/256772006344?text=Hi%2C%20I%27m%20interested%20in%20the%20Duukar%20ProMax%20plan.",
     external: true,
-    features: ["Unlimited team & jobs", "Unlimited inventory", "Unlimited branches", "Priority support"],
+    features: ["Unlimited team and jobs", "Unlimited inventory", "Unlimited branches", "Priority support"],
   },
 ];
 
@@ -380,6 +398,9 @@ const PROBLEMS = [
     answer: "Each sale, payment and expense is recorded as it happens, so the till has something to be checked against.",
   },
 ];
+
+/** Where the business behind Duukar is. One copy, for the page and its footer. */
+const SHOP_ADDRESS = "Shop L28, Nalubega Complex, Bombo Road, Kampala";
 
 // WhatsApp SVG path shared across multiple links
 const WA_PATH = "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
@@ -406,76 +427,72 @@ function TalkToSales({ onNight = false }: { onNight?: boolean }) {
 async function PricingPlans() {
   const PRICING = pricingFor(await getEffectivePlanPrices());
   return (
-    <div className="dl-section__grid">
-      <div>
-        <h2>One system. A plan for every size.</h2>
-        <p className="dl-section__intro">
-          Start on <b>Duukar</b> free — no card needed. Move up only when you
-          outgrow it. Amounts in UGX per month, or pay for a year and get two months free.
-        </p>
+    <div>
+      <h2>What it costs</h2>
+      <p className="dl-section__intro">
+        Start on <b>Duukar</b> for free, with no card. Move up when the business outgrows it. Prices are in UGX a month,
+        or pay for a year and get {12 - YEARLY_MONTHS_CHARGED} months free.
+      </p>
 
-        <div className="dl-section__body dl-plans">
-          {PRICING.map((p) => (
-            <div key={p.name} className={`dl-plan ${p.popular ? "dl-plan--popular" : ""}`}>
-              {p.popular && <span className="dl-plan__flag">Most popular</span>}
-              <p className="dl-plan__name">{p.name}</p>
-              <p className="dl-plan__tagline">{p.tagline}</p>
+      <div className="dl-section__body dl-plans">
+        {PRICING.map((p) => (
+          <div key={p.name} className={`dl-plan ${p.free ? "dl-plan--free" : ""}`}>
+            <p className="dl-plan__name">{p.name}</p>
+            <p className="dl-plan__tagline">{p.tagline}</p>
 
-              <div className="dl-plan__price">
-                {p.price === null ? (
-                  <span className="dl-plan__amount">Free</span>
-                ) : (
-                  <>
-                    {/* "From" takes UGX's place: both do not fit a card in the five-across layout. */}
-                    <span className="dl-plan__unit">{p.priceFrom ? "From" : "UGX"}</span>
-                    <span className="dl-plan__amount">{p.price}</span>
-                    <span className="dl-plan__unit">/mo</span>
-                  </>
-                )}
-              </div>
-              {p.yearly && (
-                <p className="dl-plan__yearly">
-                  or UGX {p.yearly} a year, {12 - YEARLY_MONTHS_CHARGED} months free
-                </p>
+            <div className="dl-plan__price">
+              {p.price === null ? (
+                <span className="dl-plan__amount">Free</span>
+              ) : (
+                <>
+                  {/* "From" takes UGX's place: both do not fit a card in the five-across layout. */}
+                  <span className="dl-plan__unit">{p.priceFrom ? "From" : "UGX"}</span>
+                  <span className="dl-plan__amount">{p.price}</span>
+                  <span className="dl-plan__unit">/mo</span>
+                </>
               )}
-
-              <div className="dl-plan__rule" />
-
-              {p.inherits && (
-                <p className="dl-plan__inherits">
-                  Everything in <b>{p.inherits}</b>, plus:
-                </p>
-              )}
-              <ul className="dl-plan__features">
-                {p.features.map((f) => (
-                  <li key={f}>
-                    <Check />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="dl-plan__cta">
-                {p.external ? (
-                  <a href={p.href} target="_blank" rel="noreferrer" className="dl-btn dl-btn--quiet dl-btn--small dl-btn--block">
-                    {p.cta}
-                  </a>
-                ) : (
-                  <Link href={p.href} className={`dl-btn dl-btn--small dl-btn--block ${p.popular ? "" : "dl-btn--quiet"}`}>
-                    {p.cta}
-                  </Link>
-                )}
-              </div>
             </div>
-          ))}
-        </div>
+            {p.yearly && (
+              <p className="dl-plan__yearly">
+                or UGX {p.yearly} a year, {12 - YEARLY_MONTHS_CHARGED} months free
+              </p>
+            )}
 
-        <p className="dl-plans__note">
-          The free plan covers jobs, quotations, invoices, reports and complaints. Stock and sales start on {planLabel("STANDARD")},
-          the till on {planLabel("GROWTH")}. Cancel anytime.
-        </p>
+            <div className="dl-plan__rule" />
+
+            {p.inherits && (
+              <p className="dl-plan__inherits">
+                Everything in <b>{p.inherits}</b>, plus:
+              </p>
+            )}
+            <ul className="dl-plan__features">
+              {p.features.map((f) => (
+                <li key={f}>
+                  <Check />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="dl-plan__cta">
+              {p.external ? (
+                <a href={p.href} target="_blank" rel="noreferrer" className="dl-btn dl-btn--quiet dl-btn--small dl-btn--block">
+                  {p.cta}
+                </a>
+              ) : (
+                <Link href={p.href} className={`dl-btn dl-btn--small dl-btn--block ${p.free ? "" : "dl-btn--quiet"}`}>
+                  {p.cta}
+                </Link>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
-      <p className="dl-section__name">Pricing</p>
+
+      <p className="dl-plans__note">
+        The free plan covers jobs, quotations, invoices, reports and complaints. Stock and sales start on {planLabel("STANDARD")},
+        the till on {planLabel("GROWTH")}. Cancel anytime.
+      </p>
     </div>
   );
 }
@@ -486,15 +503,16 @@ async function PricingPlans() {
  * Light, like the app a visitor meets after signing up, and it shows that app:
  * the pictures are screenshots of the real screens on the demo data
  * (public/landing/, taken from the seed, never from a customer's records).
- * The drawn dashboard, phone and portal that stood here carried figures
- * nobody had measured. Styles are app/landing.css, scoped to this
- * page so the app's own system is untouched.
+ * Styles are app/landing.css, scoped to this page so the app's own system is
+ * untouched. No section carries a label of its own: the headline names it.
  */
 function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: boolean }[] }) {
   // Trades beyond repair show only once they are Live; until then the page
   // reads as it did.
   const many = live.length > 0;
   const trades = shownTrades(live);
+  const deep = many ? tradeInDepth(live) : null;
+  const otherTrades = trades.filter((t) => t.key !== deep?.key);
   const typedTrades = live.some((t) => t.custom);
   return (
     <main className="duuka-landing">
@@ -504,10 +522,10 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
           <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={237} height={29} priority style={{ width: 237, height: 29 }} />
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
-              Start Free
+              Start free
             </Link>
             <Link href="/login" className="dl-btn dl-btn--quiet dl-btn--small">
-              Login
+              Sign in
             </Link>
           </div>
         </div>
@@ -517,7 +535,6 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
         <div>
           {many ? (
             <>
-              <p className="dl-hero__kicker">For every trade that takes on jobs</p>
               <h1>Run every job and every shilling in one place.</h1>
               <p className="dl-hero__lead">
                 Garages, printers, tailors, installers, repair shops and more. Each trade gets its own stages, words and documents,
@@ -534,7 +551,7 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
           )}
           <div className="dl-actions">
             <Link href="/register" className="dl-btn">
-              Create Workspace
+              Create workspace
             </Link>
             <TalkToSales />
           </div>
@@ -552,7 +569,7 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
 
       <section className="dl-container">
         <div className="dl-covers">
-          <p className="dl-covers__claim">One system for your whole business</p>
+          <p className="dl-covers__claim">Jobs, the till, stock and the books, together</p>
           <ul className="dl-chips">
             {["Jobs", "POS", "Inventory", "CRM", "Invoicing", "Finance", "Comms"].map((c) => (
               <li key={c}>{c}</li>
@@ -560,261 +577,223 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
           </ul>
           <p className="dl-small dl-muted">
             {many
-              ? "Built for workshops, studios, service centres, installers, agents, retail shops and wholesalers. Any team that takes on jobs, sells or stocks."
-              : "Built for retail shops, service centres, wholesalers, clinics, workshops — any team that sells, stocks, or serves."}
+              ? "For workshops, studios, service centres, installers, agents, retail shops and wholesalers. Any team that takes on jobs, sells or stocks."
+              : "For retail shops, service centres, wholesalers, clinics and workshops. Any team that sells, stocks or serves."}
           </p>
         </div>
       </section>
 
-      {/* ── Trades: each Live one with its own stages, read from the templates ── */}
-      {many ? (
+      {/* ── Trades: one shown in depth, the rest named, all read from the templates ── */}
+      {deep ? (
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div>
-            <h2>Pick your trade. Duukar speaks it.</h2>
-            <p className="dl-section__intro">
-              Choose your trade when you sign up. Your jobs move through that trade&apos;s own stages, your team and clients see
-              its own words, and modules that do not fit it stay out of the way. Sales, stock, invoices and finance work the
-              same for everyone.
+        <h2>A garage does not work like a tailor</h2>
+        <p className="dl-section__intro">
+          Pick your trade when you sign up. Jobs then move through that trade&apos;s own stages, in the words your team and
+          your clients use. Sales, stock, invoices and the books work the same for everyone.
+        </p>
+
+        <div className="dl-section__body dl-deep">
+          <div className="dl-deep__card">
+            <p className="dl-small dl-muted">{deep.name}: an example {deep.item}, not a real client&apos;s</p>
+            {deep.example ? (
+              <>
+                <p className="dl-deep__title">{deep.example.title}</p>
+                <dl className="dl-deep__facts">
+                  {deep.example.facts.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            ) : null}
+            <p className="dl-deep__now">
+              Your {deep.worker} sees <b>{deep.stages[deep.atIndex].label}</b>. The client&apos;s link says{" "}
+              <b>{deep.stages[deep.atIndex].clientLabel}</b>.
             </p>
-            <ul className="dl-section__body dl-trades">
-              {trades.map((t) => (
-                <li key={t.key} className="dl-trade" style={{ ["--dl-trade" as string]: t.accent }}>
-                  <span className="dl-trade__icon"><TradeIcon shapes={t.icon} size={22} /></span>
-                  <p className="dl-trade__name">{t.name}</p>
-                  <ol className="dl-trade__flow" aria-label={`${t.name} stages`}>
-                    {t.flow.map((st, i) => (
-                      <li key={`${st}-${i}`}>{st}</li>
-                    ))}
-                  </ol>
-                  {t.more > 0 ? <p className="dl-trade__more">and {t.more} more {t.more === 1 ? "stage" : "stages"} in between</p> : null}
-                </li>
-              ))}
-              {typedTrades ? (
-              <li className="dl-trade dl-trade--own">
-                <span className="dl-trade__icon"><TradeIcon shapes={[{ el: "path", d: "M12 5v14M5 12h14" }]} size={22} /></span>
-                <p className="dl-trade__name">Your trade is not listed?</p>
-                <p className="dl-trade__text">
-                  Type it at sign up. Ask Duukar drafts the words your trade uses, you set your own stages, and it gets
-                  sharper as businesses like yours use it.
-                </p>
-              </li>
-              ) : null}
-            </ul>
-            <div className="dl-actions">
-              <Link href="/register" className="dl-btn">
-                Start free with your trade
-              </Link>
-            </div>
           </div>
-          <p className="dl-section__name">Trades</p>
+          <ol className="dl-deep__stages" aria-label={`${deep.name} stages`}>
+            {deep.stages.map((st, i) => (
+              <li key={st.key} className={i < deep.atIndex ? "is-done" : i === deep.atIndex ? "is-now" : undefined} aria-current={i === deep.atIndex ? "step" : undefined}>
+                <span className="dl-deep__dot" aria-hidden />
+                <span>{st.label}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="dl-others">
+          <p className="dl-others__head">Also set up for</p>
+          <ul>
+            {otherTrades.map((t) => (
+              <li key={t.key}>
+                <b>{t.name}</b>
+                <span>{t.flow.join(", ")}</span>
+              </li>
+            ))}
+            {typedTrades ? (
+              <li>
+                <b>Your trade is not listed?</b>
+                <span>
+                  Type it at sign up. Ask Duukar drafts the words your trade uses, and you set your own stages.
+                </span>
+              </li>
+            ) : null}
+          </ul>
+        </div>
+        <div className="dl-actions">
+          <Link href="/register" className="dl-btn">
+            Start free with your trade
+          </Link>
         </div>
       </section>
       ) : null}
 
       {/* ── The problems it solves, in a shop owner's words ── */}
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div>
-            <h2>Four things that cost a business money</h2>
-            <div className="dl-section__body dl-problems">
-              {PROBLEMS.map((p) => (
-                <div key={p.problem} className="dl-problem">
-                  <h3>{p.problem}</h3>
-                  <p>{p.answer}</p>
-                </div>
-              ))}
+        <h2>Four things that cost a business money</h2>
+        <div className="dl-section__body dl-problems">
+          {PROBLEMS.map((p) => (
+            <div key={p.problem} className="dl-problem">
+              <h3>{p.problem}</h3>
+              <p>{p.answer}</p>
             </div>
-          </div>
-          <p className="dl-section__name">Why Duukar</p>
+          ))}
         </div>
       </section>
 
       {/* ── Ask Duukar: the figures here are an example and say so ── */}
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div className="dl-show">
-            <div>
-              <h2>Ask your business a question</h2>
-              <p className="dl-section__intro">
-                Type it the way you would say it. Duukar answers from your own records and tells you what to do first. Each
-                morning it can also email you yesterday&apos;s money and what to chase.
-              </p>
-              <ul className="dl-ticks">
-                {["How much have I collected today?", "How much am I owed?", "Which jobs are overdue?", "What stock is running low?"].map((q) => (
-                  <li key={q}>
-                    <Check />
-                    <span>{q}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="dl-small dl-muted dl-ask__note">Uses AI. Your clients&apos; details are left out.</p>
-            </div>
-            <figure className="dl-ask">
-              <figcaption className="dl-small dl-muted">An example, not a real shop&apos;s figures</figcaption>
-              <p className="dl-ask__question">What should I focus on today?</p>
-              <p>Start with the money. Three invoices are overdue, UGX 640,000 in all. Call the oldest one first.</p>
-              <p>Then order phone screens. You have 2 left and your reorder level is 5.</p>
-            </figure>
+        <div className="dl-show">
+          <div>
+            <h2>Ask your business a question</h2>
+            <p className="dl-section__intro">
+              Type it the way you would say it. Duukar answers from your own records and tells you what to do first. Each
+              morning it can also email you yesterday&apos;s money and what to chase.
+            </p>
+            <ul className="dl-ticks">
+              {["How much have I collected today?", "How much am I owed?", "Which jobs are overdue?", "What stock is running low?"].map((q) => (
+                <li key={q}>
+                  <Check />
+                  <span>{q}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="dl-small dl-muted dl-ask__note">Uses AI. Your clients&apos; details are left out.</p>
           </div>
-          <p className="dl-section__name">Ask Duukar</p>
+          <figure className="dl-ask">
+            <figcaption className="dl-small dl-muted">An example, not a real shop&apos;s figures</figcaption>
+            <p className="dl-ask__question">What should I focus on today?</p>
+            <p>Start with the money. Three invoices are overdue, UGX 640,000 in all. Call the oldest one first.</p>
+            <p>Then order phone screens. You have 2 left and your reorder level is 5.</p>
+          </figure>
         </div>
       </section>
 
-      {/* ── Reliability: what is promised, said as a promise ── */}
       <section className="dl-container dl-section">
-        <div className="dl-facts">
-          {[
-            { v: "99.9%", l: "Uptime target", d: "Always-on cloud hosting" },
-            { v: "Encrypted", l: "Data & connections", d: "Private by default" },
-            { v: "Backups", l: "Automatic", d: "Your work stays safe" },
-            { v: "Audit trail", l: "Every action logged", d: "15 role-based access levels" },
-          ].map((t) => (
-            <div key={t.l} className="dl-fact">
-              <p className="dl-fact__value">{t.v}</p>
-              <p className="dl-fact__label">{t.l}</p>
-              <p className="dl-fact__detail">{t.d}</p>
+        <h2>From the counter to the books</h2>
+        <p className="dl-section__intro">Start with jobs and invoices. Switch on stock, the till and the accounts when you need them.</p>
+        <div className="dl-section__body dl-suite">
+          {MODULES.map((mod) => (
+            <div key={mod.group} className="dl-part">
+              <div className="dl-part__icon">{mod.icon}</div>
+              <p className="dl-part__name">{mod.group}</p>
+              <p className="dl-part__blurb">{mod.blurb}</p>
             </div>
           ))}
-        </div>
-        <p className="dl-facts__note">
-          Runs on managed cloud infrastructure with automatic backups and encrypted connections. Uptime shown is our
-          target service availability.
-        </p>
-      </section>
-
-      <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div>
-            <h2>Everything your business needs to operate daily</h2>
-            <p className="dl-section__intro">Start with the modules you need, then expand into full operations, finance, reporting, and communications.</p>
-            <div className="dl-section__body dl-suite">
-              {MODULES.map((mod) => (
-                <div key={mod.group} className="dl-part">
-                  <div className="dl-part__icon">{mod.icon}</div>
-                  <p className="dl-part__name">{mod.group}</p>
-                  <p className="dl-part__blurb">{mod.blurb}</p>
-                  <p className="dl-part__count">{mod.items.length} tools</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <p className="dl-section__name">Product Suite</p>
         </div>
       </section>
 
       {/* ── Mobile app ── */}
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div className="dl-show dl-show--phone">
-            <div className="dl-phone">
-              <Image
-                src={phoneShot}
-                sizes="300px"
-                alt="The Duukar dashboard on a phone: revenue today, quick actions and jobs that need action"
-              />
-            </div>
-            <div>
-              <h2>Run your business from your pocket</h2>
-              <p className="dl-section__intro">
-                Works on any Android or iOS device — sell, invoice, and check your numbers on the go. Everything syncs in
-                real time, so the shop and the field always see the same figures.
-              </p>
-              <ul className="dl-ticks">
-                {[
-                  "Works on any Android or iOS device",
-                  "Record a sale in seconds",
-                  "Create invoices & receipts on the go",
-                  "Real-time sync — no exports",
-                ].map((f) => (
-                  <li key={f}>
-                    <Check />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="dl-actions">
-                <Link href="/register" className="dl-btn">
-                  Start free
-                </Link>
-                <span className="dl-small dl-muted">Install straight from your phone&apos;s browser — no download needed.</span>
-              </div>
+        <div className="dl-show dl-show--phone">
+          <div className="dl-phone">
+            <Image
+              src={phoneShot}
+              sizes="300px"
+              alt="The Duukar dashboard on a phone: revenue today, quick actions and jobs that need action"
+            />
+          </div>
+          <div>
+            <h2>Check the shop from the taxi home</h2>
+            <p className="dl-section__intro">
+              Duukar runs in your phone&apos;s browser and installs like an app on Android or iPhone. Record a sale, send an
+              invoice or see today&apos;s takings wherever you are. The counter and your phone show the same figures.
+            </p>
+            <ul className="dl-ticks">
+              {[
+                "Works on Android and iPhone",
+                "Record a sale in seconds",
+                "Send invoices and receipts from your phone",
+                "The same figures everywhere, no exports",
+              ].map((f) => (
+                <li key={f}>
+                  <Check />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="dl-actions">
+              <Link href="/register" className="dl-btn">
+                Start free
+              </Link>
+              <span className="dl-small dl-muted">Install it from your phone&apos;s browser. Nothing to download from a store.</span>
             </div>
           </div>
-          <p className="dl-section__name">Mobile</p>
         </div>
       </section>
 
       {/* ── Client Portal ── */}
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div className="dl-show">
-            <div>
-              <h2>Give your customers their own window</h2>
-              <p className="dl-section__intro">
-                Every client gets a secure login to follow their jobs stage by stage, send new requests, approve quotes and
-                proofs, and download their receipts and invoices, so your team fields fewer &ldquo;is it ready yet?&rdquo; calls.
-              </p>
-              <ul className="dl-ticks">
-                {[
-                  "Live job tracking in your trade's stages",
-                  "Send service requests online",
-                  "Receipts, invoices & quotes",
-                  "Automatic status updates",
-                ].map((f) => (
-                  <li key={f}>
-                    <Check />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="dl-actions">
-                <Link href="/register" className="dl-btn">
-                  Start free
-                </Link>
-                <span className="dl-small dl-muted">Your customers sign in from any browser — nothing to install.</span>
-              </div>
-            </div>
-            <div className="dl-shot dl-shot--column">
-              <Image
-                src={portalShot}
-                sizes="(min-width: 64rem) 960px, 170vw"
-                alt="The client portal: a customer's jobs, the balance due and their recent work with a status on each"
-              />
+        <div className="dl-show">
+          <div>
+            <h2>Fewer calls asking if the job is ready</h2>
+            <p className="dl-section__intro">
+              Each client can sign in to follow their jobs stage by stage, send new requests, approve quotes and proofs, and
+              download their receipts and invoices.
+            </p>
+            <ul className="dl-ticks">
+              {[
+                "Each job in your trade's stages",
+                "Service requests sent online",
+                "Receipts, invoices and quotes",
+                "Status updates without you typing them",
+              ].map((f) => (
+                <li key={f}>
+                  <Check />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="dl-actions">
+              <Link href="/register" className="dl-btn">
+                Start free
+              </Link>
+              <span className="dl-small dl-muted">Your clients sign in from any browser. Nothing to install.</span>
             </div>
           </div>
-          <p className="dl-section__name">Client Portal</p>
+          <div className="dl-shot dl-shot--column">
+            <Image
+              src={portalShot}
+              sizes="(min-width: 64rem) 960px, 170vw"
+              alt="The client portal: a customer's jobs, the balance due and their recent work with a status on each"
+            />
+          </div>
         </div>
       </section>
 
       {/* ── Who makes it ── */}
       <section className="dl-container dl-section">
-        <div className="dl-section__grid">
-          <div>
-            {many ? (
-              <>
-                <h2>Proven in a working shop, made for every trade</h2>
-                <p className="dl-section__intro">
-                  Duukar is made in Kampala by people who run a service business here. We book in jobs, sell at the counter and
-                  send invoices on it every day. That same engine now carries each trade in its own words, so a garage, a print
-                  studio or a tailor works the way their trade really works.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2>We run our own repair shop on it</h2>
-                <p className="dl-section__intro">
-                  Duukar is made in Kampala by people who run a device repair shop here. We book in repairs, sell at the counter
-                  and send invoices on it every day, so it is built around how a shop really works.
-                </p>
-              </>
-            )}
-            <div className="dl-actions">
-              <TalkToSales />
-              <span className="dl-small dl-muted">Ask us anything. We will help you set it up.</span>
-            </div>
-          </div>
-          <p className="dl-section__name">Who we are</p>
+        <h2>Made at a shop in Nalubega Complex</h2>
+        <p className="dl-section__intro">
+          Duukar is made by Eagle Info Solutions, a computer and phone repair and supply shop at {SHOP_ADDRESS}. We book in
+          jobs, sell at the counter and send our invoices on it every day.
+          {many ? " The same system now carries each trade in its own words." : " It is built around how a shop really works."}
+        </p>
+        <div className="dl-actions">
+          <TalkToSales />
+          <span className="dl-small dl-muted">Ask us anything. We will help you set it up.</span>
         </div>
       </section>
 
@@ -826,13 +805,13 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
       {/* ── Closing call to action ── */}
       <section className="dl-close">
         <div className="dl-container">
-          <h2>Ready to run your business this way?</h2>
+          <h2>Close the day knowing what came in.</h2>
           <p className="dl-close__lead">
-            Start free in minutes — or talk to us about setup, migration, and training.
+            Start free today. If you want help moving your records over or training your team, message us.
           </p>
           <div className="dl-actions">
             <Link href="/register" className="dl-btn">
-              Create Workspace
+              Create workspace
             </Link>
             <TalkToSales onNight />
           </div>
@@ -841,6 +820,14 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
           </p>
         </div>
       </section>
+
+      <footer className="dl-container dl-foot">
+        <p>&copy; {new Date().getFullYear()} Duukar. {SHOP_ADDRESS}.</p>
+        <p>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+        </p>
+      </footer>
     </main>
   );
 }
