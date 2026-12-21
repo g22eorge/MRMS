@@ -1,5 +1,5 @@
 /* Hallmark · shape: kept · genre: modern-minimal · theme: brand · redesign: full · copy: verbatim
- * paper: oklch(96.4% 0.006 85) · accent: oklch(72% 0.14 90) · display: DM Serif Display · body: Manrope · hero: Stage · nav: edge-aligned, the logo and two actions · footer: kept (none) · signature: the real dashboard, on demo data, in the hero
+ * paper: oklch(96.4% 0.006 85) · accent: oklch(72% 0.14 90) · display: DM Serif Display · body: Manrope · hero: Stage · nav: edge-aligned, the logo and two actions · footer: the address, one line · signature: the real dashboard, on demo data, in the hero
  * axes: light/high-contrast-serif/warm · posture: Stage · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P3 H4 E4 S4 R4 V3 · weakest: P, the order and every word were kept at the owner's request; the argument is carried by showing the real product instead of drawings */
 /* Hallmark · dropped barGold · it was the gradient of the drawn revenue chart, which real screenshots replaced */
@@ -157,12 +157,6 @@ html:has(.duuka-landing) body {
   line-height: 1.45;
   color: var(--dl-ink-2);
 }
-.dl-hero__kicker {
-  margin-bottom: 14px;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--dl-accent-ink);
-}
 .dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
 /* On a phone the two buttons wrapped to two lines at two different widths;
    stacked full width they line up with the text above. */
@@ -200,78 +194,65 @@ html:has(.duuka-landing) body {
   font-weight: 600;
 }
 
-/* ── Sections: the name of the part in the margin, the part beside it ── */
+/* ── Sections: the headline names the part; no label beside it ── */
 .dl-section { padding-top: var(--dl-section); }
-.dl-section__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px var(--dl-gap); }
-@media (min-width: 64rem) {
-  .dl-section__grid { grid-template-columns: minmax(0, 2fr) minmax(0, 10fr); }
-}
-/* The name follows its part in the source and is set in the margin beside it. */
-.dl-section__name { order: -1; font-size: 0.9375rem; font-weight: 600; color: var(--dl-accent-ink); }
-@media (min-width: 64rem) {
-  .dl-section__name { order: 0; grid-column: 1; grid-row: 1; padding-top: 0.6em; }
-  .dl-section__grid > :first-child { grid-column: 2; grid-row: 1; }
-}
 .dl-section__intro { margin-top: 16px; max-width: 60ch; color: var(--dl-ink-2); }
 .dl-section__body { margin-top: 40px; }
 
-/* ── Trades: one card per trade, its colour as a rule along the top ── */
-.dl-trades {
+/* ── Trades: one shown in depth, the rest as a plain list ── */
+.dl-deep {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  list-style: none;
-  padding: 0;
+  gap: 32px;
+  align-items: start;
 }
-@media (min-width: 40rem) { .dl-trades { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 64rem) { .dl-trades { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.dl-trade {
-  --dl-trade: var(--dl-accent);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
+@media (min-width: 48rem) { .dl-deep { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; } }
+.dl-deep__card {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
   border: 1px solid var(--dl-rule);
-  border-top: 3px solid var(--dl-trade);
   border-radius: var(--dl-radius);
   background: var(--dl-panel);
 }
-.dl-trade--own { border-style: dashed; border-top-style: solid; background: transparent; }
-.dl-trade__icon {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
+.dl-deep__title { font-family: var(--dl-display); font-size: clamp(1.5rem, 1vw + 1rem, 2rem); line-height: 1.15; }
+.dl-deep__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+.dl-deep__facts dt { font-size: 0.8125rem; color: var(--dl-ink-2); }
+.dl-deep__facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dl-deep__now { padding-top: 16px; border-top: 1px solid var(--dl-rule); color: var(--dl-ink-2); }
+.dl-deep__now b { color: var(--dl-ink); }
+.dl-deep__stages { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.dl-deep__stages li {
+  position: relative;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  color: var(--dl-ink);
-  background: color-mix(in srgb, var(--dl-trade) 22%, var(--dl-panel));
-}
-.dl-trade__name { font-weight: 700; font-size: 1.0625rem; }
-.dl-trade__text { color: var(--dl-ink-2); font-size: 0.9375rem; }
-.dl-trade__flow { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
-.dl-trade__flow li {
-  padding: 2px 10px;
-  border: 1px solid var(--dl-rule);
-  border-radius: 999px;
-  font-size: 0.8125rem;
+  gap: 14px;
+  padding: 9px 0;
   color: var(--dl-ink-2);
-  background: var(--dl-paper);
 }
-.dl-trade__more { font-size: 0.8125rem; color: var(--dl-ink-2); }
+/* The line that joins the stages, drawn from each dot down to the next. */
+.dl-deep__stages li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: calc(50% + 7px);
+  height: calc(100% - 14px);
+  width: 2px;
+  background: var(--dl-rule);
+}
+.dl-deep__dot { flex: none; width: 12px; height: 12px; border: 2px solid var(--dl-rule); border-radius: 999px; background: var(--dl-paper); }
+.dl-deep__stages li.is-done { color: var(--dl-ink); }
+.dl-deep__stages li.is-done .dl-deep__dot { border-color: var(--dl-ink); background: var(--dl-ink); }
+.dl-deep__stages li.is-done::after { background: var(--dl-ink); }
+.dl-deep__stages li.is-now { color: var(--dl-ink); font-weight: 700; }
+.dl-deep__stages li.is-now .dl-deep__dot { border-color: var(--dl-accent-deep); background: var(--dl-accent); }
 
-/* ── Reliability: four facts on one rule ── */
-.dl-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--dl-ink);
-}
-@media (min-width: 48rem) { .dl-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.dl-fact { padding: 24px 20px 24px 0; border-bottom: 1px solid var(--dl-rule); }
-.dl-fact__value { font-family: var(--dl-display); font-size: clamp(1.75rem, 1.6vw + 1rem, 2.5rem); line-height: 1.1; }
-.dl-fact__label { margin-top: 8px; font-weight: 700; }
-.dl-fact__detail { margin-top: 2px; font-size: 0.875rem; color: var(--dl-ink-2); }
-.dl-facts__note { margin-top: 16px; max-width: 80ch; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-others { margin-top: 48px; border-top: 1px solid var(--dl-ink); }
+.dl-others__head { padding-top: 16px; font-weight: 700; }
+.dl-others ul { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--dl-gap); margin-top: 8px; }
+@media (min-width: 48rem) { .dl-others ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dl-others li { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--dl-rule); }
+.dl-others li span { font-size: 0.875rem; color: var(--dl-ink-2); }
 
 /* ── Problems: two columns on one rule, like the index below ── */
 .dl-problems {
@@ -304,7 +285,7 @@ html:has(.duuka-landing) body {
 }
 .dl-ask__note { margin-top: 24px; }
 
-/* ── Product suite: nine parts as a ruled index, not nine cards ── */
+/* ── Product suite: the parts as a ruled index, not cards ── */
 .dl-suite {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -320,11 +301,10 @@ html:has(.duuka-landing) body {
   padding: 24px 0;
   border-bottom: 1px solid var(--dl-rule);
 }
-.dl-part__icon { grid-row: span 3; padding-top: 2px; color: var(--dl-ink); }
+.dl-part__icon { grid-row: span 2; padding-top: 2px; color: var(--dl-ink); }
 .dl-part__icon svg { width: 22px; height: 22px; }
 .dl-part__name { font-weight: 700; font-size: 1.0625rem; }
 .dl-part__blurb { color: var(--dl-ink-2); font-size: 0.9375rem; line-height: 1.45; }
-.dl-part__count { margin-top: 4px; font-size: 0.875rem; color: var(--dl-ink-2); font-variant-numeric: tabular-nums; }
 
 /* ── Show and tell: a real screen beside what it does ── */
 .dl-show {
@@ -360,21 +340,12 @@ html:has(.duuka-landing) body {
   flex-direction: column;
   padding: 24px 16px 16px;
   border: 1px solid var(--dl-rule);
-  border-top: 3px solid var(--dl-rule);
   border-radius: var(--dl-radius);
   background: var(--dl-panel);
 }
-.dl-plan--popular { border-color: var(--dl-accent-deep); border-top-color: var(--dl-accent); }
-.dl-plan__flag {
-  align-self: flex-start;
-  margin-bottom: 12px;
-  padding: 2px 12px;
-  border-radius: 999px;
-  background: var(--dl-accent);
-  color: var(--dl-on-accent);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
+/* The free plan is where most people start: it sits on the paper itself, ruled
+   in ink, rather than as one more card in the row. */
+.dl-plan--free { background: transparent; border-color: var(--dl-ink); }
 .dl-plan__name { font-weight: 800; font-size: 1.0625rem; }
 .dl-plan__tagline { margin-top: 2px; font-size: 0.875rem; color: var(--dl-ink-2); }
 .dl-plan__price { display: flex; align-items: baseline; gap: 4px; margin-top: 20px; white-space: nowrap; }
@@ -409,6 +380,100 @@ html:has(.duuka-landing) body {
 .dl-close__mail a { color: var(--dl-night-ink); text-decoration: underline; text-underline-offset: 3px; }
 .dl-close__mail a:hover { text-decoration-thickness: 2px; }
 .dl-close .dl-actions { justify-content: center; }
+
+/* ── Footer: the address, under the close ── */
+.dl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 24px 32px;
+  font-size: 0.875rem;
+  color: var(--dl-ink-2);
+}
+.dl-foot p:last-child { display: flex; gap: 16px; }
+.dl-foot a { text-decoration: underline; text-underline-offset: 3px; }
+.dl-foot a:hover { color: var(--dl-ink); }
+
+/* ── Sign in and sign up: the same paper, faces and buttons as the landing ──
+   The pages wrap themselves in .duuka-landing to get these. Field rules carry
+   two classes so a dark theme left in the visitor's cookie (html.theme-blackgold)
+   cannot turn the boxes dark on light paper. */
+.dl-auth { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
+@media (min-width: 64rem) { .dl-auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.dl-auth__aside { display: none; }
+@media (min-width: 64rem) {
+  .dl-auth__aside {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 48px;
+    padding: 48px;
+    border-right: 1px solid var(--dl-rule);
+  }
+}
+.dl-auth__main { display: flex; align-items: center; justify-content: center; padding: 40px 20px; }
+.dl-auth__box { width: 100%; max-width: 24rem; }
+.dl-auth__mobile-logo { display: flex; justify-content: center; margin-bottom: 32px; }
+@media (min-width: 64rem) { .dl-auth__mobile-logo { display: none; } }
+.duuka-landing .dl-auth h1 { font-size: clamp(2rem, 1.4vw + 1rem, 2.75rem); max-width: 16ch; }
+.duuka-landing .dl-auth h2 { font-size: 2rem; }
+.dl-auth__lead { margin-top: 12px; max-width: 40ch; color: var(--dl-ink-2); }
+.dl-auth__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; margin-top: 32px; border-top: 1px solid var(--dl-ink); }
+.dl-auth__list li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--dl-rule); }
+.dl-auth__list svg { grid-row: span 2; width: 18px; height: 18px; margin-top: 2px; color: var(--dl-ink); }
+.dl-auth__list b { font-size: 0.9375rem; }
+.dl-auth__list span { font-size: 0.8125rem; color: var(--dl-ink-2); }
+.dl-auth__points { display: grid; gap: 10px; margin-top: 28px; }
+.dl-auth__points li { display: flex; gap: 12px; color: var(--dl-ink-2); }
+.dl-auth__credit { font-size: 0.8125rem; color: var(--dl-ink-2); }
+.dl-auth__sub { margin-top: 6px; color: var(--dl-ink-2); font-size: 0.9375rem; }
+
+.dl-form { display: grid; gap: 16px; }
+.dl-field { display: grid; gap: 6px; }
+.dl-label { font-size: 0.875rem; font-weight: 600; color: var(--dl-ink); }
+.duuka-landing .dl-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--dl-rule);
+  border-radius: var(--dl-radius);
+  background: var(--dl-panel);
+  color: var(--dl-ink);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 160ms var(--dl-ease), box-shadow 160ms var(--dl-ease);
+}
+.duuka-landing .dl-input:focus { border-color: var(--dl-accent-deep); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dl-accent) 30%, transparent); }
+.duuka-landing .dl-input--reveal { padding-right: 76px; }
+.dl-input-wrap { position: relative; }
+.dl-reveal {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dl-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dl-reveal:hover { color: var(--dl-ink); }
+.dl-form__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; }
+.dl-check { display: flex; align-items: center; gap: 8px; color: var(--dl-ink-2); cursor: pointer; }
+.dl-check input { width: 16px; height: 16px; accent-color: var(--dl-accent-deep); }
+.dl-link { color: var(--dl-accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.dl-link:hover { color: var(--dl-ink); }
+.dl-back { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 600; color: var(--dl-ink-2); }
+.dl-back:hover { color: var(--dl-ink); }
+.dl-form__note { text-align: center; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-alert { font-size: 0.875rem; color: #B42318; }
+.dl-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.dl-btn:disabled:active { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .dl-btn { transition: none; }

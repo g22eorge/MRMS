@@ -14,7 +14,8 @@
  *   "mark"    the D alone: where there is only room for a square
  *
  * AppLogo      follows the theme
- * AppLogoDark  always the version for dark surfaces (sign-in pages)
+ * AppLogoDark  always the version for dark surfaces
+ * AppLogoLight always the version for light surfaces (sign-in pages)
  */
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -97,4 +98,9 @@ export function AppLogo(props: Props) {
 /** For surfaces that are always dark (auth pages, dark hero panels). */
 export function AppLogoDark(props: Props) {
   return <LogoImage {...props} tone="dark" />;
+}
+
+/** For surfaces that are always light (the sign-in pages, on the landing's paper). */
+export function AppLogoLight(props: Props) {
+  return <LogoImage {...props} tone="light" />;
 }

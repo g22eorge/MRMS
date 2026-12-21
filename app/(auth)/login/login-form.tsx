@@ -100,12 +100,12 @@ export function LoginForm({
   };
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
-      {refusal ? <p role="alert" className="text-sm text-red-400">{refusal}</p> : null}
+    <form ref={formRef} onSubmit={onSubmit} className="dl-form">
+      {refusal ? <p role="alert" className="dl-alert">{refusal}</p> : null}
 
       {/* Email */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="email">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="email">
           Email
         </label>
         <input
@@ -114,28 +114,28 @@ export function LoginForm({
           type="email"
           required
           autoComplete="email"
-          className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+          className="dl-input"
         />
       </div>
 
       {/* Password */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-white/60" htmlFor="password">
+      <div className="dl-field">
+        <label className="dl-label" htmlFor="password">
           Password
         </label>
-        <div className="relative">
+        <div className="dl-input-wrap">
           <input
             id="password"
             name="password"
             type={showPassword ? "text" : "password"}
             required
             autoComplete="current-password"
-            className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-20 text-sm text-white outline-none transition placeholder:text-white/45 focus:border-[#C9A227]/50 focus:bg-white/8 focus:ring-2 focus:ring-[#C9A227]/15"
+            className="dl-input dl-input--reveal"
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-medium text-white/60 transition hover:text-white/60"
+            className="dl-reveal"
           >
             {showPassword ? "Hide" : "Show"}
           </button>
@@ -143,16 +143,15 @@ export function LoginForm({
       </div>
 
       {/* Remember / Forgot */}
-      <div className="flex items-center justify-between">
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-white/60 hover:text-white/60 transition">
+      <div className="dl-form__row">
+        <label className="dl-check">
           <input
             type="checkbox"
             name="rememberMe"
-            className="h-3.5 w-3.5 rounded border border-white/20 bg-white/5 accent-[#C9A227]"
           />
           Remember me
         </label>
-        <Link href="/forgot-password" className="text-xs text-[#C9A227]/60 transition hover:text-[#C9A227]">
+        <Link href="/forgot-password" className="dl-link">
           Forgot password?
         </Link>
       </div>
@@ -161,7 +160,7 @@ export function LoginForm({
       <button
         disabled={isPending}
         type="submit"
-        className="mt-2 w-full rounded-xl bg-[#C9A227] py-3 text-sm font-semibold text-black transition hover:bg-[#c9a430] disabled:opacity-50"
+        className="dl-btn dl-btn--block mt-2"
       >
         {isPending ? "Signing in…" : "Sign in"}
       </button>
@@ -171,22 +170,22 @@ export function LoginForm({
           type="button"
           disabled={isPending}
           onClick={continueWithGoogle}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
+          className="dl-btn dl-btn--quiet dl-btn--block"
         >
           <GoogleMark /> Sign in with Google
         </button>
       ) : null}
 
       {allowSignup ? (
-        <p className="text-center text-xs text-white/60">
+        <p className="dl-form__note">
           New here?{" "}
-          <Link href="/register" className="text-[#C9A227]/70 transition hover:text-[#C9A227]">
+          <Link href="/register" className="dl-link">
             Create a free account
           </Link>
         </p>
       ) : null}
-      <p className="text-center text-xs text-white/60 installed:hidden">
-        <Link href="/help/install" className="text-[#C9A227]/70 transition hover:text-[#C9A227]">
+      <p className="dl-form__note installed:hidden">
+        <Link href="/help/install" className="dl-link">
           Install the app on your phone or computer
         </Link>
       </p>
