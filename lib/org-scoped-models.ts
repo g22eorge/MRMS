@@ -8,7 +8,9 @@
  * client at all, because the call site looks safe. Eight such models were absent
  * (the stock ledger, job photos, and the portal tables among them); nothing calls
  * the scoped client on them today, so this is defence in depth for whoever does
- * next. Any new model with an orgId column belongs here.
+ * next. Any new model with an orgId column belongs here;
+ * tests/unit/tenant-scope.test.ts fails when one is missing. Nine more were
+ * added on 2026-12-21, among them expense payments, which orgDb already reads.
  */
 export const ORG_SCOPED_MODELS = new Set([
   "AiFeedback",
@@ -18,6 +20,7 @@ export const ORG_SCOPED_MODELS = new Set([
   "AuditLog",
   "BankAccount",
   "BankTransaction",
+  "BillingEvent",
   "Branch",
   "Campaign",
   "CampaignContact",
@@ -37,14 +40,15 @@ export const ORG_SCOPED_MODELS = new Set([
   "DocumentBrandingSettings",
   "DocumentSequence",
   "Expense",
+  "ExpensePayment",
   "FieldVisit",
   "GoodsReceived",
   "InboundMessage",
   "Invoice",
-  "JobFeedback",
   "InvoiceLine",
   "Job",
   "JobAssignmentHistory",
+  "JobFeedback",
   "JobStatusHistory",
   "JournalEntry",
   "Lead",
@@ -55,11 +59,13 @@ export const ORG_SCOPED_MODELS = new Set([
   "OrgPriceItem",
   "OrgSubscriptionEvent",
   "OrgUsageSnapshot",
+  "OrgWhatsAppConfig",
   "OutboundMessage",
   "Part",
   "PartLocationStock",
   "PartStockTransaction",
   "Payment",
+  "PaymentReminderSettings",
   "Photo",
   "PortalUser",
   "PortalUserClient",
@@ -67,6 +73,7 @@ export const ORG_SCOPED_MODELS = new Set([
   "PurchaseRequest",
   "Quotation",
   "Receipt",
+  "RecurringExpense",
   "RecurringInvoice",
   "Refund",
   "RepairMessage",
@@ -75,9 +82,11 @@ export const ORG_SCOPED_MODELS = new Set([
   "RepairRequestSequence",
   "Sale",
   "SalesTarget",
+  "SmsUsage",
   "StockCount",
   "StockLocation",
   "StockTransfer",
+  "SubscriptionPayment",
   "Supplier",
   "SupplierBill",
   "SupplierPayment",
@@ -85,7 +94,9 @@ export const ORG_SCOPED_MODELS = new Set([
   "SystemAuditEvent",
   "TaxRate",
   "TechnicianPayout",
+  "TradeSuggestion",
   "User",
+  "UserAccessAudit",
   "UserGroup",
   "UserInvite",
   "WarrantyClaim",
