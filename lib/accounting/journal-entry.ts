@@ -5,6 +5,7 @@ import { isSystemEntryReference } from "@/lib/accounting/post";
 import { canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { canOpenPage, ownDocumentsOnly } from "@/lib/nav/page-access";
+import { linkRef } from "@/lib/routing/short-ref";
 
 /** The reference a void writes on the entry that reverses it (see voidManualEntry). */
 const VOID_PREFIX = "journal-void:";
@@ -139,6 +140,7 @@ export async function loadJournalEntry(
 /** Plain words for each reference the system writes (see SYSTEM_REFERENCE in post.ts). */
 const SOURCE_WORDS: Record<string, string> = {
   pay: "Payment received",
+  wht: "Tax withheld by the client",
   refund: "Refund",
   expense: "Expense paid",
   expensepay: "Expense payment",
@@ -212,6 +214,20 @@ export async function resolveEntrySource(
       canSeeBranch(viewer, payment.branchId) &&
       (!ownDocumentsOnly(viewer) || payment.createdById === viewer.id);
     return { label, record, href: allowed ? `/documents/receipts/${id}` : null };
+  }
+
+  if (key === "wht") {
+    const payment = await db.payment.findFirst({
+      where: { id, orgId },
+      select: { branchId: true, invoice: { select: { id: true, invoiceNumber: true } } },
+    });
+    if (!payment?.invoice) return none;
+    const allowed = canOpenPage("/documents/invoices", viewer) && canSeeBranch(viewer, payment.branchId);
+    return {
+      label,
+      record: `Invoice ${payment.invoice.invoiceNumber}`,
+      href: allowed ? `/documents/invoices/${linkRef(payment.invoice.invoiceNumber, payment.invoice.id)}` : null,
+    };
   }
 
   if (key === "refund") {

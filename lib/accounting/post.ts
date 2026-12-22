@@ -421,7 +421,7 @@ export async function mirrorManualEntryCash(
  * correcting the record, never by hand, and a manual entry may not borrow one
  * (the posting's duplicate check would then skip the real event).
  */
-const SYSTEM_REFERENCE = /^(pay|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank|opening):/i;
+const SYSTEM_REFERENCE = /^(pay|wht|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank|opening):/i;
 
 export function isSystemEntryReference(reference: string | null | undefined): boolean {
   return Boolean(reference && SYSTEM_REFERENCE.test(reference.trim()));

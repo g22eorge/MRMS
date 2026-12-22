@@ -143,3 +143,8 @@ test("tax the client withheld closes the invoice with no receipt or cash, and po
   // No cash account moved.
   expect(entry.lines.some((l) => ["1000", "1010", "1020", "1030"].includes(l.account.code))).toBe(false);
 });
+
+test("a tax withheld entry is the system's, so it cannot be voided by hand", async () => {
+  const { isSystemEntryReference } = await import("@/lib/accounting/post");
+  expect(isSystemEntryReference("wht:abc")).toBe(true);
+});
