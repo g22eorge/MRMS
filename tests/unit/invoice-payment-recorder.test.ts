@@ -114,3 +114,32 @@ test("screens record invoice payments only through the recorder", () => {
   const receipts = readFileSync("app/(app)/documents/receipts/page.tsx", "utf8");
   expect(receipts).not.toMatch(/payment\.create\(\{ data: \{ orgId, invoiceId/);
 });
+
+test("tax the client withheld closes the invoice with no receipt or cash, and posts to Other Receivables", async () => {
+  const { invoiceId } = await invoice(1180);
+  // 18% VAT on the invoice: its VAT share is 180 of 1,180.
+  await db.invoiceLine.create({ data: { orgId, invoiceId, description: "Goods", quantity: 1, unitPrice: 1000, taxAmount: 180, lineTotal: 1000 } as never });
+  const paid = await pay(invoiceId, 1121, { method: "BANK_TRANSFER" });
+  if (paid.status !== "RECORDED") throw new Error(paid.status);
+  const wht = await pay(invoiceId, 59, { taxWithheld: true, reference: "WHT-1" });
+  if (wht.status !== "RECORDED") throw new Error(wht.status);
+  expect(wht.isPaid).toBe(true);
+
+  const row = await db.payment.findUniqueOrThrow({ where: { id: wht.paymentId } });
+  expect(row.kind).toBe("ADJUSTMENT");
+  expect(row.method).toBe("OTHER");
+  expect(row.note).toBe("Tax withheld by the client");
+  expect(await db.receipt.count({ where: { orgId, paymentId: wht.paymentId } })).toBe(0);
+  expect(await db.journalEntry.count({ where: { orgId, reference: `pay:${wht.paymentId}` } })).toBe(0);
+
+  const entry = await db.journalEntry.findFirstOrThrow({
+    where: { orgId, reference: `wht:${wht.paymentId}` },
+    include: { lines: { include: { account: { select: { code: true } } } } },
+  });
+  const line = (code: string) => entry.lines.find((l) => l.account.code === code);
+  expect(Number(line("1110")?.debit)).toBe(59);
+  expect(Number(line("2100")?.credit)).toBe(9);
+  expect(Number(line("4000")?.credit)).toBe(50);
+  // No cash account moved.
+  expect(entry.lines.some((l) => ["1000", "1010", "1020", "1030"].includes(l.account.code))).toBe(false);
+});

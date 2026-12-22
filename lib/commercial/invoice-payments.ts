@@ -2,6 +2,7 @@ import type { PaymentMethod } from "@prisma/client";
 
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
+import { postTaxWithheld } from "@/lib/accounting/post";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { settlementBase, syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
 import { normalizeCurrency, roundMoney } from "@/lib/currency";
@@ -18,6 +19,9 @@ import type { TxClient } from "@/lib/prisma";
  * its receipt (which posts to the ledger) and the invoice's paid state are
  * written together.
  */
+
+/** The note on a payment that is tax the client withheld; the invoice page names it by this. */
+export const TAX_WITHHELD_NOTE = "Tax withheld by the client";
 
 export type RecordInvoicePaymentResult =
   | { status: "RECORDED"; paymentId: string; paidAmount: number; isPaid: boolean; currency: string; clientId: string | null }
@@ -51,12 +55,20 @@ export async function recordInvoicePayment(
     receivedAt?: Date;
     /** The user confirmed taking more than is owed (job Billing tab). */
     allowOverpayment?: boolean;
+    /**
+     * Tax the client withheld and paid to URA in our place (6% withholding
+     * tax). Counts toward paid like an ADJUSTMENT, with no receipt and no
+     * cash, and posts to Other Receivables (postTaxWithheld).
+     */
+    taxWithheld?: boolean;
     /** Copied to the job's payment reference when the invoice belongs to one. */
     clientPaymentRef?: string | null;
   },
 ): Promise<RecordInvoicePaymentResult> {
-  const { orgId, userId, baseCurrency, invoiceId, amount, method } = input;
-  const kind = input.kind ?? "PAYMENT";
+  const { orgId, userId, baseCurrency, invoiceId, amount } = input;
+  const taxWithheld = input.taxWithheld === true;
+  const kind = taxWithheld ? "ADJUSTMENT" : (input.kind ?? "PAYMENT");
+  const method: PaymentMethod = taxWithheld ? "OTHER" : input.method;
 
   // Every payment on this invoice waits here, then reads what the one before
   // it left owing.
@@ -104,7 +116,7 @@ export async function recordInvoicePayment(
       method,
       kind,
       reference: input.reference?.trim() || null,
-      note: input.note?.trim() || null,
+      note: input.note?.trim() || (taxWithheld ? TAX_WITHHELD_NOTE : null),
       ...(input.receivedAt ? { receivedAt: input.receivedAt } : {}),
       createdById: userId,
     },
@@ -120,6 +132,15 @@ export async function recordInvoicePayment(
       currency,
       issuedById: userId,
       method,
+      ...(input.receivedAt ? { date: input.receivedAt } : {}),
+    });
+  }
+  if (taxWithheld) {
+    await postTaxWithheld(tx, {
+      orgId,
+      userId,
+      amount: amountBase,
+      paymentId: payment.id,
       ...(input.receivedAt ? { date: input.receivedAt } : {}),
     });
   }

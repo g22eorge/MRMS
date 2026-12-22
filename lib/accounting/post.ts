@@ -711,6 +711,51 @@ export async function postSalePayment(tx: Tx, p: MoneyEvent): Promise<void> {
   }
 }
 
+/** Where tax a client withheld is kept until it is claimed from URA. */
+export const TAX_WITHHELD_ACCOUNT = "1110";
+
+/**
+ * Tax a client withheld from an invoice (owner 2026-12-22): Uganda's 6%
+ * withholding tax, which a client such as New Vision pays to URA in place of
+ * paying it to us. No money came in, so no cash account moves. The amount is
+ * still earned, and it comes back as a credit against our own tax, so it is
+ * kept as a receivable in Other Receivables (1110) until it is claimed.
+ *
+ * It carries the invoice's VAT share like any payment on it, so the invoice's
+ * payments together post exactly its revenue and its VAT.
+ *
+ * Posted against `wht:<paymentId>`; the payment is an ADJUSTMENT, which every
+ * cash report already leaves out.
+ */
+export async function postTaxWithheld(tx: Tx, p: Omit<MoneyEvent, "reference" | "method"> & { paymentId: string }): Promise<void> {
+  if (!(p.amount > 0)) return;
+  const existing = await tx.chartOfAccount.findFirst({ where: { orgId: p.orgId, code: TAX_WITHHELD_ACCOUNT }, select: { type: true, isActive: true } });
+  if (existing && (existing.type !== "ASSET" || !existing.isActive)) {
+    throw new Error(`Account ${TAX_WITHHELD_ACCOUNT} is not an active asset account, so tax withheld cannot be posted to it.`);
+  }
+  if (!existing) {
+    const def = DEFAULT_COA.find((a) => a.code === TAX_WITHHELD_ACCOUNT);
+    await tx.chartOfAccount.upsert({
+      where: { orgId_code: { orgId: p.orgId, code: TAX_WITHHELD_ACCOUNT } },
+      create: { orgId: p.orgId, code: TAX_WITHHELD_ACCOUNT, name: def?.name ?? "Other Receivables", type: "ASSET", description: def?.description ?? null, isSystem: true, isActive: true },
+      update: {},
+    });
+  }
+  const vat = await vatPart(tx, { ...p, reference: `pay:${p.paymentId}` });
+  await postJournalEntry(tx, {
+    orgId: p.orgId,
+    userId: p.userId,
+    date: p.date,
+    description: p.description ?? "Tax withheld by the client",
+    reference: `wht:${p.paymentId}`,
+    lines: [
+      { code: TAX_WITHHELD_ACCOUNT, debit: p.amount, memo: "Tax withheld, to claim from URA" },
+      { code: "4000", credit: p.amount - vat, memo: "Sales revenue" },
+      ...(vat > 0 ? [{ code: "2100", credit: vat, memo: "VAT collected" }] : []),
+    ],
+  });
+}
+
 /**
  * Customer refund paid out: Dr Sales Revenue (contra) and Dr VAT owed for the
  * VAT given back, in the period refunded; Cr cash channel.

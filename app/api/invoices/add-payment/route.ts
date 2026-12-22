@@ -38,6 +38,8 @@ export async function POST(request: Request) {
   const amount = Number(rawAmount);
   const methodRaw = String(body.method ?? "CASH").trim();
   const reference = String(body.reference ?? "").trim().slice(0, 120) || null;
+  // Tax the client withheld (6% WHT): no cash, no receipt, posts to Other Receivables.
+  const taxWithheld = body.taxWithheld === true;
 
   if (!invoiceId || !amount || amount <= 0) {
     return new Response("Invalid input", { status: 400 });
@@ -76,6 +78,7 @@ export async function POST(request: Request) {
         method,
         reference,
         receivedAt: paidOn.at,
+        taxWithheld,
       }),
     );
     if (result.status === "NOT_FOUND") return new Response("Invoice not found", { status: 404 });

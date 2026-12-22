@@ -40,6 +40,9 @@ export function CollectPaymentButton({
   const [reference, setReference] = useState("");
   const [rate, setRate] = useState("");
   const [paidOn, setPaidOn] = useState(() => eatDateKey());
+  // Tax the client withheld and paid to URA for us (6% WHT): closes that part
+  // of the invoice with no cash, and keeps it in Other Receivables.
+  const [taxWithheld, setTaxWithheld] = useState(false);
 
   const isForeign = currency !== baseCurrency;
 
@@ -62,6 +65,7 @@ export function CollectPaymentButton({
           reference: reference.trim() || undefined,
           exchangeRateToBase: isForeign ? rate.trim() : undefined,
           paidOn,
+          taxWithheld: taxWithheld || undefined,
         }),
       });
       if (!res.ok) {
@@ -102,8 +106,15 @@ export function CollectPaymentButton({
               <input id="collect-paid-on" type="date" value={paidOn} max={eatDateKey()} onChange={(e) => setPaidOn(e.target.value)} className={inputClass} />
             </div>
           </div>
+          <label className="flex items-start gap-2 text-[0.75rem] text-[var(--ink)]">
+            <input type="checkbox" checked={taxWithheld} onChange={(e) => setTaxWithheld(e.target.checked)} className="mt-0.5" />
+            <span>
+              Tax the client withheld
+              <span className="block text-[0.6875rem] text-[var(--ink-muted)]">No money came in. It closes this part of the invoice and is kept under Other Receivables to claim from URA.</span>
+            </span>
+          </label>
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <div className={taxWithheld ? "hidden" : undefined}>
               <label htmlFor="collect-method" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Method</label>
               <select id="collect-method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                 {PAYMENT_METHODS.map((m) => (
@@ -113,7 +124,7 @@ export function CollectPaymentButton({
             </div>
             <div>
               <label htmlFor="collect-reference" className="mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)]">Reference</label>
-              <input id="collect-reference" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" className={inputClass} />
+              <input id="collect-reference" value={reference} onChange={(e) => setReference(e.target.value)} placeholder={taxWithheld ? "Certificate number, optional" : "Optional"} className={inputClass} />
             </div>
           </div>
           {isForeign && (
@@ -125,7 +136,7 @@ export function CollectPaymentButton({
           {error ? <p className="text-[0.75rem] font-medium text-[var(--dc-crit,#c0503f)]">{error}</p> : null}
           <div className="mt-1 flex gap-2">
             <button type="button" onClick={() => setOpen(false)} className="flex-1 rounded-lg border border-[var(--line)] py-2 text-sm font-medium text-[var(--ink-muted)] transition hover:bg-[var(--panel-strong)] hover:text-[var(--ink)]">Cancel</button>
-            <button type="button" onClick={submit} disabled={pending} className="flex-1 btn-premium rounded-lg py-2 text-sm font-semibold disabled:opacity-60">{pending ? "Recording…" : "Record payment"}</button>
+            <button type="button" onClick={submit} disabled={pending} className="flex-1 btn-premium rounded-lg py-2 text-sm font-semibold disabled:opacity-60">{pending ? "Recording…" : taxWithheld ? "Record tax withheld" : "Record payment"}</button>
           </div>
         </div>
       </Modal>

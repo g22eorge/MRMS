@@ -32,6 +32,7 @@ import { shareInvoiceDocument } from "@/lib/notifications/share-document";
 import { DocumentActionBar } from "@/components/documents/DocumentActionBar";
 import { DocumentSummaryRail } from "@/components/documents/DocumentSummaryRail";
 import { CollectPaymentButton } from "@/components/documents/CollectPaymentButton";
+import { TAX_WITHHELD_NOTE } from "@/lib/commercial/invoice-payments";
 import { InvoiceMoreMenu } from "@/components/documents/InvoiceMoreMenu";
 import { MenuActionButton, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { InvoiceCreateDialog } from "../InvoiceCreateDialog";
@@ -176,6 +177,8 @@ export default async function InvoiceDetailPage({
           exchangeRateToBase: true,
           receivedAt: true,
           method: true,
+          kind: true,
+          note: true,
           reference: true,
           createdBy: { select: { name: true } },
         },
@@ -682,7 +685,7 @@ export default async function InvoiceDetailPage({
                   columns={[
                     { key: "date", header: "Date", className: "whitespace-nowrap", cell: (row) => formatEATDate(row.receivedAt) },
                     { key: "amount", header: "Amount", align: "right", className: "whitespace-nowrap tabular-nums", cell: (row) => formatMoney(row.amount, normalizeCurrency(row.currency, baseCurrency)) },
-                    { key: "method", header: "Method", cell: (row) => enumLabel(row.method) },
+                    { key: "method", header: "Method", cell: (row) => (row.kind === "ADJUSTMENT" && row.note === TAX_WITHHELD_NOTE ? "Tax withheld" : enumLabel(row.method)) },
                     { key: "reference", header: "Reference", className: "max-w-[180px]", cell: (row) => <span className="block truncate" title={row.reference ?? undefined}>{row.reference ?? "—"}</span> },
                     { key: "by", header: "Recorded by", className: "whitespace-nowrap", cell: (row) => row.createdBy?.name ?? "—" },
                     {
