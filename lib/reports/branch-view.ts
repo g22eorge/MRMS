@@ -87,7 +87,7 @@ const PAGES_THAT_TAKE_A_BRANCH = new Set([
   "/documents/refunds", "/documents/credit-notes", "/documents/delivery-notes",
   "/sales", "/complaints", "/warranty", "/intake", "/field",
   "/inventory/purchase-requests", "/inventory/purchase-orders", "/inventory/goods-received",
-  "/inventory/supplier-bills", "/inventory/transfers", "/inventory/stock-counts",
+  "/inventory/supplier-bills", "/inventory/supplier-credits", "/inventory/transfers", "/inventory/stock-counts",
 ]);
 
 /**

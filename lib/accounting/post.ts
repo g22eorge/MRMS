@@ -890,6 +890,32 @@ export async function postSupplierTransferFee(tx: Tx, p: MoneyEvent): Promise<vo
   }
 }
 
+/**
+ * Money a supplier paid back on a credit note: the reverse of a supplier
+ * payment. Cash basis, in base currency: Dr Cash, Cr Cost of Sales.
+ */
+export async function postSupplierRefund(tx: Tx, p: MoneyEvent): Promise<void> {
+  if (!(p.amount > 0)) return;
+  const cash = cashAccountFor(p.method);
+  const posted = await postJournalEntry(tx, {
+    orgId: p.orgId,
+    userId: p.userId,
+    date: p.date,
+    description: p.description ?? "Supplier refund",
+    reference: p.reference,
+    lines: [
+      { code: cash, debit: p.amount, memo: "Refund from supplier" },
+      { code: "5000", credit: p.amount, memo: "Cost of sales" },
+    ],
+  });
+  if (posted) {
+    await recordCashAccountMovement(tx, {
+      orgId: p.orgId, code: cash, amount: p.amount, date: p.date,
+      description: p.description ?? "Supplier refund", reference: p.reference,
+    });
+  }
+}
+
 export async function postSupplierPayment(tx: Tx, p: MoneyEvent): Promise<void> {
   if (!(p.amount > 0)) return;
   const cash = cashAccountFor(p.method);

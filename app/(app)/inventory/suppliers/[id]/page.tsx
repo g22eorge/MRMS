@@ -16,6 +16,7 @@ import { RowActionsMenu, MenuActionButton, MenuActionLink, MenuDestructiveRow, M
 import { EditDialog } from "@/components/ui/EditDialog";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
+import { creditLeft } from "@/lib/procurement/supplier-credits";
 import { plainCode } from "@/lib/ui/plain-words";
 import { SupplierEditForm } from "./SupplierEditForm";
 import { SupplierActivityFeed, type SupplierActivityItem } from "./SupplierActivityFeed";
@@ -158,7 +159,7 @@ export default async function SupplierDetailPage({
 
   if (!supplier) notFound();
 
-  const [prices, parts, billTotals, overdueBillCount, openPoCount] = await Promise.all([
+  const [prices, parts, billTotals, overdueBillCount, openPoCount, credits] = await Promise.all([
     prisma.supplierPrice.findMany({ where: { orgId, supplierId: supplier.id }, orderBy: { validFrom: "desc" } }),
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
     prisma.supplierBill.groupBy({
@@ -172,7 +173,15 @@ export default async function SupplierDetailPage({
     prisma.purchaseOrder.count({
       where: { orgId, ...branch, supplierId: supplier.id, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } },
     }),
+    prisma.supplierCredit.findMany({
+      where: { orgId, ...branch, supplierId: supplier.id },
+      select: { currency: true, totalAmount: true, usedAmount: true },
+    }).catch(readFailed("(app)/inventory/suppliers/[id]/page.tsx", [])),
   ]);
+  // Credit this supplier still holds for the business, per currency.
+  const creditByCurrency = new Map<string, number>();
+  for (const c of credits) creditByCurrency.set(c.currency, (creditByCurrency.get(c.currency) ?? 0) + creditLeft(c));
+  const creditLabel = [...creditByCurrency].filter(([, left]) => left > 0).map(([currency, left]) => formatMoney(left, currency)).join(" + ");
 
   type PriceRow = (typeof prices)[number];
   const partLabel = new Map(parts.map((part) => [part.id, part.name]));
@@ -434,6 +443,7 @@ export default async function SupplierDetailPage({
               { label: "Supplier since", value: fmt(supplier.createdAt) },
               { label: "Open orders", value: openPoCount.toLocaleString() },
               { label: "Bills overdue", value: overdueBillCount.toLocaleString() },
+              ...(creditLabel ? [{ label: "Credit to use", value: <Link href="/inventory/supplier-credits" className="hover:text-[var(--accent)]">{creditLabel}</Link> }] : []),
               { label: "Spent on the last 12 orders", value: formatMoney(recentPoValue, homeCurrency) },
               { label: "Goods received", value: `${supplier._count.goodsReceivedNotes.toLocaleString()} ${supplier._count.goodsReceivedNotes === 1 ? "time" : "times"}` },
               { label: "Last activity", value: fmt(lastActivityAt) },

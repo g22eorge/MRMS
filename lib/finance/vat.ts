@@ -97,7 +97,7 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
   const branch = params.branchId ? { branchId: params.branchId } : {};
   const window = { gte: from, lte: to };
   const money = { currency: true, exchangeRateToBase: true } as const;
-  const [sales, invoices, creditNotes, bills] = await Promise.all([
+  const [sales, invoices, creditNotes, bills, supplierCredits] = await Promise.all([
     prisma.sale.findMany({
       where: { orgId, ...branch, status: { in: [...PAID_SALE_STATUSES] }, costOfGoodsAt: window },
       select: { ...money, totalAmount: true, vatAmount: true },
@@ -127,6 +127,11 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
       where: { orgId, ...branch, status: { in: BOOKED_BILL_STATUSES }, issuedAt: window },
       select: { ...money, subtotal: true, taxAmount: true },
     }),
+    // A supplier's credit note takes back purchase VAT in the month it is dated.
+    prisma.supplierCredit.findMany({
+      where: { orgId, ...branch, issuedAt: window },
+      select: { ...money, subtotal: true, taxAmount: true },
+    }),
   ]);
 
   const credits: VatCreditRow[] = [];
@@ -138,5 +143,9 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
         : null;
     if (parent) credits.push({ currency: note.currency, exchangeRateToBase: note.exchangeRateToBase, totalAmount: note.totalAmount, parent });
   }
-  return vatFigures({ sales, invoices, credits, bills }, baseCurrency);
+  const purchaseRows = [
+    ...bills,
+    ...supplierCredits.map((credit) => ({ ...credit, subtotal: -credit.subtotal, taxAmount: -credit.taxAmount })),
+  ];
+  return vatFigures({ sales, invoices, credits, bills: purchaseRows }, baseCurrency);
 }

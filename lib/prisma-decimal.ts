@@ -7,8 +7,8 @@ import { Prisma } from "@prisma/client";
  * Maps every `Decimal` column to `number` at the Prisma boundary.
  *
  * Money is stored as exact `numeric` in Postgres (see
- * docs/pg-migration/numeric-classification.json: 104 columns across
- * 44 models) while the application reads and writes plain numbers. A
+ * docs/pg-migration/numeric-classification.json: 113 columns across
+ * 47 models) while the application reads and writes plain numbers. A
  * `result` extension is what makes those two facts consistent: it changes the
  * field's declared type as well as its value, so TypeScript and the runtime
  * agree. Without it the generated types promise `Decimal` while the code —
@@ -631,6 +631,12 @@ export const decimalToNumberExtension = Prisma.defineExtension({
       },
     },
     supplierBill: {
+      creditedAmount: {
+        needs: { creditedAmount: true },
+        compute(r) {
+          return Number(r.creditedAmount);
+        },
+      },
       exchangeRateToBase: {
         needs: { exchangeRateToBase: true },
         compute(r) {
@@ -673,6 +679,60 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         needs: { unitCost: true },
         compute(r) {
           return Number(r.unitCost);
+        },
+      },
+    },
+    supplierCredit: {
+      exchangeRateToBase: {
+        needs: { exchangeRateToBase: true },
+        compute(r) {
+          return r.exchangeRateToBase === null || r.exchangeRateToBase === undefined ? null : Number(r.exchangeRateToBase);
+        },
+      },
+      subtotal: {
+        needs: { subtotal: true },
+        compute(r) {
+          return Number(r.subtotal);
+        },
+      },
+      taxAmount: {
+        needs: { taxAmount: true },
+        compute(r) {
+          return Number(r.taxAmount);
+        },
+      },
+      totalAmount: {
+        needs: { totalAmount: true },
+        compute(r) {
+          return Number(r.totalAmount);
+        },
+      },
+      usedAmount: {
+        needs: { usedAmount: true },
+        compute(r) {
+          return Number(r.usedAmount);
+        },
+      },
+    },
+    supplierCreditItem: {
+      lineTotal: {
+        needs: { lineTotal: true },
+        compute(r) {
+          return Number(r.lineTotal);
+        },
+      },
+      unitCost: {
+        needs: { unitCost: true },
+        compute(r) {
+          return Number(r.unitCost);
+        },
+      },
+    },
+    supplierCreditUse: {
+      amount: {
+        needs: { amount: true },
+        compute(r) {
+          return Number(r.amount);
         },
       },
     },

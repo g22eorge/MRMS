@@ -1373,6 +1373,7 @@ enum StockSourceType {
   ADJUSTMENT
   TRANSFER
   STOCK_COUNT
+  SUPPLIER_RETURN
 }
 
 model OneTimeExternalTechAssignment {
@@ -2029,6 +2030,7 @@ model Supplier {
   purchaseRequests   PurchaseRequest[]
   goodsReceivedNotes GoodsReceived[]
   supplierBills      SupplierBill[]
+  supplierCredits    SupplierCredit[]
   expenses           Expense[]
   recurringExpenses  RecurringExpense[]
 
@@ -2255,7 +2257,11 @@ model SupplierBill {
   subtotal           Decimal            @db.Decimal(18, 2)
   taxAmount          Decimal            @default(0) @db.Decimal(18, 2)
   totalAmount        Decimal            @db.Decimal(18, 2)
+  /// What is settled: payments plus supplier credit used on this bill. The
+  /// balance owed is totalAmount - paidAmount everywhere.
   paidAmount         Decimal            @default(0) @db.Decimal(18, 2)
+  /// The part of paidAmount settled by supplier credit notes, not cash.
+  creditedAmount     Decimal            @default(0) @db.Decimal(18, 2)
   issuedAt           DateTime           @default(now())
   dueAt              DateTime?
   notes              String?
@@ -2264,9 +2270,11 @@ model SupplierBill {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  items    SupplierBillItem[]
-  payments SupplierPayment[]
-  files    SupplierBillFile[]
+  items      SupplierBillItem[]
+  payments   SupplierPayment[]
+  files      SupplierBillFile[]
+  credits    SupplierCredit[]    @relation("SupplierCreditRaisedOn")
+  creditUses SupplierCreditUse[]
 
   @@index([orgId, issuedAt])
   @@index([orgId, status])
@@ -2294,6 +2302,82 @@ model SupplierBillFile {
 
   @@index([billId])
   @@index([orgId])
+}
+
+/// A supplier's credit note: goods sent back, or a price corrected after the
+/// bill. It settles what is owed on that supplier's bills in the same
+/// currency; what is left stays with the supplier for a later bill, or comes
+/// back as a refund. Returned goods leave stock at the location they arrived.
+model SupplierCredit {
+  id                 String          @id @default(cuid())
+  orgId              String
+  /// The branch this record belongs to (ADR-012): the bill's.
+  branchId           String
+  creditNumber       String          @unique
+  /// The supplier's own number for the credit note.
+  supplierRef        String?
+  supplierId         String
+  supplier           Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// The bill it was raised against.
+  billId             String?
+  bill               SupplierBill?   @relation("SupplierCreditRaisedOn", fields: [billId], references: [id], onDelete: SetNull)
+  currency           String          @default("UGX")
+  exchangeRateToBase Decimal?        @db.Decimal(12, 6)
+  subtotal           Decimal         @db.Decimal(18, 2)
+  taxAmount          Decimal         @default(0) @db.Decimal(18, 2)
+  totalAmount        Decimal         @db.Decimal(18, 2)
+  /// Used on bills plus refunded. What is left is totalAmount - usedAmount.
+  usedAmount         Decimal         @default(0) @db.Decimal(18, 2)
+  reason             String?
+  issuedAt           DateTime        @default(now())
+  createdById        String
+  createdAt          DateTime        @default(now())
+
+  items SupplierCreditItem[]
+  uses  SupplierCreditUse[]
+
+  @@index([orgId, issuedAt])
+  @@index([supplierId])
+  @@index([billId])
+}
+
+model SupplierCreditItem {
+  id          String         @id @default(cuid())
+  creditId    String
+  credit      SupplierCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  /// The received line the goods came in on, when they went back.
+  grnItemId   String?
+  /// The stock item taken out, when the goods went back.
+  partId      String?
+  description String
+  quantity    Int
+  unitCost    Decimal        @db.Decimal(18, 2)
+  lineTotal   Decimal        @db.Decimal(18, 2)
+  createdAt   DateTime       @default(now())
+
+  @@index([creditId])
+  @@index([grnItemId])
+}
+
+/// Credit used: on a bill (billId), or refunded by the supplier (billId empty,
+/// with how the money came back).
+model SupplierCreditUse {
+  id          String         @id @default(cuid())
+  orgId       String
+  creditId    String
+  credit      SupplierCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  billId      String?
+  bill        SupplierBill?  @relation(fields: [billId], references: [id], onDelete: Restrict)
+  amount      Decimal        @db.Decimal(18, 2)
+  method      PaymentMethod?
+  reference   String?
+  usedAt      DateTime       @default(now())
+  createdById String
+  createdAt   DateTime       @default(now())
+
+  @@index([creditId])
+  @@index([billId])
+  @@index([orgId, usedAt])
 }
 
 model SupplierBillItem {

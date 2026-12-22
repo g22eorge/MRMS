@@ -19,7 +19,7 @@ import { prisma } from "@/lib/prisma";
  * business or another branch is not found, exactly as the route had it.
  */
 
-export const PURCHASING_KINDS = ["purchase-request", "purchase-order", "goods-received", "supplier-bill"] as const;
+export const PURCHASING_KINDS = ["purchase-request", "purchase-order", "goods-received", "supplier-bill", "supplier-credit"] as const;
 export type PurchasingKind = (typeof PURCHASING_KINDS)[number];
 
 export function isPurchasingKind(value: string): value is PurchasingKind {
@@ -254,6 +254,8 @@ export type SupplierBillRecord = {
   taxAmount: number;
   totalAmount: number;
   paidAmount: number;
+  /** The part of paidAmount settled by supplier credit notes. */
+  creditedAmount?: number;
   notes: string | null;
   supplier: Supplier;
   po: { id: string; reference: string | null } | null;
@@ -300,12 +302,71 @@ export function supplierBillBody(bill: SupplierBillRecord, currency: string): Bo
       { label: "Sub total", value: formatMoney(bill.subtotal, currency) },
       ...(bill.taxAmount > 0 ? [{ label: "VAT", value: formatMoney(bill.taxAmount, currency) }] : []),
       { label: "Total", value: formatMoney(bill.totalAmount, currency) },
-      { label: "Paid", value: formatMoney(bill.paidAmount, currency) },
+      { label: "Paid", value: formatMoney(bill.paidAmount - (bill.creditedAmount ?? 0), currency) },
+      ...((bill.creditedAmount ?? 0) > 0 ? [{ label: "Credited", value: formatMoney(bill.creditedAmount ?? 0, currency) }] : []),
       { label: "Balance due", value: formatMoney(balance, currency), grand: true },
     ],
     amountWords: bill.totalAmount > 0 ? amountInWords(bill.totalAmount, currency) : null,
     notes: [{ label: "Notes", text: bill.notes ?? "" }],
     signatures: ["Prepared by", "Approved for payment"],
+  };
+}
+
+// ── Supplier credit note ───────────────────────────────────────────────────
+
+export type SupplierCreditRecord = {
+  creditNumber: string;
+  supplierRef: string | null;
+  issuedAt: Date;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  usedAmount: number;
+  reason: string | null;
+  supplier: Supplier;
+  bill: { billNumber: string } | null;
+  items: Array<{ description: string; quantity: number; unitCost: number; lineTotal: number; partId: string | null }>;
+};
+
+export function supplierCreditBody(credit: SupplierCreditRecord, currency: string): Body {
+  const left = Math.max(0, credit.totalAmount - credit.usedAmount);
+  return {
+    title: "Supplier credit note",
+    number: credit.creditNumber,
+    paidStamp: null,
+    statusMark: null,
+    headline: { label: "Credit total", value: formatMoney(credit.totalAmount, currency) },
+    parties: [supplierParty(credit.supplier)!],
+    details: [
+      { label: "Supplier's number", value: credit.supplierRef ?? "" },
+      { label: "Date", value: date(credit.issuedAt) },
+      { label: "Bill", value: credit.bill?.billNumber ?? "" },
+      { label: "Currency", value: currency },
+    ],
+    columns: [
+      { key: "qty", label: "Qty", width: "9%", align: "center" },
+      { key: "rate", label: "Unit cost", width: "18%", muted: true },
+      { key: "total", label: "Line total", width: "19%", strong: true },
+    ],
+    rows: credit.items.map((item) => ({
+      description: item.partId ? `${item.description} (returned)` : item.description,
+      cells: {
+        qty: String(item.quantity),
+        rate: formatMoney(item.unitCost, currency),
+        total: formatMoney(item.lineTotal, currency),
+      },
+    })),
+    emptyText: "Nothing on this credit note.",
+    totals: [
+      { label: "Sub total", value: formatMoney(credit.subtotal, currency) },
+      ...(credit.taxAmount > 0 ? [{ label: "VAT", value: formatMoney(credit.taxAmount, currency) }] : []),
+      { label: "Total", value: formatMoney(credit.totalAmount, currency) },
+      { label: "Used", value: formatMoney(credit.usedAmount, currency) },
+      { label: "Credit left", value: formatMoney(left, currency), grand: true },
+    ],
+    amountWords: credit.totalAmount > 0 ? amountInWords(credit.totalAmount, currency) : null,
+    notes: [{ label: "Reason", text: credit.reason ?? "" }],
+    signatures: ["Prepared by", "Approved by"],
   };
 }
 
@@ -359,6 +420,17 @@ async function loadBody(
       },
     });
     return grn ? goodsReceivedBody(grn) : null;
+  }
+  if (kind === "supplier-credit") {
+    const credit = await prisma.supplierCredit.findFirst({
+      where: { id, orgId, ...branch },
+      include: {
+        supplier: { select: SUPPLIER_SELECT },
+        bill: { select: { billNumber: true } },
+        items: { orderBy: { createdAt: "asc" } },
+      },
+    });
+    return credit ? supplierCreditBody(credit, normalizeCurrency(credit.currency, baseCurrency)) : null;
   }
   const bill = await prisma.supplierBill.findFirst({
     where,

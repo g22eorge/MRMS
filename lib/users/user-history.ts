@@ -41,6 +41,9 @@ export const UNDECLARED_LINKS: readonly UserLink[] = [
   { model: "JobStatusHistory", column: "changedById" },
   { model: "ClientMergeRecord", column: "mergedById" },
   { model: "Photo", column: "uploadedById" },
+  { model: "SupplierBillFile", column: "uploadedById" },
+  { model: "SupplierCredit", column: "createdById" },
+  { model: "SupplierCreditUse", column: "createdById" },
   { model: "PortalUser", column: "createdById" },
   { model: "AiFeedback", column: "userId" },
   { model: "AiPromptLog", column: "userId" },
@@ -88,6 +91,9 @@ const PLAIN_NAMES: Record<string, string> = {
   UserInvite: "invitations",
   SalesTarget: "sales targets",
   Photo: "photos",
+  SupplierBillFile: "supplier bills",
+  SupplierCredit: "supplier credit notes",
+  SupplierCreditUse: "supplier credit notes",
 };
 
 /** "PartStockTransaction" reads as "part stock transactions". */

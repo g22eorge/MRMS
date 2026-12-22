@@ -8,7 +8,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@/components/ui/DataTable";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
-import { canSeeBranch } from "@/lib/branches/scope";
+import { branchWhere, canSeeBranch } from "@/lib/branches/scope";
 import { can } from "@/lib/permissions";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
@@ -17,7 +17,10 @@ import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { enumLabel } from "@/lib/labels";
 import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierBillFileAction, deleteSupplierPaymentAction, postSupplierBillAction } from "../actions";
-import { billEditable, billStatusLabel } from "@/lib/procurement/bill-status";
+import { billEditable, billStatusLabel, BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
+import { creditLeft } from "@/lib/procurement/supplier-credits";
+import { applySupplierCreditAction } from "../../supplier-credits/actions";
+import { docNo } from "@/lib/document-number-display";
 import { BillFileUpload } from "@/components/procurement/BillFileUpload";
 import { BILL_FILES_PER_BILL, fileSizeLabel } from "@/lib/procurement/bill-files";
 
@@ -52,6 +55,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         orderBy: { paidAt: "desc" },
       },
       files: { orderBy: { uploadedAt: "asc" }, select: { id: true, fileName: true, mimeType: true, sizeBytes: true, uploadedAt: true } },
+      creditUses: { orderBy: { usedAt: "desc" }, include: { credit: { select: { id: true, creditNumber: true } } } },
     },
   }).catch(readFailed("(app)/inventory/supplier-bills/[id]/page.tsx", null));
   // A bill of another branch is treated as not there (ADR-012).
@@ -62,6 +66,15 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
   const draft = bill.status === "DRAFT";
   const payable = balance > 0 && bill.status !== "CANCELLED" && !draft;
   const editable = billEditable(bill);
+  const booked = BOOKED_BILL_STATUSES.includes(bill.status);
+  // Credit the supplier still holds for this business, in this bill's currency.
+  const spareCredits = payable
+    ? (await prisma.supplierCredit.findMany({
+        where: { orgId, ...branchWhere(user), supplierId: bill.supplierId, currency: bill.currency },
+        orderBy: { issuedAt: "asc" },
+        select: { id: true, creditNumber: true, totalAmount: true, usedAmount: true },
+      }).catch(readFailed("(app)/inventory/supplier-bills/[id]/page.tsx", []))).filter((c) => creditLeft(c) > 0)
+    : [];
 
   // Landed cost, for pricing. The books treat a transfer charge as a finance
   // cost so that cost of sales stays the cost of the goods; pricing needs the
@@ -107,6 +120,11 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         status={{ label: billStatusLabel(bill.status), tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : draft ? "neutral" : "sky" }}
         secondary={
           <>
+            {booked ? (
+              <Link href={`/inventory/supplier-credits/new?billId=${bill.id}`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+                Credit note
+              </Link>
+            ) : null}
             {editable ? (
               <Link href={`/inventory/supplier-bills/${shortId(bill.id)}/edit`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                 Change
@@ -269,6 +287,42 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
             )}
           </section>
 
+          {bill.creditUses.length > 0 || spareCredits.length > 0 ? (
+            <section className={cardClass}>
+              <p className={cardHead}>Supplier credit</p>
+              {spareCredits.length > 0 ? (
+                <form action={applySupplierCreditAction} className="grid gap-3 border-b border-[var(--line)] p-4 sm:grid-cols-3">
+                  <input type="hidden" name="billId" value={bill.id} />
+                  <input type="hidden" name="back" value={`/inventory/supplier-bills/${shortId(bill.id)}`} />
+                  <label className={`${fieldLabel} sm:col-span-2`}>
+                    Use credit from
+                    <select name="creditId" required className={fieldBox}>
+                      {spareCredits.map((c) => <option key={c.id} value={c.id}>{docNo(c.creditNumber)}, {formatMoney(creditLeft(c), bill.currency)} left</option>)}
+                    </select>
+                  </label>
+                  <label className={fieldLabel}>
+                    Amount
+                    <input name="amount" type="number" min={0.01} max={balance} step={0.01} defaultValue={Math.min(balance, creditLeft(spareCredits[0]))} required className={`${fieldBox} text-right`} />
+                  </label>
+                  <div className="flex justify-end sm:col-span-3">
+                    <SubmitButton bare className="btn-premium-secondary rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Use credit</SubmitButton>
+                  </div>
+                </form>
+              ) : null}
+              {bill.creditUses.length > 0 ? (
+                <ul className="divide-y divide-[var(--line)]">
+                  {bill.creditUses.map((use) => (
+                    <li key={use.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[0.8125rem]">
+                      <Link href={`/inventory/supplier-credits/${linkRef(use.credit.creditNumber, use.credit.id)}`} className="font-semibold text-[var(--accent)] hover:underline">{docNo(use.credit.creditNumber)}</Link>
+                      <span className="text-[var(--ink-muted)]">{fmt(use.usedAt)}</span>
+                      <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(use.amount, bill.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+
           <section id="payments" className={`${cardClass} scroll-mt-4`}>
             <p className={cardHead}>Payments</p>
             {draft ? (
@@ -364,7 +418,8 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
               { label: "Issued", value: fmt(bill.issuedAt) },
               { label: "Due", value: fmt(bill.dueAt) },
               { label: "Total", value: formatMoney(bill.totalAmount, bill.currency) },
-              { label: "Paid", value: formatMoney(bill.paidAmount, bill.currency) },
+              { label: "Paid", value: formatMoney(bill.paidAmount - bill.creditedAmount, bill.currency) },
+              ...(bill.creditedAmount > 0 ? [{ label: "Credited", value: formatMoney(bill.creditedAmount, bill.currency) }] : []),
               ...(bill.supplierRef ? [{ label: "Supplier's invoice number", value: bill.supplierRef }] : []),
               { label: "Recorded by", value: bill.createdBy.name || bill.createdBy.email },
             ]}

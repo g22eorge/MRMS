@@ -24,6 +24,26 @@ export function supplierBillStatus(totalAmount: number, paidAmount: number): Sup
   return "PART_PAID";
 }
 
+/**
+ * Settle part of a bill with supplier credit: no money moves, so nothing is
+ * posted to the ledger here. The bill's paidAmount is what is settled (the
+ * balance owed is totalAmount - paidAmount everywhere); creditedAmount keeps
+ * the part that was credit. The caller holds the bill's row lock and has
+ * checked the amount against what is owed.
+ */
+export async function settleBillByCredit(tx: TxClient, input: { orgId: string; billId: string; amount: number }): Promise<void> {
+  const after = await tx.supplierBill.update({
+    where: { id: input.billId, orgId: input.orgId },
+    data: { paidAmount: { increment: input.amount }, creditedAmount: { increment: input.amount } },
+    select: { totalAmount: true, paidAmount: true },
+  });
+  if (after.paidAmount > after.totalAmount + 0.005) throw new SupplierPaymentOverBalance();
+  await tx.supplierBill.update({
+    where: { id: input.billId, orgId: input.orgId },
+    data: { status: supplierBillStatus(after.totalAmount, after.paidAmount) },
+  });
+}
+
 export type RecordSupplierPaymentResult =
   | { status: "RECORDED"; paymentId: string; currency: string; amount: number }
   /** No such bill in this organisation, or it is cancelled. */
