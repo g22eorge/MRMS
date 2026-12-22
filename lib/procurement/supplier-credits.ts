@@ -1,5 +1,6 @@
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 import { postSupplierRefund } from "@/lib/accounting/post";
+import { bookSupplierCredit, loadStockBooks, onAccount } from "@/lib/accounting/stock-books";
 import { rowToBase } from "@/lib/currency";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { settleBillByCredit } from "@/lib/commercial/supplier-payments";
@@ -158,6 +159,9 @@ export async function issueSupplierCredit(
     });
   }
 
+  // Stock books (ADR-014): less owed, less stock for goods sent back, less VAT.
+  await bookSupplierCredit(tx, { orgId, userId, creditId: credit.id });
+
   let usedOnBill = 0;
   if (bill && OWED_BILL_STATUSES.includes(bill.status) && bill.currency === input.currency) {
     const owed = bill.totalAmount - bill.paidAmount;
@@ -224,7 +228,9 @@ export async function recordSupplierRefund(
     select: { id: true, usedAt: true },
   });
   await tx.supplierCredit.update({ where: { id: creditId, orgId }, data: { usedAmount: { increment: amount } } });
+  const books = await loadStockBooks(tx, orgId);
   await postSupplierRefund(tx, {
+    onAccount: onAccount(books, use.usedAt),
     orgId,
     userId: input.userId,
     amount: rowToBase({ amount, currency: credit.currency, exchangeRateToBase: credit.exchangeRateToBase }, input.baseCurrency),

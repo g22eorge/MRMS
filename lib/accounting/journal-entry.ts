@@ -147,6 +147,10 @@ const SOURCE_WORDS: Record<string, string> = {
   "supplier-pay": "Supplier payment",
   "supplier-fee": "Supplier payment transfer fee",
   "supplier-refund": "Refund from a supplier",
+  "supplier-bill": "Supplier bill",
+  "supplier-credit": "Supplier credit note",
+  stockbooks: "Stock and money owed at the start",
+  cogs: "Cost of goods sold",
   techpay: "Technician payout",
   "journal-void": "Void of an entry",
   bank: "Bank account movement",
@@ -273,6 +277,24 @@ export async function resolveEntrySource(
     if (can.manageInventory(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
     if (canOpenPage("/payables", viewer)) return { label, record, href: "/payables" };
     return { label, record, href: null };
+  }
+
+  if (key === "supplier-bill") {
+    const bill = await db.supplierBill.findFirst({ where: { id, orgId }, select: { id: true, orgId: true, branchId: true, billNumber: true } });
+    if (!bill || bill.orgId !== orgId) return none;
+    const record = `Supplier bill ${bill.billNumber}`;
+    if (!canSeeBranch(viewer, bill.branchId)) return { label, record, href: null };
+    if (can.manageInventory(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
+    if (canOpenPage("/payables", viewer)) return { label, record, href: "/payables" };
+    return { label, record, href: null };
+  }
+
+  if (key === "supplier-credit") {
+    const credit = await db.supplierCredit.findFirst({ where: { id, orgId }, select: { id: true, orgId: true, branchId: true, creditNumber: true } });
+    if (!credit || credit.orgId !== orgId) return none;
+    const record = `Supplier credit ${credit.creditNumber}`;
+    if (!canSeeBranch(viewer, credit.branchId) || !can.manageInventory(viewer)) return { label, record, href: null };
+    return { label, record, href: `/inventory/supplier-credits/${credit.id}` };
   }
 
   if (key === "supplier-refund") {

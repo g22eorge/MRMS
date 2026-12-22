@@ -6,6 +6,7 @@ import {
   expensePaymentReference,
 } from "@/lib/commercial/expense-payments";
 import { postSkippedSupplierPayments } from "@/lib/commercial/supplier-payments";
+import { bookSupplierBill } from "@/lib/accounting/stock-books";
 import { normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 
@@ -55,7 +56,10 @@ export async function postEntriesSkippedForRate(
       return postExpenseEntries(tx, { orgId, baseCurrency, id });
     case "supplierPayment":
       return postSkippedSupplierPayments(tx, { orgId, baseCurrency, where: { id } });
-    case "supplierBill":
+    case "supplierBill": {
+      // The bill itself, for the stock books (ADR-014), before its payments.
+      const bill = await tx.supplierBill.findFirst({ where: { id, orgId }, select: { createdById: true } });
+      if (bill) await bookSupplierBill(tx, { orgId, userId: bill.createdById, billId: id });
       // Its payments that had nothing else to convert them by (no rate of
       // their own, nothing recorded as sent) use the bill's rate.
       return postSkippedSupplierPayments(tx, {
@@ -63,6 +67,7 @@ export async function postEntriesSkippedForRate(
         baseCurrency,
         where: { billId: id, currency: { not: baseCurrency }, exchangeRateToBase: null, baseAmountSent: null },
       });
+    }
   }
 }
 

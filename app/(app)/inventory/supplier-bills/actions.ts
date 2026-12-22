@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { nextUniversalNumber } from "@/lib/commercial/org-number";
+import { bookSupplierBill } from "@/lib/accounting/stock-books";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteSupplierPayment, recordSupplierPayment, SupplierPaymentOverBalance } from "@/lib/commercial/supplier-payments";
 import { requireOrgSession } from "@/lib/org-context";
@@ -179,7 +180,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
         }
         const racedRef = await billWithSupplierRef(tx, { orgId, supplierId, supplierRef });
         if (racedRef && supplierRef) throw new DuplicateSupplierRef(duplicateSupplierRefMessage(supplierRef, racedRef.billNumber));
-        return tx.supplierBill.create({
+        const created = await tx.supplierBill.create({
           data: {
             orgId,
             branchId: await branchForNewRecord(tx, orgId, user, sourceBranchId),
@@ -209,6 +210,9 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
           },
           select: { id: true },
         });
+        // Stock books (ADR-014): stock, VAT and money owed, once posted.
+        if (!draft) await bookSupplierBill(tx, { orgId, userId: session.user.id, billId: created.id });
+        return created;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && attempt < 2) continue;
@@ -306,6 +310,7 @@ export async function updateSupplierBillAction(formData: FormData): Promise<{ id
           lineTotal: line.quantity * line.unitCost,
         })),
       });
+      await bookSupplierBill(tx, { orgId, userId: session.user.id, billId: bill.id, replace: true });
     });
   } catch (error) {
     if (error instanceof DuplicateSupplierRef || error instanceof BillNotEditable) return { error: error.message };
@@ -332,9 +337,13 @@ export async function postSupplierBillAction(formData: FormData): Promise<void> 
   const { orgId, session, user } = await requireInventoryManager();
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
-  const posted = await prisma.supplierBill.updateMany({
-    where: { id, orgId, ...branchWhere(user), status: "DRAFT" },
-    data: { status: "POSTED" },
+  const posted = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.supplierBill.updateMany({
+      where: { id, orgId, ...branchWhere(user), status: "DRAFT" },
+      data: { status: "POSTED" },
+    });
+    if (claimed.count > 0) await bookSupplierBill(tx, { orgId, userId: session.user.id, billId: id });
+    return claimed;
   });
   if (posted.count > 0) {
     await writeSystemAuditEvent({ orgId, actorUserId: session.user.id, entityType: "SupplierBill", entityId: id, action: "SUPPLIER_BILL_POSTED", summary: `Supplier bill ${id} posted` });
@@ -349,9 +358,14 @@ export async function cancelSupplierBillAction(formData: FormData): Promise<void
   if (!id) return;
 
   // A bill of another branch is treated as not there (ADR-012).
-  const result = await prisma.supplierBill.updateMany({
-    where: { id, orgId, ...branchWhere(user), paidAmount: 0 },
-    data: { status: "CANCELLED" },
+  const result = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.supplierBill.updateMany({
+      where: { id, orgId, ...branchWhere(user), paidAmount: 0 },
+      data: { status: "CANCELLED" },
+    });
+    // What it booked to stock and money owed comes out again.
+    if (claimed.count > 0) await bookSupplierBill(tx, { orgId, userId: session.user.id, billId: id, replace: true });
+    return claimed;
   });
   if (result.count > 0) {
     await writeSystemAuditEvent({ orgId, actorUserId: session.user.id, entityType: "SupplierBill", entityId: id, action: "SUPPLIER_BILL_CANCELLED", summary: `Supplier bill ${id} cancelled` });

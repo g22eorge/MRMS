@@ -32,6 +32,10 @@ export const CORE_ACCOUNTS = [
   { code: "1010", name: "Cash on Hand (Till)", type: "ASSET" },
   { code: "1020", name: "Mobile Money", type: "ASSET" },
   { code: "1030", name: "Bank Account", type: "ASSET" },
+  // Stock and money owed to suppliers, kept once a business starts its stock
+  // books (ADR-014, lib/accounting/stock-books.ts).
+  { code: "1200", name: "Inventory / Stock", type: "ASSET" },
+  { code: "2000", name: "Accounts Payable", type: "LIABILITY" },
   { code: "2100", name: "VAT Payable", type: "LIABILITY" },
   { code: "3000", name: "Owner's Equity", type: "EQUITY" },
   { code: "4000", name: "Sales Revenue", type: "REVENUE" },
@@ -421,7 +425,7 @@ export async function mirrorManualEntryCash(
  * correcting the record, never by hand, and a manual entry may not borrow one
  * (the posting's duplicate check would then skip the real event).
  */
-const SYSTEM_REFERENCE = /^(pay|wht|refund|expense|expensepay|supplier-pay|supplier-fee|supplier-refund|techpay|journal-void|bank|opening):/i;
+const SYSTEM_REFERENCE = /^(pay|wht|refund|expense|expensepay|supplier-pay|supplier-fee|supplier-refund|supplier-bill|supplier-credit|stockbooks|cogs|techpay|journal-void|bank|opening):/i;
 
 export function isSystemEntryReference(reference: string | null | undefined): boolean {
   return Boolean(reference && SYSTEM_REFERENCE.test(reference.trim()));
@@ -892,9 +896,10 @@ export async function postSupplierTransferFee(tx: Tx, p: MoneyEvent): Promise<vo
 
 /**
  * Money a supplier paid back on a credit note: the reverse of a supplier
- * payment. Cash basis, in base currency: Dr Cash, Cr Cost of Sales.
+ * payment. In base currency: Dr Cash, Cr Cost of Sales (cash basis), or Cr
+ * Accounts Payable once the stock books keep what is owed (ADR-014).
  */
-export async function postSupplierRefund(tx: Tx, p: MoneyEvent): Promise<void> {
+export async function postSupplierRefund(tx: Tx, p: MoneyEvent & { onAccount?: boolean }): Promise<void> {
   if (!(p.amount > 0)) return;
   const cash = cashAccountFor(p.method);
   const posted = await postJournalEntry(tx, {
@@ -905,7 +910,7 @@ export async function postSupplierRefund(tx: Tx, p: MoneyEvent): Promise<void> {
     reference: p.reference,
     lines: [
       { code: cash, debit: p.amount, memo: "Refund from supplier" },
-      { code: "5000", credit: p.amount, memo: "Cost of sales" },
+      p.onAccount ? { code: "2000", credit: p.amount, memo: "Supplier credit refunded" } : { code: "5000", credit: p.amount, memo: "Cost of sales" },
     ],
   });
   if (posted) {

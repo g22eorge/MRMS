@@ -4,7 +4,8 @@ import { BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import type { TxClient } from "@/lib/prisma";
 
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
-import { postSupplierPayment, postSupplierTransferFee, reverseJournalEntry } from "@/lib/accounting/post";
+import { cashAccountFor, postJournalEntry, postSupplierPayment, postSupplierTransferFee, recordCashAccountMovement, reverseJournalEntry } from "@/lib/accounting/post";
+import { loadStockBooks, onAccount, supplierPaymentOnAccountLines } from "@/lib/accounting/stock-books";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { effectiveRateFromSettlement, toBaseAmount } from "@/lib/currency";
 import { findRecentDuplicate } from "@/lib/dedup";
@@ -73,6 +74,54 @@ export function supplierPaymentGoodsBase(
 }
 
 /**
+ * A supplier payment's ledger entry, under `supplier-pay:<paymentId>`. Cash
+ * basis (Dr cost of sales, Cr cash) until the stock books start; then it
+ * clears money owed at the bill's rate (ADR-014). Nothing when it is worth
+ * nothing in base currency (no rate yet).
+ */
+async function postSupplierPaymentEntry(
+  tx: TxClient,
+  input: {
+    orgId: string;
+    userId: string;
+    paymentId: string;
+    /** In the bill's currency. */
+    amount: number;
+    /** What the goods part cost in base currency (supplierPaymentGoodsBase). */
+    goodsBase: number;
+    bill: { currency: string | null; exchangeRateToBase: number | null };
+    baseCurrency: string;
+    method: string | null;
+    date: Date;
+    description: string;
+  },
+): Promise<void> {
+  const reference = `supplier-pay:${input.paymentId}`;
+  const books = await loadStockBooks(tx, input.orgId);
+  if (!(input.goodsBase > 0)) return;
+  if (!onAccount(books, input.date)) {
+    await postSupplierPayment(tx, {
+      orgId: input.orgId, userId: input.userId, amount: input.goodsBase, method: input.method,
+      date: input.date, reference, description: input.description,
+    });
+    return;
+  }
+  // The debt was booked at the bill's rate; with none, at what was paid.
+  const owedAtBillRate = toBaseAmount({ amount: input.amount, currency: input.bill.currency || input.baseCurrency, baseCurrency: input.baseCurrency, exchangeRateToBase: input.bill.exchangeRateToBase });
+  const owedBase = owedAtBillRate > 0 ? owedAtBillRate : input.goodsBase;
+  const cash = cashAccountFor(input.method);
+  const posted = await postJournalEntry(tx, {
+    orgId: input.orgId, userId: input.userId, date: input.date, description: input.description, reference,
+    lines: supplierPaymentOnAccountLines({ owedBase, cashBase: input.goodsBase, cashCode: cash }),
+  });
+  if (posted) {
+    await recordCashAccountMovement(tx, {
+      orgId: input.orgId, code: cash, amount: -input.goodsBase, date: input.date, description: input.description, reference,
+    });
+  }
+}
+
+/**
  * Post the ledger entry of each payment matched by `where` that was recorded
  * when nothing gave it a rate, and so posted nothing. Called once a rate is
  * set on the payment or on its bill. Under the payment's own reference, dated
@@ -88,17 +137,20 @@ export async function postSkippedSupplierPayments(
     select: {
       id: true, billId: true, amount: true, currency: true, exchangeRateToBase: true, feeAmount: true,
       baseAmountSent: true, method: true, paidAt: true, createdById: true,
-      bill: { select: { exchangeRateToBase: true } },
+      bill: { select: { exchangeRateToBase: true, currency: true } },
     },
   });
   for (const payment of payments) {
-    await postSupplierPayment(tx, {
+    await postSupplierPaymentEntry(tx, {
       orgId: input.orgId,
       userId: payment.createdById,
-      amount: supplierPaymentGoodsBase(payment, payment.bill, input.baseCurrency),
+      paymentId: payment.id,
+      amount: payment.amount,
+      goodsBase: supplierPaymentGoodsBase(payment, payment.bill, input.baseCurrency),
+      bill: payment.bill,
+      baseCurrency: input.baseCurrency,
       method: payment.method,
       date: payment.paidAt,
-      reference: `supplier-pay:${payment.id}`,
       description: `Supplier payment on bill ${payment.billId}`,
     });
   }
@@ -200,14 +252,18 @@ export async function recordSupplierPayment(
   });
 
   const suffix = input.source ? ` (${input.source})` : "";
-  // Cash-basis ledger post, in base currency: Dr Cost of Sales, Cr Cash.
-  await postSupplierPayment(tx, {
+  // In base currency: Dr Cost of Sales (cash basis) or Dr Accounts Payable
+  // (stock books), Cr Cash.
+  await postSupplierPaymentEntry(tx, {
     orgId,
     userId,
-    amount: goodsBase,
+    paymentId: payment.id,
+    amount,
+    goodsBase,
+    bill,
+    baseCurrency,
     method,
-    date: payment.paidAt ?? undefined,
-    reference: `supplier-pay:${payment.id}`,
+    date: payment.paidAt,
     description: `Supplier payment on bill ${billId}${suffix}`,
   });
   // The charge is a finance cost, posted apart from the goods so cost of
