@@ -61,8 +61,9 @@ const CSP = [
 const COUNTING_CSP = CSP.replace("connect-src 'self'", `connect-src 'self' ${COUNT_ORIGIN}`);
 
 /**
- * The sign-up page alone may load Cloudflare's robot check (lib/auth/robot-check.ts):
- * its script, the small frame it draws, and its calls home. Every other page
+ * The sign-up page and each business's repair request form (/repair/<slug>)
+ * alone may load Cloudflare's robot check (lib/auth/robot-check.ts): its
+ * script, the small frame it draws, and its calls home. Every other page
  * keeps the stricter policy. Built on COUNTING_CSP so duukar.com/register
  * still counts visits.
  */
@@ -161,7 +162,9 @@ const nextConfig: NextConfig = {
             headers: [{ key: "Content-Security-Policy", value: COUNTING_CSP }],
           }))
         : []),
-      ...(isProduction ? [{ source: "/register", headers: [{ key: "Content-Security-Policy", value: REGISTER_CSP }] }] : []),
+      ...(isProduction
+        ? ["/register", "/repair/:slug"].map((source) => ({ source, headers: [{ key: "Content-Security-Policy", value: REGISTER_CSP }] }))
+        : []),
       // App pages must never be framed (clickjacking protection).
       { source: "/((?!api/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
       // API routes (PDF/document responses) may be framed by our own pages only.

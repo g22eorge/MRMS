@@ -14,8 +14,12 @@ import { orgDb } from "@/lib/db";
 import { sendMessage, type SendMessageInput, type SendMessageResult } from "@/lib/notifications/whatsapp-outbox";
 import { notifyRepairRequestReceived } from "@/lib/notifications";
 import { commercialOrigin, commercialOrigins } from "@/lib/commercial-domain";
+import { requestAlertRecipients } from "@/lib/repair-requests/public-form";
+import { robotCheckOn, robotCheckPassed } from "@/lib/auth/robot-check";
 
 const EIS_ORG_ID = "org_eis_01";
+/** The most requests one business takes from its public form in an hour. */
+const REQUESTS_PER_BUSINESS_HOUR = 60;
 
 const ALLOWED_ORIGINS = new Set([
   process.env.ALLOWED_ORIGIN_1,
@@ -270,6 +274,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // A business's own form (/repair/<slug>) carries Cloudflare's robot check
+    // once its keys are set (lib/auth/robot-check); until then this passes.
+    if (resolvedOrgId !== EIS_ORG_ID && robotCheckOn()) {
+      const answer = typeof body.robot_check === "string" ? body.robot_check : null;
+      if (!(await robotCheckPassed(answer, ip))) {
+        return NextResponse.json(
+          { success: false, errors: ["Tick the box to show you are not a robot, then send again."] },
+          { status: 400, headers: corsHeaders },
+        );
+      }
+    }
+    // However many addresses a flood comes from, one business's Intake takes
+    // at most this many requests an hour from the form.
+    const perBusiness = await checkRateLimit(`repair-request-org:${resolvedOrgId}`, { limit: REQUESTS_PER_BUSINESS_HOUR, windowMs: 60 * 60_000 });
+    if (!perBusiness.allowed) {
+      return NextResponse.json(
+        { success: false, error: "This shop has had a lot of requests in the last hour. Please try again later, or call the shop." },
+        { status: 429, headers: { ...corsHeaders, ...rateLimitHeaders(perBusiness.retryAfterMs) } },
+      );
+    }
+
     const now = new Date();
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
@@ -376,9 +401,11 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Email alert for staff ────────────────────────────────────────────────
-    // The alert address is Eagle's own inbox, so only Eagle's requests go there.
-    const alertTo = resolvedOrgId === EIS_ORG_ID ? process.env.REPAIR_REQUEST_ALERT_EMAIL : undefined;
-    if (alertTo) {
+    // Eagle's go to its own inbox; another business's go to its administrators.
+    const alertTo = resolvedOrgId === EIS_ORG_ID
+      ? [process.env.REPAIR_REQUEST_ALERT_EMAIL].filter((to): to is string => Boolean(to))
+      : await requestAlertRecipients(resolvedOrgId);
+    if (alertTo.length > 0) {
       const subject = isBatch
         ? `New Batch Repair Request — ${results.length} devices (${results.map((r) => r.requestNumber).join(", ")})`
         : `New Repair Request ${results[0].requestNumber}`;
@@ -397,9 +424,10 @@ export async function POST(request: NextRequest) {
         deviceDetails,
       ].join("\n");
 
-      await sendWithin({
+      // One email each, so no administrator sees another's address.
+      await Promise.all(alertTo.map((to) => sendWithin({
         channel: "EMAIL",
-        to: alertTo,
+        to,
         subject,
         body: details,
         type: "REPAIR_REQUEST_EMAIL_ALERT",
@@ -407,7 +435,7 @@ export async function POST(request: NextRequest) {
         // which already lists all devices. Single device gets the rich HTML template.
         repairRequestId: isBatch ? undefined : results[0].requestId,
         orgId: resolvedOrgId,
-      }, "Email");
+      }, "Email")));
     }
 
     // ── Bell notifications for ADMIN/MANAGER ────────────────────────────────

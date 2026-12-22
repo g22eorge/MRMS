@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import { slipSubmitStep, type SlipPane } from "@/lib/repairs/request-slip";
 import { eatDateKey } from "@/lib/date-eat";
 import { shrinkPhoto } from "@/lib/photos/shrink";
@@ -42,7 +43,7 @@ const HANDOVER_OPTIONS = [
   {
     value: "REQUEST_PICKUP",
     label: "Request a pickup",
-    desc: "We come to you in Kampala",
+    desc: "We come to you",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden>
         <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
@@ -82,6 +83,31 @@ const empty: FormData = {
   _hp: "",
 };
 
+/** Cloudflare's robot check, put on the page by its script (lib/auth/robot-check.ts). */
+type TurnstileApi = {
+  render: (el: HTMLElement, options: { sitekey: string; theme?: string }) => string;
+  getResponse: (widgetId?: string) => string | undefined;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+};
+const turnstile = () => (globalThis as { turnstile?: TurnstileApi }).turnstile;
+
+/**
+ * The page's security policy lets Cloudflare's script run only when a
+ * business's form page was the page the browser loaded (next.config.ts).
+ */
+function loadedAsFormPage(): boolean {
+  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  if (!entry) return true;
+  try {
+    return /^\/repair\/[^/]+\/?$/.test(new URL(entry.name).pathname);
+  } catch {
+    return true;
+  }
+}
+
+const ROBOT_CHECK_MISSING = "Tick the box to show you are not a robot, then send again.";
+
 /** Sends the photos one at a time, so a slow or refused one does not lose the rest. Returns how many did not arrive. */
 async function sendPhotos(token: string, photos: File[]): Promise<number> {
   let lost = 0;
@@ -108,11 +134,15 @@ interface RepairRequestFormProps {
   orgSlug?: string;
   /** Company name shown in success message. Defaults to "Eagle Info Solutions". */
   companyName?: string;
-  /** WhatsApp number for the success CTA, e.g. "256772006344". */
-  whatsappNumber?: string;
+  /** WhatsApp number for the success CTA, e.g. "256772006344". Null hides the button. */
+  whatsappNumber?: string | null;
+  /** Where pickups happen, said beside the pickup choice; null says no place. */
+  area?: string | null;
+  /** Cloudflare's robot check on a business's own form, once its keys are set. */
+  robotCheckSiteKey?: string | null;
 }
 
-export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions", whatsappNumber = "256772006344" }: RepairRequestFormProps) {
+export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions", whatsappNumber = "256772006344", area = "Kampala", robotCheckSiteKey = null }: RepairRequestFormProps) {
   const [step, setStep]       = useState<Step>("form");
   const [pane, setPane]       = useState<Pane>(1);
   const [data, setData]       = useState<FormData>(empty);
@@ -124,6 +154,27 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
   const [sent, setSent] = useState<{ total: number; lost: number | null } | null>(null);
   const sending = useRef(0);
   const photoBox = useRef<HTMLInputElement>(null);
+  const robotBox = useRef<HTMLDivElement>(null);
+  const robotWidget = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (robotCheckSiteKey && !loadedAsFormPage()) window.location.reload();
+  }, [robotCheckSiteKey]);
+
+  // Drawn on the last step, where the send button is, and again each time it shows.
+  const drawRobotCheck = useCallback(() => {
+    const api = turnstile();
+    if (!api || !robotCheckSiteKey || !robotBox.current || robotWidget.current) return;
+    robotWidget.current = api.render(robotBox.current, { sitekey: robotCheckSiteKey, theme: "light" });
+  }, [robotCheckSiteKey]);
+  useEffect(() => {
+    if (pane !== 3 || step !== "form") return;
+    drawRobotCheck();
+    return () => {
+      if (robotWidget.current) turnstile()?.remove(robotWidget.current);
+      robotWidget.current = null;
+    };
+  }, [pane, step, drawRobotCheck]);
 
   // On a phone a step is taller than the screen, so what appears above the
   // button would not be seen and the button would look as if it did nothing:
@@ -185,6 +236,9 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
     // honeypot filled → silently pretend success (bot)
     if (data._hp) { setStep("success"); setRequestNum("REQ-" + Date.now()); return; }
 
+    const robotAnswer = robotCheckSiteKey && robotWidget.current ? turnstile()?.getResponse(robotWidget.current) ?? "" : "";
+    if (robotCheckSiteKey && !robotAnswer) { setErrors([ROBOT_CHECK_MISSING]); return; }
+
     setBusy(true);
     setErrors([]);
     try {
@@ -207,6 +261,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
           delivery_person_name: data.handover_method === "SEND_WITH_DELIVERY_PERSON" ? data.delivery_person_name : undefined,
           delivery_person_phone: data.handover_method === "SEND_WITH_DELIVERY_PERSON" ? data.delivery_person_phone : undefined,
           ...(orgSlug ? { org_slug: orgSlug } : {}),
+          ...(robotAnswer ? { robot_check: robotAnswer } : {}),
           _hp: "",
         }),
       });
@@ -227,6 +282,8 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         }
       } else {
         setErrors(json.errors ?? [json.error ?? "Something went wrong. Please try again."]);
+        // An answer counts once: a second send needs a fresh tick.
+        if (robotWidget.current) turnstile()?.reset(robotWidget.current);
       }
     } catch {
       setErrors(["We could not send your request. Check your internet and try again, or call the shop."]);
@@ -263,7 +320,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
               ? `Sending your photo${sent.total === 1 ? "" : "s"}. Keep this page open.`
               : sent.lost === 0
                 ? `Your photo${sent.total === 1 ? " has" : "s have"} reached us.`
-                : `${sent.lost === sent.total ? `Your photo${sent.total === 1 ? "" : "s"}` : `${sent.lost} of your ${sent.total} photos`} did not reach us. Please send ${sent.lost === 1 ? "it" : "them"} on WhatsApp.`}
+                : `${sent.lost === sent.total ? `Your photo${sent.total === 1 ? "" : "s"}` : `${sent.lost} of your ${sent.total} photos`} did not reach us. Please send ${sent.lost === 1 ? "it" : "them"} ${whatsappNumber ? "on WhatsApp" : "when we reply"}.`}
           </p>
         ) : null}
 
@@ -274,13 +331,13 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <a
+          {whatsappNumber ? <a
             href={`https://wa.me/${whatsappNumber}`}
             target="_blank" rel="noreferrer"
             className="rounded-[0.625rem] bg-[#221E17] px-5 py-3 font-cond text-[17px] font-bold uppercase tracking-[0.04em] text-[#EDE6D6] transition-colors hover:bg-[#0B0A08]"
           >
             Message us on WhatsApp
-          </a>
+          </a> : null}
           <button
             type="button"
             onClick={startAgain}
@@ -319,7 +376,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
   const PANES: Array<{ n: Pane; title: string; hint: string }> = [
     { n: 1, title: "What needs fixing?", hint: "Next: how to reach you, then how it gets to us." },
     { n: 2, title: "How do we reach you?", hint: "One more step: getting the device to us." },
-    { n: 3, title: "Getting it to us", hint: "We reply on WhatsApp with a written quote." },
+    { n: 3, title: "Getting it to us", hint: whatsappNumber ? "We reply on WhatsApp with a written quote." : "We reply with a written quote." },
   ];
   const current = PANES[pane - 1];
 
@@ -503,7 +560,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
                       ? "border-[#221E17] bg-[#221E17]" : "border-[#8A806E]"}`} aria-hidden="true" />
                     <span>
                       <span className="block text-[15px] font-semibold text-[#221E17]">{opt.label}</span>
-                      <span className="block text-[13px] text-[#6A6154]">{opt.desc}</span>
+                      <span className="block text-[13px] text-[#6A6154]">{opt.value === "REQUEST_PICKUP" && area ? `${opt.desc} in ${area}` : opt.desc}</span>
                     </span>
                   </label>
                 );
@@ -529,7 +586,7 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
               <input
                 id="rr-addr" value={data.pickup_address}
                 onChange={(e) => set("pickup_address", e.target.value)}
-                placeholder="Address or nearest landmark in Kampala" className={inputCls}
+                placeholder={area ? `Address or nearest landmark in ${area}` : "Address or nearest landmark"} className={inputCls}
               />
               <div className="mt-4">
                 <label className={labelCls} htmlFor="rr-pickdate">Which day should we come?</label>
@@ -563,8 +620,12 @@ export function RepairRequestForm({ orgSlug, companyName = "Eagle Info Solutions
               </div>
             </div>
           )}
+          {robotCheckSiteKey ? <div ref={robotBox} className="mt-4" /> : null}
         </>
       )}
+      {robotCheckSiteKey ? (
+        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={drawRobotCheck} />
+      ) : null}
 
       {/* ── Move through the slip ── */}
       <div className="mt-6 flex items-center gap-3">

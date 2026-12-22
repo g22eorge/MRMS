@@ -11,6 +11,8 @@ import { prisma } from "@/lib/prisma";
 import { signUpEmailCheckOn } from "@/lib/auth/sign-up-email-check";
 import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
+import { publicRequestFormFor } from "@/lib/repair-requests/public-form";
+import { linkOriginForOrg } from "@/lib/org-links";
 import { ALL_MODULES, signUpPlanForModules } from "@/lib/module-catalog";
 import { initialSubscription } from "@/lib/billing/subscription";
 import { documentCodesInUse, shortDocumentCode } from "@/lib/commercial/org-number";
@@ -121,7 +123,7 @@ export async function createOrganization(
     const locked = await tx.$queryRaw<Array<{ orgId: string | null }>>`
       SELECT "orgId" FROM "User" WHERE "id" = ${session.user.id} FOR UPDATE
     `;
-    if (locked[0]?.orgId) return false;
+    if (locked[0]?.orgId) return null;
 
     const org = await tx.organization.create({
       data: {
@@ -179,10 +181,26 @@ export async function createOrganization(
     if (starter.length > 0) {
       await tx.orgPriceItem.createMany({ data: starter.map((row) => ({ ...row, orgId: org.id })) });
     }
-    return true;
+    return org.id;
   });
 
-  if (created) void sendWelcomeEmail(session.user.email, session.user.name, businessName, modules.includes("REPORTS"), recommendedPlan === "STARTER");
+  // The welcome email carries the business's own repair request form, when it has one.
+  if (created) {
+    void publicRequestFormFor(created)
+      .catch(() => null)
+      .then((requestForm) =>
+        sendWelcomeEmail({
+          to: session.user.email,
+          name: session.user.name,
+          orgName: businessName,
+          canAsk: modules.includes("REPORTS"),
+          onFreePlan: recommendedPlan === "STARTER",
+          origin: linkOriginForOrg(created) || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+          firstRecord: modules.includes("JOBS") ? "job" : "sale",
+          requestForm,
+        }),
+      );
+  }
 
   redirect("/dashboard");
 }

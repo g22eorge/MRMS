@@ -6,6 +6,7 @@ import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { duukarSender } from "@/lib/notifications/sender";
 import { oneLineSubject } from "@/lib/notifications/subject";
+import { DUUKAR_CONTACT_EMAIL, duukarHelpWhatsApp } from "@/lib/duukar-contact";
 
 // Duukar's own account emails. DUUKAR_EMAIL_FROM (hello@duukar.com, once
 // verified with Resend) wins over the older EMAIL_FROM.
@@ -74,14 +75,71 @@ function esc(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-export async function sendWelcomeEmail(to: string, name: string, orgName: string, canAsk: boolean, onFreePlan: boolean) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  await send(to, `Welcome to Duukar — ${esc(orgName)}`, base(`
-    <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Welcome, ${esc(name)}!</h2>
-    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your workspace <strong style="color:#fff">${esc(orgName)}</strong> is live. ${onFreePlan ? "You're on the free plan, which has no end date." : `You're on a free ${TRIAL_DAYS}-day trial — no credit card needed.`}</p>
-    ${canAsk ? `<p style="color:#aaa;line-height:1.6;margin:0 0 24px">Once you have recorded a few sales or jobs, ask Duukar a question in plain words, like "How much have I collected today?", and it answers from your own records.</p>` : ""}
-    <a href="${appUrl}/dashboard" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Open your workspace →</a>
+export type WelcomeEmail = {
+  to: string;
+  name: string;
+  orgName: string;
+  /** Whether the business has Reports, which is where Ask Duukar answers from. */
+  canAsk: boolean;
+  onFreePlan: boolean;
+  /** Where this business signs in: the commercial site (lib/org-links). */
+  origin: string;
+  /** The first record the business makes: a job when it has repairs, else a sale. */
+  firstRecord: "job" | "sale";
+  /** The business's own repair request form and its counter poster, or null. */
+  requestForm: { url: string; posterUrl: string } | null;
+};
+
+const button = (href: string, label: string) =>
+  `<a href="${esc(href)}" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">${label}</a>`;
+const link = (href: string, label: string) => `<a href="${esc(href)}" style="color:#C9A227;font-weight:700">${label}</a>`;
+
+export async function sendWelcomeEmail(w: WelcomeEmail) {
+  const origin = w.origin.replace(/\/$/, "");
+  await send(w.to, `Welcome to Duukar — ${esc(w.orgName)}`, base(`
+    <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Welcome, ${esc(w.name)}!</h2>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">Your workspace <strong style="color:#fff">${esc(w.orgName)}</strong> is live. ${w.onFreePlan ? "You're on the free plan, which has no end date." : `You're on a free ${TRIAL_DAYS}-day trial — no credit card needed.`}</p>
+    ${w.canAsk ? `<p style="color:#aaa;line-height:1.6;margin:0 0 24px">Once you have recorded a few sales or jobs, ask Duukar a question in plain words, like "How much have I collected today?", and it answers from your own records.</p>` : ""}
+    ${button(`${origin}/dashboard`, "Open your workspace →")}
+    <p style="color:#aaa;line-height:1.6;margin:16px 0 0;font-size:13px">Sign in any time at ${link(`${origin}/login`, esc(`${origin.replace(/^https?:\/\//, "")}/login`))}</p>
+    ${welcomeFirstSteps(origin, w.firstRecord)}
+    ${w.requestForm ? welcomeRequestForm(w.requestForm) : ""}
+    ${welcomeHelp()}
   `));
+}
+
+/** Three things to do first, each a link to the page that does it. */
+export function welcomeFirstSteps(origin: string, firstRecord: "job" | "sale"): string {
+  const steps = [
+    link(`${origin}/settings/branding`, "Add your logo"),
+    link(`${origin}/settings/users`, "Add a staff member"),
+    firstRecord === "job" ? link(`${origin}/jobs/new`, "Book in your first job") : link(`${origin}/pos/till`, "Record your first sale"),
+  ];
+  return `
+    <div style="margin-top:28px;border-top:1px solid #2a2a2a;padding-top:20px">
+      <h3 style="font-size:15px;font-weight:700;color:#fff;margin:0 0 8px">Three first steps</h3>
+      <ol style="color:#aaa;line-height:1.8;margin:0;padding-left:20px">${steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+    </div>`;
+}
+
+/** The welcome email's part about the business's own repair request form and its counter poster. */
+export function welcomeRequestForm(form: { url: string; posterUrl: string }): string {
+  return `
+    <div style="margin-top:28px;border-top:1px solid #2a2a2a;padding-top:20px">
+      <h3 style="font-size:15px;font-weight:700;color:#fff;margin:0 0 8px">Your repair request form</h3>
+      <p style="color:#aaa;line-height:1.6;margin:0 0 12px">Share this link with your clients. What they send lands in Intake, and you get an email for each one.</p>
+      <p style="margin:0 0 12px"><a href="${esc(form.url)}" style="color:#C9A227;font-weight:700;word-break:break-all">${esc(form.url)}</a></p>
+      <p style="color:#aaa;line-height:1.6;margin:0">Print the ${link(form.posterUrl, "counter poster")} with its QR code, so walk-in clients can scan it.</p>
+    </div>`;
+}
+
+/** Where a new business asks for help: Duukar's WhatsApp once it is set, its email otherwise. */
+export function welcomeHelp(env: Record<string, string | undefined> = process.env): string {
+  const whatsApp = duukarHelpWhatsApp(env);
+  const how = whatsApp
+    ? `WhatsApp us on ${link(`https://wa.me/${whatsApp}`, `+${whatsApp}`)}`
+    : `email ${link(`mailto:${DUUKAR_CONTACT_EMAIL}`, DUUKAR_CONTACT_EMAIL)}`;
+  return `<p style="color:#aaa;line-height:1.6;margin:28px 0 0">Need a hand? ${how}.</p>`;
 }
 
 export async function sendTrialExpiryWarning(to: string, name: string, orgName: string, daysLeft: number) {
