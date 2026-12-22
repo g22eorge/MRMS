@@ -33,7 +33,7 @@ test("pick the month the stock books start, then call it off", async ({ page }) 
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByText(/^Starts on /)).toBeVisible({ timeout: 20_000 });
   await expect.poll(stockBooksFrom).not.toBeNull();
-  await page.screenshot({ path: "test-results/stock-books-setup.png", fullPage: true });
+  await page.locator("form", { hasText: "Stock and supplier bills in the books" }).screenshot({ path: "test-results/stock-books-setup.png" });
 
   await page.getByRole("button", { name: "Don't start" }).click();
   await expect(page.getByText(/^Starts on /)).toHaveCount(0, { timeout: 20_000 });
