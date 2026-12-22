@@ -1539,7 +1539,8 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
           <p className="mb-3 hidden text-[0.625rem] font-bold text-[var(--ink-muted)] lg:block">Client &amp; {workerWord}</p>
           <div className="hidden items-center justify-between gap-2 border-b border-[var(--line)] pb-2 lg:flex">
             <span className="text-[0.71875rem] text-[var(--ink-muted)]">Client</span>
-            {job.client && job.clientId && role !== "TECHNICIAN_EXTERNAL" ? (
+            {/* Linked only for those the client page lets in (can.viewClientInfo there). */}
+            {job.client && job.clientId && can.viewClientInfo(permissionUser) ? (
               <a href={`/clients/${shortId(job.clientId)}`} className="truncate text-[0.78125rem] font-semibold text-[var(--ink)] hover:text-[var(--accent)]">{clientDisplayName(job.client, "No client")}</a>
             ) : (
               <span className="truncate text-[0.78125rem] font-semibold text-[var(--ink)]">{clientDisplayName(job.client, "No client")}</span>
