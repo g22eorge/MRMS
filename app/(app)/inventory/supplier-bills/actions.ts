@@ -18,6 +18,7 @@ import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flashError } from "@/lib/flash";
+import { billWithSupplierRef, cleanSupplierRef, duplicateSupplierRefMessage, DuplicateSupplierRef } from "@/lib/procurement/supplier-ref";
 
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
@@ -56,7 +57,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   const poId = String(formData.get("poId") ?? "").trim() || null;
   const grnId = String(formData.get("grnId") ?? "").trim() || null;
-  const supplierRef = String(formData.get("supplierRef") ?? "").trim() || null;
+  const supplierRef = cleanSupplierRef(formData.get("supplierRef"));
   // Validated, not trusted. This was free text, so "usdollar" would have been
   // stored as a currency and every conversion against it silently scored zero.
   const money = readCurrencyAndRate({
@@ -80,6 +81,10 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
 
   const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, ...realSuppliers }, select: { id: true } });
   if (!supplier) return { error: "Supplier not found" };
+
+  // A supplier's invoice is billed once (owner, 2026-12-23).
+  const sameRef = await billWithSupplierRef(prisma, { orgId, supplierId, supplierRef });
+  if (sameRef && supplierRef) return { error: duplicateSupplierRefMessage(supplierRef, sameRef.billNumber) };
 
   // The bill takes the branch of the goods received, else of the order
   // (ADR-012). An order or receipt of another branch is treated as not there.
@@ -156,6 +161,8 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
           });
           if (raced) throw new Error(`This goods-received note is already billed on ${raced.billNumber}`);
         }
+        const racedRef = await billWithSupplierRef(tx, { orgId, supplierId, supplierRef });
+        if (racedRef && supplierRef) throw new DuplicateSupplierRef(duplicateSupplierRefMessage(supplierRef, racedRef.billNumber));
         return tx.supplierBill.create({
           data: {
             orgId,
@@ -188,6 +195,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && attempt < 2) continue;
+      if (error instanceof DuplicateSupplierRef) return { error: error.message };
       if (error instanceof Error && error.message.startsWith("This goods-received note is already billed")) {
         return { error: error.message };
       }
