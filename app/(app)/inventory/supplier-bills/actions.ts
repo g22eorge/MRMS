@@ -18,6 +18,7 @@ import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flashError } from "@/lib/flash";
+import { deleteBlobObject } from "@/lib/blob-storage";
 import { dueDateFromTerms } from "@/lib/procurement/supplier-terms";
 import { billWithSupplierRef, cleanSupplierRef, duplicateSupplierRefMessage, DuplicateSupplierRef } from "@/lib/procurement/supplier-ref";
 
@@ -329,4 +330,22 @@ export async function deleteSupplierPaymentAction(formData: FormData): Promise<v
 
   revalidatePath("/inventory/supplier-bills");
   revalidatePath(`/inventory/supplier-bills/${billId}`);
+}
+
+/** Remove a paper kept with a bill, and the stored file with it. */
+export async function deleteSupplierBillFileAction(formData: FormData): Promise<void> {
+  const { orgId, session, user } = await requireInventoryManager();
+  const id = String(formData.get("id") ?? "");
+  const file = await prisma.supplierBillFile.findFirst({
+    where: { id, orgId, bill: { orgId, ...branchWhere(user) } },
+    select: { id: true, billId: true, url: true, storageKey: true, fileName: true, bill: { select: { billNumber: true } } },
+  });
+  if (!file) return;
+  await prisma.supplierBillFile.deleteMany({ where: { id: file.id, orgId } });
+  await deleteBlobObject(file.storageKey || file.url).catch(() => undefined);
+  await writeSystemAuditEvent({
+    orgId, actorUserId: session.user.id, entityType: "SupplierBill", entityId: file.billId,
+    action: "SUPPLIER_BILL_FILE_REMOVED", summary: `${file.fileName} removed from bill ${file.bill.billNumber}`,
+  });
+  revalidatePath("/inventory/supplier-bills/[id]", "page");
 }

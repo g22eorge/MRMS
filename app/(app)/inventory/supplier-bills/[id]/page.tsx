@@ -16,7 +16,9 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { enumLabel } from "@/lib/labels";
-import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierPaymentAction } from "../actions";
+import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierBillFileAction, deleteSupplierPaymentAction } from "../actions";
+import { BillFileUpload } from "@/components/procurement/BillFileUpload";
+import { BILL_FILES_PER_BILL, fileSizeLabel } from "@/lib/procurement/bill-files";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 export const dynamic = "force-dynamic";
@@ -48,6 +50,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
         include: { createdBy: { select: { name: true, email: true } } },
         orderBy: { paidAt: "desc" },
       },
+      files: { orderBy: { uploadedAt: "asc" }, select: { id: true, fileName: true, mimeType: true, sizeBytes: true, uploadedAt: true } },
     },
   }).catch(readFailed("(app)/inventory/supplier-bills/[id]/page.tsx", null));
   // A bill of another branch is treated as not there (ADR-012).
@@ -225,6 +228,33 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
               <p className="whitespace-pre-wrap px-4 py-3 text-[0.8125rem] text-[var(--ink)]">{bill.notes}</p>
             </section>
           ) : null}
+
+          <section className={cardClass}>
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-2">
+              <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Supplier&apos;s invoice</p>
+              {bill.files.length < BILL_FILES_PER_BILL ? <BillFileUpload billId={bill.id} /> : null}
+            </div>
+            {bill.files.length === 0 ? (
+              <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">No file yet.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line)]">
+                {bill.files.map((file) => (
+                  <li key={file.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <a href={`/api/procurement/bill-files/${file.id}`} target="_blank" rel="noopener" className="min-w-0 text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline [overflow-wrap:anywhere]">
+                      {file.fileName}
+                    </a>
+                    <span className="flex shrink-0 items-center gap-3 text-[0.75rem] text-[var(--ink-muted)]">
+                      {fileSizeLabel(file.sizeBytes)}, {fmt(file.uploadedAt)}
+                      <form action={deleteSupplierBillFileAction}>
+                        <input type="hidden" name="id" value={file.id} />
+                        <ConfirmSubmitButton message={`Remove ${file.fileName} from this bill?`} confirmLabel="Remove file" className="font-semibold text-red-600 hover:text-red-700 dark:text-red-400">Remove</ConfirmSubmitButton>
+                      </form>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
           <section id="payments" className={`${cardClass} scroll-mt-4`}>
             <p className={cardHead}>Payments</p>

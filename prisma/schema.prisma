@@ -2266,6 +2266,7 @@ model SupplierBill {
 
   items    SupplierBillItem[]
   payments SupplierPayment[]
+  files    SupplierBillFile[]
 
   @@index([orgId, issuedAt])
   @@index([orgId, status])
@@ -2273,6 +2274,26 @@ model SupplierBill {
   @@index([poId])
   @@index([grnId])
   @@index([orgId, branchId])
+}
+
+/// The supplier's own invoice, or another paper for a bill (a delivery note),
+/// as a PDF or a picture. Stored privately; read only through
+/// /api/procurement/bill-files/[id], which checks the business and the branch.
+model SupplierBillFile {
+  id           String       @id @default(cuid())
+  orgId        String
+  billId       String
+  bill         SupplierBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  url          String
+  storageKey   String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime     @default(now())
+
+  @@index([billId])
+  @@index([orgId])
 }
 
 model SupplierBillItem {
