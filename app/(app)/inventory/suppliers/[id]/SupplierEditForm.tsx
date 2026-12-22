@@ -11,6 +11,8 @@ type Supplier = {
   phone: string | null;
   address: string | null;
   notes: string | null;
+  tin: string | null;
+  paymentTermsDays: number | null;
   isActive: boolean;
 };
 
@@ -44,6 +46,8 @@ export function SupplierEditForm({ supplier }: { supplier: Supplier }) {
         <Field name="contactName" label="Person you talk to" defaultValue={supplier.contactName ?? ""} />
         <Field name="phone" label="Phone" type="tel" defaultValue={supplier.phone ?? ""} />
         <Field name="email" label="Email" type="email" defaultValue={supplier.email ?? ""} />
+        <Field name="tin" label="TIN" defaultValue={supplier.tin ?? ""} />
+        <Field name="paymentTermsDays" label="Days to pay a bill" type="number" defaultValue={supplier.paymentTermsDays?.toString() ?? ""} />
       </div>
       <div>
         <label htmlFor="f-address" className={labelClass}>Address</label>

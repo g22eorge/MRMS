@@ -29,7 +29,7 @@ export function isPurchasingKind(value: string): value is PurchasingKind {
 /** The parts of the page that are the same whatever the kind. */
 type Body = Omit<PurchasingDocumentProps, "branding">;
 
-type Supplier = { name: string; contactName?: string | null; email?: string | null; phone?: string | null; address?: string | null };
+type Supplier = { name: string; contactName?: string | null; email?: string | null; phone?: string | null; address?: string | null; tin?: string | null };
 type Person = { name?: string | null; email?: string | null } | null | undefined;
 
 const date = (value: Date | null | undefined) => (value ? formatEATDocDate(value) : "");
@@ -46,6 +46,7 @@ function supplierParty(supplier: Supplier | null | undefined, label = "Supplier"
       supplier.phone ?? "",
       supplier.email ?? "",
       supplier.address ?? "",
+      supplier.tin ? `TIN ${supplier.tin}` : "",
     ],
   };
 }
@@ -310,7 +311,7 @@ export function supplierBillBody(bill: SupplierBillRecord, currency: string): Bo
 
 // ── Lookup and render ──────────────────────────────────────────────────────
 
-const SUPPLIER_SELECT = { name: true, contactName: true, email: true, phone: true, address: true } as const;
+const SUPPLIER_SELECT = { name: true, contactName: true, email: true, phone: true, address: true, tin: true } as const;
 
 async function loadBody(
   kind: PurchasingKind,

@@ -14,6 +14,7 @@ import { isUnknownSupplier, realSuppliers } from "@/lib/inventory/purchase-detai
 import { flash } from "@/lib/flash";
 import { planSupplierTidy, tidySupplierNames } from "@/lib/names/tidy";
 import { recordAudit } from "@/lib/audit/record";
+import { readTermsDays, readTin } from "@/lib/procurement/supplier-terms";
 import { parseCondition, parseSource } from "@/lib/inventory/supplier-price-facts";
 /**
  * Suppliers are inventory work, and every sibling action in this folder —
@@ -41,6 +42,10 @@ export async function createSupplierAction(formData: FormData): Promise<{ id?: s
   if (!name) return { error: "Supplier name is required" };
   const limit = await checkPlanLimit(orgId, "suppliers");
   if (!limit.allowed) return { error: limit.reason };
+  const terms = readTermsDays(formData.get("paymentTermsDays"));
+  if (terms.error) return { error: terms.error };
+  const tin = readTin(formData.get("tin"));
+  if (tin.error) return { error: tin.error };
   try {
     const names = tidySupplierNames({ name, contactName: (formData.get("contactName") as string).trim() || null });
     const supplier = await prisma.supplier.create({
@@ -51,6 +56,8 @@ export async function createSupplierAction(formData: FormData): Promise<{ id?: s
         phone: (formData.get("phone") as string).trim() || null,
         address: (formData.get("address") as string).trim() || null,
         notes: (formData.get("notes") as string).trim() || null,
+        tin: tin.tin,
+        paymentTermsDays: terms.days,
       },
     });
     return { id: supplier.id };
@@ -65,6 +72,10 @@ export async function updateSupplierAction(formData: FormData): Promise<{ error?
   const supplier = await prisma.supplier.findUnique({ where: { id }, select: { orgId: true, name: true, isActive: true } });
   if (!supplier || supplier.orgId !== orgId) return { error: "Not found" };
   if (isUnknownSupplier(supplier)) return { error: "This stands in for suppliers not known yet. Add the real supplier on the purchase order." };
+  const terms = readTermsDays(formData.get("paymentTermsDays"));
+  if (terms.error) return { error: terms.error };
+  const tin = readTin(formData.get("tin"));
+  if (tin.error) return { error: tin.error };
   await prisma.supplier.update({
     where: { id },
     data: {
@@ -76,6 +87,8 @@ export async function updateSupplierAction(formData: FormData): Promise<{ error?
       phone: (formData.get("phone") as string).trim() || null,
       address: (formData.get("address") as string).trim() || null,
       notes: (formData.get("notes") as string).trim() || null,
+      tin: tin.tin,
+      paymentTermsDays: terms.days,
       isActive: formData.get("isActive") === "1",
     },
   });

@@ -2016,6 +2016,11 @@ model Supplier {
   phone       String?
   address     String?
   notes       String?
+  /// The supplier's tax number (TIN), printed on bills and used for the VAT return.
+  tin         String?
+  /// Days the supplier gives to pay a bill; a bill with no due date is due this
+  /// many days after it was issued. Null: no terms recorded.
+  paymentTermsDays Int?
   isActive    Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt

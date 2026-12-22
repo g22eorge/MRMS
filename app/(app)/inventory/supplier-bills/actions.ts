@@ -18,6 +18,7 @@ import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { assertOrgCanMutate } from "@/lib/org-write";
 
 import { flashError } from "@/lib/flash";
+import { dueDateFromTerms } from "@/lib/procurement/supplier-terms";
 import { billWithSupplierRef, cleanSupplierRef, duplicateSupplierRefMessage, DuplicateSupplierRef } from "@/lib/procurement/supplier-ref";
 
 async function requireInventoryManager() {
@@ -79,7 +80,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
     return { error: "Every bill line needs a description, positive quantity, and valid unit cost" };
   }
 
-  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, ...realSuppliers }, select: { id: true } });
+  const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, orgId, ...realSuppliers }, select: { id: true, paymentTermsDays: true } });
   if (!supplier) return { error: "Supplier not found" };
 
   // A supplier's invoice is billed once (owner, 2026-12-23).
@@ -103,6 +104,9 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
 
   const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
   const totalAmount = subtotal + taxAmount;
+  const issuedAt = issuedAtRaw ? new Date(issuedAtRaw) : new Date();
+  // No date typed: due on the supplier's terms, when it has some.
+  const dueAt = dueAtRaw ? new Date(dueAtRaw) : dueDateFromTerms(issuedAt, supplier.paymentTermsDays);
 
   // A bill for nothing would mark the goods as billed while their cost is still to come.
   if ((poId || grnId) && subtotal <= 0) return { error: "Add what these goods cost first." };
@@ -177,8 +181,8 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
             subtotal,
             taxAmount,
             totalAmount,
-            issuedAt: issuedAtRaw ? new Date(issuedAtRaw) : new Date(),
-            dueAt: dueAtRaw ? new Date(dueAtRaw) : null,
+            issuedAt,
+            dueAt,
             notes,
             createdById: session.user.id,
             items: {

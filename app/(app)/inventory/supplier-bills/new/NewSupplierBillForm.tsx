@@ -12,8 +12,9 @@ import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { createSupplierBillAction } from "../actions";
 import { quickCreateSupplierAction } from "@/app/(app)/inventory/purchase-orders/actions";
 
-type Supplier = { id: string; name: string };
+type Supplier = { id: string; name: string; paymentTermsDays?: number | null };
 import { eatDateKey } from "@/lib/date-eat";
+import { dueDateFromTerms } from "@/lib/procurement/supplier-terms";
 import { docNo } from "@/lib/document-number-display";
 type PurchaseOrder = {
   id: string;
@@ -71,6 +72,11 @@ export function NewSupplierBillForm({
   const initialPoId = defaultPoId ?? defaultGrn?.poId ?? "";
   const [supplierId, setSupplierId] = useState(initialSupplierId);
   const [supplierList, setSupplierList] = useState(suppliers);
+  // Pay by follows the supplier's terms until someone picks a date.
+  const [issuedOn, setIssuedOn] = useState(eatDateKey());
+  const [dueOn, setDueOn] = useState<string | null>(null);
+  const termsDays = supplierList.find((s) => s.id === supplierId)?.paymentTermsDays ?? null;
+  const termsDue = termsDays !== null && issuedOn ? eatDateKey(dueDateFromTerms(new Date(`${issuedOn}T12:00:00Z`), termsDays) ?? new Date()) : "";
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
   const [selectedPoId, setSelectedPoId] = useState(initialPoId);
@@ -219,11 +225,11 @@ export function NewSupplierBillForm({
           </div>
           <label className={label}>
             Date on the bill
-            <input name="issuedAt" type="date" defaultValue={eatDateKey()} className={field} />
+            <input name="issuedAt" type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className={field} />
           </label>
           <label className={label}>
             Pay by
-            <input name="dueAt" type="date" className={field} />
+            <input name="dueAt" type="date" value={dueOn ?? termsDue} onChange={(e) => setDueOn(e.target.value)} className={field} />
           </label>
         </div>
 

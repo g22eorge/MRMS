@@ -269,9 +269,9 @@ describe("the purchasing downloads", () => {
     const f = await file(procurement, "/api/procurement/export?type=supplier-bills");
     expect(f.about.Business).toBe("Export Org");
     expect(f.about.Report).toBe("Supplier bills");
-    expect(f.headings).toEqual(["Bill number", "Supplier's own number", "Status", "Supplier", "Purchase order number", "Goods received number", "Issued", "Due", "Currency", "Subtotal", "VAT", "Total", "Paid", "Balance"]);
-    expect(f.rows[0]).toMatch(new RegExp(`^BILL-${stamp},,Part paid,Parts Ltd,PO-${stamp},GRN-${stamp},\\d{4}-\\d{2}-\\d{2},,UGX,100000\\.00,18000\\.00,118000\\.00,18000\\.00,100000\\.00$`));
-    expect(f.total).toBe("Total,,,,,,,,,100000.00,18000.00,118000.00,18000.00,100000.00");
+    expect(f.headings).toEqual(["Bill number", "Supplier's own number", "Status", "Supplier", "Supplier TIN", "Purchase order number", "Goods received number", "Issued", "Due", "Currency", "Subtotal", "VAT", "Total", "Paid", "Balance"]);
+    expect(f.rows[0]).toMatch(new RegExp(`^BILL-${stamp},,Part paid,Parts Ltd,,PO-${stamp},GRN-${stamp},\\d{4}-\\d{2}-\\d{2},,UGX,100000\\.00,18000\\.00,118000\\.00,18000\\.00,100000\\.00$`));
+    expect(f.total).toBe("Total,,,,,,,,,,100000.00,18000.00,118000.00,18000.00,100000.00");
     expect(f.text).not.toContain("OTHER-BILL");
     expect(f.text).not.toContain("exportedAt");
   });

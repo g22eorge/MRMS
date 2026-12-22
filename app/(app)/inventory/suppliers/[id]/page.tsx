@@ -1,3 +1,4 @@
+import { termsLabel } from "@/lib/procurement/supplier-terms";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -427,6 +428,8 @@ export default async function SupplierDetailPage({
               { label: "Phone", value: supplier.phone ? <a href={`tel:${supplier.phone}`} className="hover:text-[var(--accent)]">{supplier.phone}</a> : dash },
               { label: "Email", value: supplier.email ? <a href={`mailto:${supplier.email}`} className="break-all hover:text-[var(--accent)]">{supplier.email}</a> : dash },
               { label: "Address", value: supplier.address ? <span className="whitespace-pre-wrap">{supplier.address}</span> : dash },
+              { label: "TIN", value: supplier.tin || dash },
+              { label: "Payment terms", value: termsLabel(supplier.paymentTermsDays) ?? dash },
               { label: "Supplier since", value: fmt(supplier.createdAt) },
               { label: "Open orders", value: openPoCount.toLocaleString() },
               { label: "Bills overdue", value: overdueBillCount.toLocaleString() },
