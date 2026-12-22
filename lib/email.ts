@@ -133,12 +133,11 @@ export function welcomeRequestForm(form: { url: string; posterUrl: string }): st
     </div>`;
 }
 
-/** Where a new business asks for help: Duukar's WhatsApp once it is set, its email otherwise. */
+/** Where a new business asks for help: Duukar's WhatsApp, and its email. */
 export function welcomeHelp(env: Record<string, string | undefined> = process.env): string {
   const whatsApp = duukarHelpWhatsApp(env);
-  const how = whatsApp
-    ? `WhatsApp us on ${link(`https://wa.me/${whatsApp}`, `+${whatsApp}`)}`
-    : `email ${link(`mailto:${DUUKAR_CONTACT_EMAIL}`, DUUKAR_CONTACT_EMAIL)}`;
+  const email = link(`mailto:${DUUKAR_CONTACT_EMAIL}`, DUUKAR_CONTACT_EMAIL);
+  const how = whatsApp ? `WhatsApp us on ${link(`https://wa.me/${whatsApp}`, `+${whatsApp}`)} or email ${email}` : `email ${email}`;
   return `<p style="color:#aaa;line-height:1.6;margin:28px 0 0">Need a hand? ${how}.</p>`;
 }
 
