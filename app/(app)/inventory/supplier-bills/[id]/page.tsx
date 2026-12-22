@@ -16,7 +16,8 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RecordPreviewButton } from "@/components/record/RecordPreviewButton";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { enumLabel } from "@/lib/labels";
-import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierBillFileAction, deleteSupplierPaymentAction } from "../actions";
+import { cancelSupplierBillAction, createSupplierPaymentAction, deleteSupplierBillFileAction, deleteSupplierPaymentAction, postSupplierBillAction } from "../actions";
+import { billEditable, billStatusLabel } from "@/lib/procurement/bill-status";
 import { BillFileUpload } from "@/components/procurement/BillFileUpload";
 import { BILL_FILES_PER_BILL, fileSizeLabel } from "@/lib/procurement/bill-files";
 
@@ -58,7 +59,9 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
 
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
   const balance = bill.totalAmount - bill.paidAmount;
-  const payable = balance > 0 && bill.status !== "CANCELLED";
+  const draft = bill.status === "DRAFT";
+  const payable = balance > 0 && bill.status !== "CANCELLED" && !draft;
+  const editable = billEditable(bill);
 
   // Landed cost, for pricing. The books treat a transfer charge as a finance
   // cost so that cost of sales stays the cost of the goods; pricing needs the
@@ -101,9 +104,14 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
       <RecordActionBar
         backHref="/inventory/supplier-bills"
         title={bill.billNumber}
-        status={{ label: bill.status === "POSTED" ? "To pay" : bill.status, tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : "sky" }}
+        status={{ label: billStatusLabel(bill.status), tone: bill.status === "PAID" ? "success" : bill.status === "CANCELLED" ? "danger" : bill.status === "PART_PAID" ? "warning" : draft ? "neutral" : "sky" }}
         secondary={
           <>
+            {editable ? (
+              <Link href={`/inventory/supplier-bills/${shortId(bill.id)}/edit`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
+                Change
+              </Link>
+            ) : null}
             <RecordPreviewButton variant="button" label="Preview" pdfUrl={`/api/procurement/documents/supplier-bill/${bill.id}`} title={`Bill ${bill.billNumber}`} />
             <Link prefetch={false} href={`/api/procurement/documents/supplier-bill/${bill.id}`} target="_blank" className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
               Print
@@ -111,7 +119,12 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
           </>
         }
         primary={
-          payable ? (
+          draft ? (
+            <form action={postSupplierBillAction}>
+              <input type="hidden" name="id" value={bill.id} />
+              <SubmitButton bare className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Post bill</SubmitButton>
+            </form>
+          ) : payable ? (
             <Link href="#payments" className="btn-premium rounded-lg px-3 py-1.5 text-xs font-semibold">Record payment</Link>
           ) : undefined
         }
@@ -258,7 +271,10 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
 
           <section id="payments" className={`${cardClass} scroll-mt-4`}>
             <p className={cardHead}>Payments</p>
-            {balance > 0 && bill.status !== "CANCELLED" ? (
+            {draft ? (
+              <p className="border-b border-[var(--line)] px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Post the bill to record a payment.</p>
+            ) : null}
+            {payable ? (
               <form action={createSupplierPaymentAction} className="grid gap-3 border-b border-[var(--line)] p-4 sm:grid-cols-2 xl:grid-cols-4">
                 <input type="hidden" name="billId" value={bill.id} />
                 <label className={fieldLabel}>

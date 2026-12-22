@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
+import { BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import type { TxClient } from "@/lib/prisma";
 
 import { branchForNewRecord, type BranchActor } from "@/lib/branches/scope";
@@ -123,7 +124,7 @@ export async function recordSupplierPayment(
   // only refused the pair when together they passed the bill total.
   await tx.$queryRaw`SELECT id FROM "SupplierBill" WHERE id = ${billId} AND "orgId" = ${orgId} FOR UPDATE`;
   const bill = await tx.supplierBill.findFirst({
-    where: { id: billId, orgId, status: { not: "CANCELLED" } },
+    where: { id: billId, orgId, status: { in: BOOKED_BILL_STATUSES } },
     select: { id: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, branchId: true },
   });
   if (!bill) return { status: "NOT_FOUND" };

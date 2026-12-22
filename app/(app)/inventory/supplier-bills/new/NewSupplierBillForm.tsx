@@ -161,7 +161,8 @@ export function NewSupplierBillForm({
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const fd = new FormData(e.currentTarget);
+    // The button pressed says whether this is the bill or a draft of it.
+    const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     appendToFormData(fd, "items", ({ description, quantity, unitCost }) => ({ description, quantity, unitCost }));
     startTransition(async () => {
       const result = await createSupplierBillAction(fd);
@@ -377,6 +378,7 @@ export function NewSupplierBillForm({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save bill"}</button>
+        <button type="submit" name="intent" value="draft" disabled={pending} className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold disabled:opacity-50">Save as draft</button>
         <Link href="/inventory/supplier-bills" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>

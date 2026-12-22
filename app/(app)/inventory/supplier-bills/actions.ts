@@ -20,6 +20,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { flashError } from "@/lib/flash";
 import { deleteBlobObject } from "@/lib/blob-storage";
 import { dueDateFromTerms } from "@/lib/procurement/supplier-terms";
+import { billEditable } from "@/lib/procurement/bill-status";
 import { billWithSupplierRef, cleanSupplierRef, duplicateSupplierRefMessage, DuplicateSupplierRef } from "@/lib/procurement/supplier-ref";
 
 async function requireInventoryManager() {
@@ -53,6 +54,40 @@ function parseLines(raw: FormDataEntryValue | null): BillLine[] | null {
   }
 }
 
+/**
+ * Basic 3-way match: what is billed on an order may not pass what has been
+ * received on it. Everything converted to base before comparing. These figures
+ * can each be in a different currency (a shilling PO, an earlier USD bill and
+ * this AED one). Capped at what has been received so far, not what was
+ * ordered: goods not yet delivered are not owed (owner 2026-12-08, finding 57).
+ * The bill being edited is left out of what is already billed.
+ */
+async function poOverbillError(input: {
+  orgId: string; poId: string; baseCurrency: string; subtotal: number; currency: string;
+  exchangeRateToBase: number | null; exceptBillId?: string;
+}): Promise<string | null> {
+  const { orgId, poId, subtotal, currency } = input;
+  const base = input.baseCurrency;
+  const [po, poItems, priorBills] = await Promise.all([
+    prisma.purchaseOrder.findFirst({ where: { id: poId, orgId }, select: { currency: true, exchangeRateToBase: true } }),
+    prisma.purchaseOrderItem.findMany({ where: { poId }, select: { qtyReceived: true, unitCost: true } }),
+    prisma.supplierBill.findMany({
+      where: { orgId, poId, status: { not: "CANCELLED" }, ...(input.exceptBillId ? { id: { not: input.exceptBillId } } : {}) },
+      select: { subtotal: true, currency: true, exchangeRateToBase: true },
+    }),
+  ]);
+  const receivedValue = toBaseAmount({
+    amount: poItems.reduce((sum, i) => sum + i.qtyReceived * i.unitCost, 0),
+    currency: po?.currency ?? base, baseCurrency: base, exchangeRateToBase: po?.exchangeRateToBase ?? null,
+  });
+  const alreadyBilled = priorBills.reduce((sum, b) => sum + rowToBase({ amount: b.subtotal, currency: b.currency, exchangeRateToBase: b.exchangeRateToBase }, base), 0);
+  const thisBillBase = toBaseAmount({ amount: subtotal, currency, baseCurrency: base, exchangeRateToBase: input.exchangeRateToBase });
+  if (alreadyBilled + thisBillBase <= receivedValue + 0.01) return null;
+  return receivedValue <= 0
+    ? "Nothing has been received on this order yet, so there is nothing to bill. Receive the goods first."
+    : `Billing ${base} ${(alreadyBilled + thisBillBase).toLocaleString()} would exceed the ${base} ${receivedValue.toLocaleString()} received on this order (already billed ${base} ${alreadyBilled.toLocaleString()})`;
+}
+
 export async function createSupplierBillAction(formData: FormData): Promise<{ id?: string; error?: string }> {
   const { orgId, session, org, user } = await requireInventoryManager();
 
@@ -74,6 +109,8 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
   const dueAtRaw = String(formData.get("dueAt") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const lines = parseLines(formData.get("items"));
+  // "Save as draft": kept, but not owed or payable until it is posted.
+  const draft = String(formData.get("intent") ?? "") === "draft";
 
   if (!supplierId) return { error: "Supplier is required" };
   if (!lines?.length) return { error: "Add at least one bill line" };
@@ -121,34 +158,8 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
     if (dup) return { error: `This goods-received note is already billed on ${dup.billNumber}` };
   }
   if (poId) {
-    const [po, poItems, priorBills] = await Promise.all([
-      prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { currency: true, exchangeRateToBase: true } }),
-      prisma.purchaseOrderItem.findMany({ where: { poId }, select: { qtyReceived: true, unitCost: true } }),
-      prisma.supplierBill.findMany({
-        where: { orgId, poId, status: { not: "CANCELLED" } },
-        select: { subtotal: true, currency: true, exchangeRateToBase: true },
-      }),
-    ]);
-    // Everything converted to base before comparing. These three figures can
-    // each be in a different currency — a shilling PO, an earlier USD bill and
-    // this AED one — and the old check added them together as bare numbers,
-    // then labelled the result with whichever currency happened to be current.
-    const base = org.baseCurrency;
-    // Capped at what has been received so far, not what was ordered: goods
-    // not yet delivered are not owed (owner 2026-12-08, finding 57).
-    const receivedValue = toBaseAmount({
-      amount: poItems.reduce((sum, i) => sum + i.qtyReceived * i.unitCost, 0),
-      currency: po?.currency ?? base, baseCurrency: base, exchangeRateToBase: po?.exchangeRateToBase ?? null,
-    });
-    const alreadyBilled = priorBills.reduce((sum, b) => sum + rowToBase({ amount: b.subtotal, currency: b.currency, exchangeRateToBase: b.exchangeRateToBase }, base), 0);
-    const thisBillBase = toBaseAmount({ amount: subtotal, currency, baseCurrency: base, exchangeRateToBase: money.exchangeRateToBase });
-    if (alreadyBilled + thisBillBase > receivedValue + 0.01) {
-      return {
-        error: receivedValue <= 0
-          ? "Nothing has been received on this order yet, so there is nothing to bill. Receive the goods first."
-          : `Billing ${base} ${(alreadyBilled + thisBillBase).toLocaleString()} would exceed the ${base} ${receivedValue.toLocaleString()} received on this order (already billed ${base} ${alreadyBilled.toLocaleString()})`,
-      };
-    }
+    const over = await poOverbillError({ orgId, poId, baseCurrency: org.baseCurrency, subtotal, currency, exchangeRateToBase: money.exchangeRateToBase });
+    if (over) return { error: over };
   }
 
   // Create inside a transaction with the guards rechecked beside the write:
@@ -173,6 +184,7 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
             orgId,
             branchId: await branchForNewRecord(tx, orgId, user, sourceBranchId),
             billNumber,
+            status: draft ? "DRAFT" : "POSTED",
             supplierRef,
             supplierId,
             poId,
@@ -214,13 +226,121 @@ export async function createSupplierBillAction(formData: FormData): Promise<{ id
     actorUserId: session.user.id,
     entityType: "SupplierBill",
     entityId: bill.id,
-    action: "SUPPLIER_BILL_CREATED",
-    summary: `${currency} ${totalAmount.toLocaleString()} from supplier ${supplierId}`,
+    action: draft ? "SUPPLIER_BILL_DRAFTED" : "SUPPLIER_BILL_CREATED",
+    summary: `${draft ? "Draft: " : ""}${currency} ${totalAmount.toLocaleString()} from supplier ${supplierId}`,
   });
 
   revalidatePath("/inventory/supplier-bills");
   revalidatePath(`/inventory/suppliers/${supplierId}`);
   return { id: bill.id };
+}
+
+/**
+ * Change a bill that nothing has been paid on: its lines, tax, dates, currency,
+ * the supplier's invoice number and notes. The supplier, order and goods
+ * received stay as they are; a bill entered against the wrong one is cancelled
+ * and entered again. Rechecked inside the transaction, so a payment recorded at
+ * the same moment is never edited underneath.
+ */
+export async function updateSupplierBillAction(formData: FormData): Promise<{ id?: string; error?: string }> {
+  const { orgId, session, org, user } = await requireInventoryManager();
+  const id = String(formData.get("id") ?? "").trim();
+  const NOT_EDITABLE = "This bill has a payment or is cancelled, so it can no longer be changed.";
+
+  // A bill of another branch is treated as not there (ADR-012).
+  const bill = await prisma.supplierBill.findFirst({
+    where: { id, orgId, ...branchWhere(user) },
+    select: { id: true, billNumber: true, status: true, paidAmount: true, totalAmount: true, currency: true, supplierId: true, poId: true, grnId: true },
+  });
+  if (!bill) return { error: "Bill not found" };
+  if (!billEditable(bill)) return { error: NOT_EDITABLE };
+
+  const supplierRef = cleanSupplierRef(formData.get("supplierRef"));
+  const money = readCurrencyAndRate({
+    currency: String(formData.get("currency") ?? org.baseCurrency).trim().toUpperCase() || org.baseCurrency,
+    exchangeRate: formData.get("exchangeRate"),
+    baseCurrency: org.baseCurrency,
+  });
+  if (money.error) return { error: money.error };
+  const currency = money.currency;
+  const taxAmount = Math.max(0, Number(String(formData.get("taxAmount") ?? "0").trim()) || 0);
+  const issuedAtRaw = String(formData.get("issuedAt") ?? "").trim();
+  const dueAtRaw = String(formData.get("dueAt") ?? "").trim();
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const lines = parseLines(formData.get("items"));
+  if (!lines?.length) return { error: "Add at least one bill line" };
+  if (lines.some((line) => !line.description || line.quantity < 1 || !Number.isFinite(line.unitCost) || line.unitCost < 0)) {
+    return { error: "Every bill line needs a description, positive quantity, and valid unit cost" };
+  }
+  if (!issuedAtRaw) return { error: "Enter the bill date." };
+
+  const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
+  const totalAmount = subtotal + taxAmount;
+  if ((bill.poId || bill.grnId) && subtotal <= 0) return { error: "Add what these goods cost first." };
+  const issuedAt = new Date(issuedAtRaw);
+  const dueAt = dueAtRaw ? new Date(dueAtRaw) : null;
+
+  const sameRef = await billWithSupplierRef(prisma, { orgId, supplierId: bill.supplierId, supplierRef, exceptBillId: bill.id });
+  if (sameRef && supplierRef) return { error: duplicateSupplierRefMessage(supplierRef, sameRef.billNumber) };
+  if (bill.poId) {
+    const over = await poOverbillError({ orgId, poId: bill.poId, baseCurrency: org.baseCurrency, subtotal, currency, exchangeRateToBase: money.exchangeRateToBase, exceptBillId: bill.id });
+    if (over) return { error: over };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const racedRef = await billWithSupplierRef(tx, { orgId, supplierId: bill.supplierId, supplierRef, exceptBillId: bill.id });
+      if (racedRef && supplierRef) throw new DuplicateSupplierRef(duplicateSupplierRefMessage(supplierRef, racedRef.billNumber));
+      const claimed = await tx.supplierBill.updateMany({
+        where: { id: bill.id, orgId, status: { in: ["DRAFT", "POSTED"] }, paidAmount: 0 },
+        data: { supplierRef, currency, exchangeRateToBase: money.exchangeRateToBase, subtotal, taxAmount, totalAmount, issuedAt, dueAt, notes },
+      });
+      if (claimed.count === 0) throw new BillNotEditable(NOT_EDITABLE);
+      await tx.supplierBillItem.deleteMany({ where: { billId: bill.id } });
+      await tx.supplierBillItem.createMany({
+        data: lines.map((line) => ({
+          billId: bill.id,
+          description: line.description,
+          quantity: line.quantity,
+          unitCost: line.unitCost,
+          lineTotal: line.quantity * line.unitCost,
+        })),
+      });
+    });
+  } catch (error) {
+    if (error instanceof DuplicateSupplierRef || error instanceof BillNotEditable) return { error: error.message };
+    throw error;
+  }
+
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: session.user.id,
+    entityType: "SupplierBill",
+    entityId: bill.id,
+    action: "SUPPLIER_BILL_EDITED",
+    summary: `Bill ${bill.billNumber} changed from ${bill.currency} ${bill.totalAmount.toLocaleString()} to ${currency} ${totalAmount.toLocaleString()}`,
+  });
+  revalidatePath("/inventory/supplier-bills");
+  revalidatePath("/inventory/supplier-bills/[id]", "page");
+  return { id: bill.id };
+}
+
+class BillNotEditable extends Error {}
+
+/** Post a draft: from now it is owed, payable and in the VAT return. */
+export async function postSupplierBillAction(formData: FormData): Promise<void> {
+  const { orgId, session, user } = await requireInventoryManager();
+  const id = String(formData.get("id") ?? "").trim();
+  if (!id) return;
+  const posted = await prisma.supplierBill.updateMany({
+    where: { id, orgId, ...branchWhere(user), status: "DRAFT" },
+    data: { status: "POSTED" },
+  });
+  if (posted.count > 0) {
+    await writeSystemAuditEvent({ orgId, actorUserId: session.user.id, entityType: "SupplierBill", entityId: id, action: "SUPPLIER_BILL_POSTED", summary: `Supplier bill ${id} posted` });
+  }
+  revalidatePath("/inventory/supplier-bills");
+  revalidatePath("/inventory/supplier-bills/[id]", "page");
 }
 
 export async function cancelSupplierBillAction(formData: FormData): Promise<void> {

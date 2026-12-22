@@ -1,4 +1,5 @@
 import { rowToBase } from "@/lib/currency";
+import { BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -123,7 +124,7 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
       },
     }),
     prisma.supplierBill.findMany({
-      where: { orgId, ...branch, status: { not: "CANCELLED" }, issuedAt: window },
+      where: { orgId, ...branch, status: { in: BOOKED_BILL_STATUSES }, issuedAt: window },
       select: { ...money, subtotal: true, taxAmount: true },
     }),
   ]);

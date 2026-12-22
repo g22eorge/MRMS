@@ -1,4 +1,5 @@
 import { termsLabel } from "@/lib/procurement/supplier-terms";
+import { BOOKED_BILL_STATUSES, OWED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -162,11 +163,11 @@ export default async function SupplierDetailPage({
     prisma.part.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, sku: true, name: true } }),
     prisma.supplierBill.groupBy({
       by: ["currency"],
-      where: { orgId, ...branch, supplierId: supplier.id, status: { not: "CANCELLED" } },
+      where: { orgId, ...branch, supplierId: supplier.id, status: { in: BOOKED_BILL_STATUSES } },
       _sum: { totalAmount: true, paidAmount: true },
     }),
     prisma.supplierBill.count({
-      where: { orgId, ...branch, supplierId: supplier.id, dueAt: { lt: new Date() }, status: { notIn: ["PAID", "CANCELLED"] } },
+      where: { orgId, ...branch, supplierId: supplier.id, dueAt: { lt: new Date() }, status: { in: OWED_BILL_STATUSES } },
     }),
     prisma.purchaseOrder.count({
       where: { orgId, ...branch, supplierId: supplier.id, status: { in: ["DRAFT", "ORDERED", "PARTIAL"] } },
