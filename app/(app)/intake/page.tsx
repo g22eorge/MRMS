@@ -10,6 +10,8 @@ import { resolveBranchView } from "@/lib/reports/branch-view";
 import { getOrgModules } from "@/lib/module-access";
 import { withLiveJobs } from "@/lib/repair-requests/linked-jobs";
 import { REQUEST_PHOTOS } from "@/lib/repair-requests/photos";
+import { publicRequestFormFor } from "@/lib/repair-requests/public-form";
+import { PublicFormLink } from "@/components/intake/PublicFormLink";
 
 export const dynamic = "force-dynamic";
 
@@ -44,10 +46,13 @@ export default async function IntakePage({
     : null;
 
   const fieldEnabled = await getOrgModules(orgId as string).then((m) => m.has("FIELD")).catch(() => false);
+  // Where clients send these from: the business's own form, to share.
+  const form = await publicRequestFormFor(orgId as string).catch(() => null);
   const pending = requests.filter((r) => r.requestStatus === "PENDING_FRONT_DESK" || r.requestStatus === "PENDING_INTAKE").length;
 
   return (
     <div className="space-y-0">
+      {form ? <PublicFormLink url={form.url} posterUrl={form.posterUrl} className="mb-3" /> : null}
       {branchView.showPicker ? (
         <div className="mb-3 flex justify-end max-sm:justify-stretch">
           <BranchPicker options={branchView.options} value={branchView.picked} className="max-sm:flex-1" />

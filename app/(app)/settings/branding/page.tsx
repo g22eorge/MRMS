@@ -30,6 +30,8 @@ import { isShippedDefaultTerms } from "@/lib/quote-terms";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { flash } from "@/lib/flash";
 import { readFailed } from "@/lib/read-failed";
+import { publicRequestFormFor } from "@/lib/repair-requests/public-form";
+import { PublicFormLink } from "@/components/intake/PublicFormLink";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 const summaryClass = "cursor-pointer select-none px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -162,6 +164,7 @@ export default async function BrandingPage({
   const plan = org?.plan ?? "STARTER";
   const settings = await getDocumentBrandingSettings(orgId);
   const preview = await resolveLogoPreview(orgId, settings.companyLogoUrl);
+  const requestForm = await publicRequestFormFor(orgId).catch(() => null);
 
   const invoiceTemplates = splitTemplatesByPlan("INVOICE", plan);
   const quotationTemplates = splitTemplatesByPlan("QUOTATION", plan);
@@ -384,6 +387,15 @@ export default async function BrandingPage({
           {params.saved ? "Logo updated." : null}
           {params.error ? params.error.replaceAll("+", " ") : null}
         </p>
+      ) : null}
+
+      {/* The business's own repair request form shows the name, address,
+          contacts and logo set on this page. */}
+      {requestForm ? (
+        <div className={cardClass}>
+          <p className={cardHead}>Repair request form</p>
+          <PublicFormLink url={requestForm.url} posterUrl={requestForm.posterUrl} className="px-4 py-3" />
+        </div>
       ) : null}
 
       <form action={saveBrandingAction} className="space-y-4 [&_*]:min-w-0">

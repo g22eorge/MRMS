@@ -101,14 +101,16 @@ describe("public repair-request intake", () => {
     const wa = s.slice(s.indexOf('channel: "WHATSAPP"'));
     expect(s.indexOf('channel: "WHATSAPP"')).toBeGreaterThan(-1);
     expect(wa.slice(0, wa.indexOf("}"))).toContain("orgId: resolvedOrgId");
-    const em = s.slice(s.indexOf("to: alertTo"));
-    expect(s.indexOf("to: alertTo")).toBeGreaterThan(-1);
+    const em = s.slice(s.indexOf("alertTo.map((to) => sendWithin({"));
+    expect(s.indexOf("alertTo.map((to) => sendWithin({")).toBeGreaterThan(-1);
     expect(em.slice(0, em.indexOf("}, \"Email\")"))).toContain("orgId: resolvedOrgId");
     // The customer's copy goes out under the org the request was filed with.
     expect(s).toContain("confirmByEmail(shared.email, resolvedOrgId, resolvedOrgName, results)");
   });
-  it("the staff alert email is for Eagle only", () => {
-    expect(s).toContain("resolvedOrgId === EIS_ORG_ID ? process.env.REPAIR_REQUEST_ALERT_EMAIL : undefined");
+  it("Eagle's alert inbox gets Eagle's requests only; another business's go to its own administrators", () => {
+    expect(s).toMatch(/resolvedOrgId === EIS_ORG_ID\s*\? \[process\.env\.REPAIR_REQUEST_ALERT_EMAIL\]/);
+    expect(s).toContain(": await requestAlertRecipients(resolvedOrgId);");
+    expect(s.match(/REPAIR_REQUEST_ALERT_EMAIL/g)?.length).toBe(1);
   });
 });
 

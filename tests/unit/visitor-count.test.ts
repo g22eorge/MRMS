@@ -109,11 +109,14 @@ describe("the security policy", () => {
         .filter((h) => h.key === "Content-Security-Policy")
         .map((h) => ({ source: rule.source, has: rule.has, directives: h.value.split("; ") })),
     );
-    // The sign-up page has its own policy for the robot check (test below).
-    const register = policies.filter((p) => p.source === "/register");
-    expect(register).toHaveLength(1);
-    expect(register[0].directives).toContain(`connect-src 'self' https://challenges.cloudflare.com ${COUNT_ORIGIN}`);
-    policies.splice(policies.indexOf(register[0]), 1);
+    // The sign-up page and the businesses' request forms have their own
+    // policy for the robot check (test below).
+    const robotPages = policies.filter((p) => p.source === "/register" || p.source === "/repair/:slug");
+    expect(robotPages).toHaveLength(2);
+    for (const page of robotPages) {
+      expect(page.directives).toContain(`connect-src 'self' https://challenges.cloudflare.com ${COUNT_ORIGIN}`);
+      policies.splice(policies.indexOf(page), 1);
+    }
     expect(policies).toHaveLength(1 + COUNTING_HOSTS.length);
     const [shared, ...counting] = policies;
     expect(shared.has).toBeUndefined();
@@ -125,14 +128,14 @@ describe("the security policy", () => {
     for (const policy of policies) expect(policy.directives).toContain("script-src 'self' 'unsafe-inline'");
   });
 
-  it("lets only the sign-up page load Cloudflare's robot check (owner, 2026-12-21)", async () => {
+  it("lets only the sign-up page and the businesses' request forms load Cloudflare's robot check (owner, 2026-12-21 and 2026-12-22)", async () => {
     Object.assign(process.env, { NODE_ENV: "production" });
     const { default: nextConfig } = await import("../../next.config");
     const rules = await nextConfig.headers!();
     const withCloudflare = rules.filter((rule) =>
       rule.headers.some((h) => h.key === "Content-Security-Policy" && h.value.includes("challenges.cloudflare.com")),
     );
-    expect(withCloudflare.map((rule) => rule.source)).toEqual(["/register"]);
+    expect(withCloudflare.map((rule) => rule.source)).toEqual(["/register", "/repair/:slug"]);
     const policy = withCloudflare[0].headers.find((h) => h.key === "Content-Security-Policy")!.value.split("; ");
     expect(policy).toContain("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
     expect(policy).toContain("frame-src 'self' https://challenges.cloudflare.com");
