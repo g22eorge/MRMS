@@ -146,6 +146,7 @@ const SOURCE_WORDS: Record<string, string> = {
   expensepay: "Expense payment",
   "supplier-pay": "Supplier payment",
   "supplier-fee": "Supplier payment transfer fee",
+  "supplier-refund": "Refund from a supplier",
   techpay: "Technician payout",
   "journal-void": "Void of an entry",
   bank: "Bank account movement",
@@ -272,6 +273,18 @@ export async function resolveEntrySource(
     if (can.manageInventory(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
     if (canOpenPage("/payables", viewer)) return { label, record, href: "/payables" };
     return { label, record, href: null };
+  }
+
+  if (key === "supplier-refund") {
+    const use = await db.supplierCreditUse.findFirst({
+      where: { id, orgId },
+      select: { credit: { select: { id: true, orgId: true, branchId: true, creditNumber: true } } },
+    });
+    const credit = use?.credit;
+    if (!credit || credit.orgId !== orgId) return none;
+    const record = `Supplier credit ${credit.creditNumber}`;
+    if (!canSeeBranch(viewer, credit.branchId) || !can.manageInventory(viewer)) return { label, record, href: null };
+    return { label, record, href: `/inventory/supplier-credits/${credit.id}` };
   }
 
   if (key === "journal-void") {

@@ -9,6 +9,8 @@ import {
   creditLeft, issueSupplierCredit, recordSupplierRefund, SupplierCreditRefused, applySupplierCredit,
 } from "@/lib/procurement/supplier-credits";
 import { loadVatFigures } from "@/lib/finance/vat";
+import { isSystemEntryReference } from "@/lib/accounting/post";
+import { resolveEntrySource } from "@/lib/accounting/journal-entry";
 import { createLocation, createOrg, createPart, createUser, mainBranch, seedLocationStock, setupTestDb, teardownTestDb } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
@@ -104,6 +106,10 @@ describe("spare credit", () => {
     const line = (code: string) => entry.lines.find((l) => l.account.code === code);
     expect(line("1020")?.debit).toBe(700);
     expect(line("5000")?.credit).toBe(700);
+    // The system's own entry: not voided by hand, and it opens its credit note.
+    expect(isSystemEntryReference(entry.reference)).toBe(true);
+    const source = await resolveEntrySource(orgId, entry.reference!, { id: userId, role: "ADMIN" as const, branchId: null });
+    expect(source?.href).toBe(`/inventory/supplier-credits/${spare.id}`);
     await expect(db.$transaction((tx) => recordSupplierRefund(tx, {
       orgId, userId, creditId: spare.id, amount: 1, baseCurrency: "UGX", method: "CASH", reference: null,
     }))).rejects.toBeInstanceOf(SupplierCreditRefused);
