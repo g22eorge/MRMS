@@ -130,8 +130,9 @@ describe("which businesses have a form", () => {
 
 describe("spam protection on the request API", () => {
   const s = readFileSync("app/api/repair-requests/route.ts", "utf8");
-  it("a business's own form needs a passing robot check once the keys are set", () => {
-    expect(s).toContain("if (resolvedOrgId !== EIS_ORG_ID && robotCheckOn()) {");
+  it("every form, Eagle's too, needs a passing robot check once the keys are set (owner, 2026-12-23)", () => {
+    expect(s).toContain("    if (robotCheckOn()) {");
+    expect(readFileSync("app/page.tsx", "utf8")).toContain("<RepairRequestForm robotCheckSiteKey={robotCheckSiteKey()} />");
     expect(s).toContain("if (!(await robotCheckPassed(answer, ip))) {");
     // Before anything is written.
     expect(s.indexOf("robotCheckPassed(answer, ip)")).toBeLessThan(s.indexOf("createRepairRequest({"));

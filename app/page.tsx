@@ -17,6 +17,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { RepairRequestForm } from "@/components/public/RepairRequestForm";
+import { robotCheckSiteKey } from "@/lib/auth/robot-check";
 import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import { TRADE_TEMPLATES } from "@/lib/trades/templates";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
@@ -928,7 +929,7 @@ export default async function Page() {
             id="book"
             className="scroll-mt-6 bg-[var(--sf-bone)] p-6 text-[var(--sf-slip-ink)] [box-shadow:var(--sf-slip-shadow)] lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-rotate-[0.5deg]"
           >
-            <RepairRequestForm />
+            <RepairRequestForm robotCheckSiteKey={robotCheckSiteKey()} />
           </div>
 
           <div className="lg:col-start-1 lg:row-start-2">

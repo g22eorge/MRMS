@@ -93,14 +93,16 @@ type TurnstileApi = {
 const turnstile = () => (globalThis as { turnstile?: TurnstileApi }).turnstile;
 
 /**
- * The page's security policy lets Cloudflare's script run only when a
- * business's form page was the page the browser loaded (next.config.ts).
+ * The page's security policy lets Cloudflare's script run only when a form
+ * page (a business's /repair/<slug>, or care's home page) was the page the
+ * browser loaded (next.config.ts).
  */
 function loadedAsFormPage(): boolean {
   const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
   if (!entry) return true;
   try {
-    return /^\/repair\/[^/]+\/?$/.test(new URL(entry.name).pathname);
+    const path = new URL(entry.name).pathname;
+    return path === "/" || /^\/repair\/[^/]+\/?$/.test(path);
   } catch {
     return true;
   }
@@ -138,7 +140,7 @@ interface RepairRequestFormProps {
   whatsappNumber?: string | null;
   /** Where pickups happen, said beside the pickup choice; null says no place. */
   area?: string | null;
-  /** Cloudflare's robot check on a business's own form, once its keys are set. */
+  /** Cloudflare's robot check, once its keys are set. */
   robotCheckSiteKey?: string | null;
 }
 
