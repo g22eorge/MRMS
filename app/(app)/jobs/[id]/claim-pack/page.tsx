@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { PrintReportButton } from "@/components/reports/PrintReportButton";
+import { SendClaimPackForm } from "@/components/trades/SendClaimPackForm";
 import { branchWhere } from "@/lib/branches/scope";
 import { clientDisplayName } from "@/lib/client-name";
 import { formatMoney } from "@/lib/currency";
@@ -65,7 +66,10 @@ export default async function ClaimPackPage({ params }: { params: Promise<{ id: 
     <div className="print-area mx-auto max-w-3xl space-y-4">
       <div className="no-print flex flex-wrap items-center gap-2">
         <Link href={`/jobs/${job.id}`} className="text-[0.8125rem] font-semibold text-[var(--accent)] hover:underline">Back to {job.jobNumber}</Link>
-        <div className="ml-auto"><PrintReportButton label="Print or save as PDF" /></div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <SendClaimPackForm jobId={job.id} />
+          <PrintReportButton label="Print or save as PDF" />
+        </div>
       </div>
 
       <div>

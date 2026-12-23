@@ -12,6 +12,8 @@ import { branchWhere } from "@/lib/branches/scope";
 import { linkRef } from "@/lib/routing/short-ref";
 import { toggleCheck } from "@/lib/trades/checklists";
 import { tradeWorkspace } from "@/lib/trades/workspace";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
+import { stageChecklist } from "@/lib/trades/stage-tools";
 import { notifyAppointmentBooked } from "@/lib/trades/reminders";
 import { loadOrgZone } from "@/lib/org-zone";
 import { zonedInstant } from "@/lib/zoned-time";
@@ -19,7 +21,11 @@ import { Prisma } from "@prisma/client";
 import { BILL_LOCKED_MESSAGE, issueJobInvoice, jobBillLock } from "@/lib/commercial/job-invoice";
 import { MAX_PASS_THROUGH, passThroughTotal, readPassThrough } from "@/lib/trades/pass-through";
 import { approveWaitingStage } from "@/lib/trades/client-approval";
-import { INSURER_APPROVAL } from "@/lib/trades/insurer";
+import { INSURER_APPROVAL, readInsurerApproval } from "@/lib/trades/insurer";
+import { intakeAnswerRows } from "@/lib/trades/intake";
+import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { jobHistoryWrite } from "@/lib/audit/record";
+import { formatMoney } from "@/lib/currency";
 
 /**
  * Tick or untick one item of the checklist at a job's stage (trade
@@ -32,7 +38,8 @@ export async function setStageCheckAction(jobId: string, stageKey: string, item:
   if (user.role === "TECHNICIAN_EXTERNAL" || !(can.createJob(user) || can.editDiagnosis(user))) return { ok: false, error: "You cannot change this checklist." };
 
   const workspace = tradeWorkspace(org.tradeKey);
-  const items = workspace?.checklists[stageKey] ?? [];
+  const trade = await loadOrgTrade(orgId);
+  const items = stageChecklist(trade.stages?.find((s) => s.key === stageKey), workspace);
   if (!items.includes(item)) return { ok: false, error: "That item is not on this checklist." };
 
   const job = await prisma.job.findFirst({
@@ -193,5 +200,98 @@ export async function recordInsurerApprovalAction(
   });
   if (!result.ok) return result;
   revalidatePath(`/jobs/${linkRef(job.jobNumber, job.id)}`);
+  return { ok: true };
+}
+
+const EMAIL_PATTERN = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+
+/**
+ * Email a garage's claim pack to the insurer (staging assessment, round 3):
+ * the claim, the vehicle as booked in, the assessment and the quotation lines
+ * in the message, with the quotation's PDF attached when the job has one. The
+ * address is the one staff type on the claim pack page. It goes through the
+ * outbox, so the job's Messages tab and the outbox page show it.
+ */
+export async function sendClaimPackAction(jobId: string, to: string): Promise<ActionResult> {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "JOBS");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.viewFinancials(user)) return { ok: false, error: "Only someone who sees the job's money can send its claim pack." };
+  const workspace = tradeWorkspace(org.tradeKey);
+  if (!workspace?.insurerApproval) return { ok: false, error: "This business does not send claim packs." };
+  const address = String(to ?? "").trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(address) || address.length > 200) return { ok: false, error: "Type the insurer's email address." };
+
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, orgId, ...branchWhere(user) },
+    select: { id: true, jobNumber: true, intakeDetails: true, issueDescription: true, diagnosisNotes: true, recommendedRepair: true },
+  });
+  if (!job) return { ok: false, error: "Job not found." };
+  const quotation = await prisma.quotation.findFirst({
+    where: { orgId, jobId: job.id, status: { in: ["SENT", "ACCEPTED", "DRAFT"] } },
+    orderBy: { createdAt: "desc" },
+    select: { quoteNumber: true, currency: true, totalAmount: true, items: { select: { description: true, quantity: true, lineTotal: true }, orderBy: { createdAt: "asc" } } },
+  });
+
+  const trade = await loadOrgTrade(orgId);
+  const answers = (job.intakeDetails ?? {}) as Record<string, unknown>;
+  const approval = readInsurerApproval(job.intakeDetails);
+  const claimNumber = String(answers.claimNumber ?? "").trim() || approval?.reference || "";
+  const money = (v: number | null | undefined) => formatMoney(Number(v ?? 0), quotation?.currency ?? org.baseCurrency);
+  const lines = [
+    `Claim pack from ${org.name ?? "the garage"} for job ${job.jobNumber}${claimNumber ? `, claim ${claimNumber}` : ""}.`,
+    "",
+    "Vehicle as booked in:",
+    ...intakeAnswerRows(trade.template.intakeFields, job.intakeDetails).map((r) => `${r.label}: ${r.value}`),
+    ...(job.issueDescription ? ["", `Reported: ${job.issueDescription}`] : []),
+    ...(job.diagnosisNotes ? ["", `Assessment: ${job.diagnosisNotes}`] : []),
+    ...(job.recommendedRepair ? ["", `Work proposed: ${job.recommendedRepair}`] : []),
+    ...(quotation
+      ? [
+          "",
+          `Quotation ${quotation.quoteNumber}:`,
+          ...quotation.items.map((i) => `${i.description} x ${i.quantity}: ${money(i.lineTotal)}`),
+          `Total: ${money(quotation.totalAmount)}`,
+          "",
+          "The quotation is attached as a PDF.",
+        ]
+      : []),
+  ];
+  const subject = `Claim pack: job ${job.jobNumber}${claimNumber ? `, claim ${claimNumber}` : ""}`;
+
+  const sent = await sendMessage({
+    channel: "EMAIL",
+    to: address,
+    subject,
+    body: lines.join("\n"),
+    orgId,
+    jobId: job.id,
+    type: "CLAIM_PACK_SENT",
+    ...(quotation
+      ? {
+          attachment: {
+            rebuildFromJob: {
+              documentKind: "quotation" as const,
+              filename: `Quotation-${quotation.quoteNumber}.pdf`,
+              caption: subject,
+              staffName: user.name ?? "Staff",
+              staffRole: user.role,
+              staffUserId: user.id,
+              auditAction: "CLAIM_PACK_SENT",
+              auditDetail: { to: address, quotationNumber: quotation.quoteNumber },
+            },
+          },
+        }
+      : {}),
+  });
+  await jobHistoryWrite(prisma, {
+    orgId,
+    jobId: job.id,
+    userId: user.id,
+    action: "CLAIM_PACK_SENT",
+    detail: JSON.stringify({ to: address, outboxId: sent.outboxId, status: sent.status }),
+  });
+  revalidatePath(`/jobs/${linkRef(job.jobNumber, job.id)}`);
+  if (sent.status === "FAILED") return { ok: false, error: `The claim pack did not send: ${sent.error ?? "the email could not be delivered"}. It is on the outbox page to try again.` };
   return { ok: true };
 }
