@@ -12,6 +12,7 @@ import { assertModule } from "@/lib/module-access";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { notifyWarrantyClaim } from "@/lib/notifications";
 import { branchForNewRecord, branchWhere } from "@/lib/branches/scope";
+import { tradeHidesRoute } from "@/lib/trades/modules";
 
 /**
  * Warranty claims against a completed repair.
@@ -56,9 +57,14 @@ const canRaise = (u: { role: string; permissions?: string[] | null }) =>
 const canSettle = (u: { role: string; permissions?: string[] | null }) =>
   can.approveWork({ role: u.role, permissions: u.permissions } as never);
 
+/** A trade whose finished work carries no warranty (a tailor, a printer) has no claims (lib/trades). */
+const NO_WARRANTY: Result = { success: false, error: "Warranty claims are not part of this business's work." };
+const tradeHasNoWarranty = (org: { tradeKey?: string | null }) => tradeHidesRoute("/warranty", org.tradeKey);
+
 export async function openWarrantyClaimAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
+  if (tradeHasNoWarranty(org)) return NO_WARRANTY;
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canRaise(user)) return { success: false, error: "Not authorised to raise warranty claims." };
 
@@ -114,6 +120,7 @@ export async function openWarrantyClaimAction(formData: FormData): Promise<Resul
 export async function resolveWarrantyClaimAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
+  if (tradeHasNoWarranty(org)) return NO_WARRANTY;
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canSettle(user)) return { success: false, error: "Not authorised to settle warranty claims." };
 
@@ -155,6 +162,7 @@ export async function resolveWarrantyClaimAction(formData: FormData): Promise<Re
 export async function linkWarrantyRepairAction(formData: FormData): Promise<Result> {
   const { user, org, orgId } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
+  if (tradeHasNoWarranty(org)) return NO_WARRANTY;
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   if (!canSettle(user)) return { success: false, error: "Not authorised to settle warranty claims." };
 

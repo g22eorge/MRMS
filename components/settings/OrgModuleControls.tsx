@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { OrgModule } from "@prisma/client";
 
 import { setOrgModuleAction, type ModuleChangeResult } from "@/app/(app)/settings/billing/module-actions";
-import { ALL_MODULES, MODULE_LABELS, MODULE_DESCRIPTIONS } from "@/lib/module-catalog";
+import { ALL_MODULES, MODULE_LABELS, MODULE_DESCRIPTIONS, TRADE_JOBS_DESCRIPTION } from "@/lib/module-catalog";
 import { ModuleIcon } from "@/components/shared/ModuleIcon";
 import { formatMoney } from "@/lib/currency";
 import { buttonClasses } from "@/components/ui/Button";
@@ -39,6 +39,7 @@ export function OrgModuleControls({
   jobsLabel?: string;
 }) {
   const label = (m: OrgModule) => (m === "JOBS" && jobsLabel ? jobsLabel : MODULE_LABELS[m]);
+  const description = (m: OrgModule) => (m === "JOBS" && jobsLabel ? TRADE_JOBS_DESCRIPTION : MODULE_DESCRIPTIONS[m]);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<OrgModule | null>(null);
@@ -91,7 +92,7 @@ export function OrgModuleControls({
                 <ModuleIcon module={m} className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
                 <div className="min-w-0">
                   <p className="font-semibold text-[var(--ink)]">{label(m)}</p>
-                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{MODULE_DESCRIPTIONS[m]}</p>
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">{description(m)}</p>
                 </div>
               </div>
             ),
@@ -105,7 +106,7 @@ export function OrgModuleControls({
               <p className="min-w-0 text-[0.875rem] font-semibold text-[var(--ink)]">{label(m)}</p>
               {state(m)}
             </div>
-            <p className="text-[0.75rem] text-[var(--ink-muted)]">{MODULE_DESCRIPTIONS[m]}</p>
+            <p className="text-[0.75rem] text-[var(--ink-muted)]">{description(m)}</p>
             {toggle(m)}
           </div>
         )}

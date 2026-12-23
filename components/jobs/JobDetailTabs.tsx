@@ -2879,7 +2879,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   className="rounded-md border border-[var(--line)] px-2 py-1.5 text-sm bg-[var(--panel)]"
                 >
                   <option value="">Method</option>
-                  <option value="PICKUP">Client collected</option>
+                  <option value="PICKUP">{tradeHasItem ? "Client collected" : "Released to client"}</option>
                   <option value="DELIVERY">We delivered</option>
                   <option value="COURIER">Courier</option>
                 </select>
@@ -2959,11 +2959,11 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                 <div className="mx-3 my-1 border-t border-[var(--line)]" />
                 <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("diagnosis"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  Diagnosis
+                  {workTitle}
                 </button>
                 <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("repair"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                  Repair log
+                  {staged ? "Work log" : "Repair log"}
                 </button>
                 {canViewFinancials ? (
                   <button type="button" onClick={() => { setMobileMoreOpen(false); setActive("financials"); }} className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--panel-strong)]">

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 import { updateJobAction } from "../jobs/[id]/actions";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 
 /**
  * What finishing a collection or delivery visit means for its job.
@@ -31,6 +32,11 @@ export async function applyVisitCompletion(params: {
   signoffName?: string | null;
 }): Promise<void> {
   const { orgId, userId, staffName, visit } = params;
+  // The thing handed over, in the business's own word: a device for repair,
+  // a sofa for a furniture shop (lib/trades).
+  const orgTrade = await loadOrgTrade(orgId);
+  const thing = orgTrade.stages ? orgTrade.template.words.item : "device";
+  const Thing = thing.charAt(0).toUpperCase() + thing.slice(1);
   if (!visit.jobId) return;
   if (visit.type !== "COLLECTION" && visit.type !== "DELIVERY") return;
 
@@ -49,7 +55,7 @@ export async function applyVisitCompletion(params: {
         userId,
         action: "DEVICE_COLLECTED",
         detail: JSON.stringify({
-          note: `Device collected by ${staffName}${signoff ? ` from ${signoff}` : ""}`,
+          note: `${Thing} collected by ${staffName}${signoff ? ` from ${signoff}` : ""}`,
           address: visit.address,
           visitId: visit.id,
         }),
@@ -99,7 +105,7 @@ export async function applyVisitCompletion(params: {
       userId,
       action: "DEVICE_DELIVERED",
       detail: JSON.stringify({
-        note: `Device delivered by ${staffName}${signoff ? `, received by ${signoff}` : ""}. ${outcome}`,
+        note: `${Thing} delivered by ${staffName}${signoff ? `, received by ${signoff}` : ""}. ${outcome}`,
         address: visit.address,
         visitId: visit.id,
       }),

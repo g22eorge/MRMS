@@ -12,6 +12,7 @@ import { quotationCustomerFixed } from "@/lib/billing/document-customer";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { getCurrentUserRole } from "@/lib/session";
 import { requireOrgSession } from "@/lib/org-context";
+import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { assertModule } from "@/lib/module-access";
 import { branchWhere } from "@/lib/branches/scope";
 import { recordOnUserBranch } from "../../branch-access";
@@ -143,7 +144,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     : null;
   const convertedInvoiceHref = convertedInvoice ? `/documents/invoices/${convertedInvoice.id}` : null;
 
-  const zone = await loadOrgZone(orgId);
+  const [zone, orgTrade] = await Promise.all([loadOrgZone(orgId), loadOrgTrade(orgId)]);
   const isVoid = quotation.status === "VOID";
   const isExpired = quotationHasExpired(quotation, new Date(), zone);
   const converted = Boolean(quotation.convertedToInvoiceId);
@@ -421,7 +422,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
 
   const related = [
     ...(quotation.lead ? [{ label: "Lead", href: `/sales/leads/${shortId(quotation.lead.id)}`, sub: quotation.lead.fullName }] : []),
-    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: shownDeviceName(quotation.job.brand, quotation.job.model) || "Repair job" }] : []),
+    ...(quotation.job ? [{ label: quotation.job.jobNumber, href: `/jobs/${linkRef(quotation.job.jobNumber, quotation.job.id)}`, sub: shownDeviceName(quotation.job.brand, quotation.job.model) || (orgTrade.stages ? "Job" : "Repair job") }] : []),
     ...(convertedInvoice ? [{ label: convertedInvoice.invoiceNumber, href: `/documents/invoices/${linkRef(convertedInvoice.invoiceNumber, convertedInvoice.id)}`, sub: "Invoice" }] : []),
   ];
 

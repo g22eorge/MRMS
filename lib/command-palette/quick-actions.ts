@@ -30,7 +30,13 @@ export function filterCommandPaletteActions(actions: CommandPaletteAction[], que
   });
 }
 
-export function buildCommandPaletteQuickActions(user: CommandPaletteUser): CommandPaletteAction[] {
+/**
+ * A business in a trade other than repair (lib/trades): its words for the item
+ * a job is about and for its jobs module. Null or absent for repair.
+ */
+export type CommandPaletteTrade = { item: string; module: string } | null;
+
+export function buildCommandPaletteQuickActions(user: CommandPaletteUser, trade: CommandPaletteTrade = null): CommandPaletteAction[] {
   const actions: CommandPaletteAction[] = [];
 
   actions.push({
@@ -46,10 +52,10 @@ export function buildCommandPaletteQuickActions(user: CommandPaletteUser): Comma
     actions.push({
       id: "new-job",
       label: routeLabel("/jobs/new"),
-      description: "Capture a new repair intake",
+      description: trade ? `Book in a new ${trade.item}` : "Capture a new repair intake",
       href: "/jobs/new",
       group: "Quick actions",
-      keywords: ["create", "intake", "repair"],
+      keywords: trade ? ["create", "intake", "job", trade.item] : ["create", "intake", "repair"],
     });
   }
 
@@ -57,7 +63,7 @@ export function buildCommandPaletteQuickActions(user: CommandPaletteUser): Comma
     actions.push({
       id: "new-intake",
       label: "New Intake",
-      description: "Front-desk repair request",
+      description: trade ? "Front-desk request" : "Front-desk repair request",
       href: "/intake",
       group: "Quick actions",
       keywords: ["request", "walk-in"],
@@ -117,10 +123,10 @@ export function buildCommandPaletteQuickActions(user: CommandPaletteUser): Comma
     actions.push({
       id: "jobs",
       label: `Open ${routeLabel("/jobs")}`,
-      description: "Repair job queue",
+      description: trade ? `${trade.module} queue` : "Repair job queue",
       href: "/jobs",
       group: "Go to",
-      keywords: ["repairs", "queue"],
+      keywords: trade ? ["jobs", "queue", trade.module.toLowerCase()] : ["repairs", "queue"],
     });
   }
 

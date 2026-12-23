@@ -9,6 +9,7 @@ import type { OrgModule } from "@prisma/client";
 import {
   MODULE_LABELS,
   MODULE_DESCRIPTIONS,
+  TRADE_JOBS_DESCRIPTION,
   MODULE_MIN_PLAN,
   signUpPlanForModules,
 } from "@/lib/module-catalog";
@@ -107,7 +108,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
   const offeredModules = ALL_MODULES.filter((m) => tradeOffersModule(moduleKey, m));
   const moduleLabel = (m: OrgModule) => (m === "JOBS" && tradeKey !== "repair" ? "Jobs" : MODULE_LABELS[m]);
   const moduleDescription = (m: OrgModule) =>
-    m === "JOBS" && tradeKey !== "repair" ? "Jobs from booking in to handover, in your trade's stages" : MODULE_DESCRIPTIONS[m];
+    m === "JOBS" && tradeKey !== "repair" ? TRADE_JOBS_DESCRIPTION : MODULE_DESCRIPTIONS[m];
 
   function toggle(m: OrgModule) {
     setSelected((prev) => {

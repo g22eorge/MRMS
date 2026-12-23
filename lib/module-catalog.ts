@@ -36,6 +36,9 @@ export const MODULE_ICON_PATHS: Record<OrgModule, string> = {
   TARGETS: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
 };
 
+/** The jobs module's line for a business in a trade other than repair (lib/trades). */
+export const TRADE_JOBS_DESCRIPTION = "Jobs from booking in to handover, in your trade's stages";
+
 export const MODULE_DESCRIPTIONS: Record<OrgModule, string> = {
   JOBS: "Repair jobs from intake to handover",
   INVENTORY: "Stock levels and reorder alerts",
@@ -64,6 +67,13 @@ export const MODULE_MIN_PLAN: Record<OrgModule, OrgPlan> = {
 };
 
 const PLAN_ORDER: OrgPlan[] = ["STARTER", "STANDARD", "GROWTH", "PREMIUM", "ENTERPRISE"];
+
+/** Whether a plan includes a module (an unknown plan includes nothing beyond the free ones). */
+export function planCoversModule(plan: string, module: OrgModule): boolean {
+  const have = PLAN_ORDER.indexOf(plan as OrgPlan);
+  const need = PLAN_ORDER.indexOf(MODULE_MIN_PLAN[module]);
+  return have >= 0 ? have >= need : need === 0;
+}
 
 export function recommendPlanForModules(modules: OrgModule[]): OrgPlan {
   if (modules.length === 0) return "STARTER";
