@@ -178,7 +178,7 @@ export async function afterJobTransition(input: {
           "Client",
         )
       : "Client";
-    await notifyStatusChange(orgId, jobId, from, to, input.jobNumber, clientName);
+    await notifyStatusChange(orgId, jobId, from, to, input.jobNumber, clientName, input.stage?.from);
     if (to === "AWAITING_APPROVAL") {
       const bill = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { clientBill: true } });
       await notifyApprovalNeeded(orgId, jobId, input.jobNumber, clientName, bill?.clientBill ?? 0);

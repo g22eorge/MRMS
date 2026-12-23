@@ -48,7 +48,9 @@ export async function notifyStatusChange(
   oldStatus: JobStatus,
   newStatus: JobStatus,
   jobNumber: string,
-  clientName: string
+  clientName: string,
+  /** The trade stage the job left (lib/trades), so the message names it. */
+  oldStageKey?: string | null,
 ) {
   // Best-effort: cancel READY_FOR_PICKUP nudges when the status changes away.
   if (oldStatus === JobStatus.READY_FOR_PICKUP && newStatus !== JobStatus.READY_FOR_PICKUP) {
@@ -68,7 +70,8 @@ export async function notifyStatusChange(
         .then((j) => currentStage(trade.stages!, { status: newStatus, stageKey: j?.stageKey ?? null })?.label ?? null)
         .catch(() => null)
     : null;
-  const message = `Job ${jobNumber} (${clientName}) status changed from ${name(oldStatus)} to ${landedStage ?? name(newStatus)}`;
+  const leftStage = trade?.stages ? currentStage(trade.stages, { status: oldStatus, stageKey: oldStageKey ?? null })?.label ?? null : null;
+  const message = `Job ${jobNumber} (${clientName}) status changed from ${leftStage ?? name(oldStatus)} to ${landedStage ?? name(newStatus)}`;
 
   const policy = await getCommunicationPolicyForStatus(orgId, newStatus);
   const dashboardEnabled = policy?.dashboardEnabled ?? true;

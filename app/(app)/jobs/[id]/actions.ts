@@ -401,7 +401,7 @@ export async function updateJobAction(formData: FormData) {
     if (!hasFinalCostAfterUpdate) {
       return {
         error:
-          "Cannot complete job yet. Our bill to client must be set by Admin first.",
+          "Set the client's bill on the Money tab before you hand this over.",
       };
     }
 
