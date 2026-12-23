@@ -15,6 +15,7 @@ import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { clientStageSteps, clientStatusLabel, clientWordsFor } from "@/lib/trades/client-words";
 import { pastEstimate } from "@/lib/jobs/estimate";
 import { approvalStepFor } from "@/lib/trades/approval-step";
+import { approvingStageKeys } from "@/lib/trades/stage-tools";
 import { approveStageFromStatusLink } from "@/lib/trades/client-approval";
 import { tradeWorkspace } from "@/lib/trades/workspace";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
@@ -207,7 +208,7 @@ export default async function PublicStatusPage({
   const staged = tradeStages ? clientStageSteps(tradeStages, job) : null;
   // A stage the client approves from here (a proof, a design, a quote).
   const workspace = trade ? tradeWorkspace(trade.template.key) : null;
-  const approval = tradeStages && workspace ? approvalStepFor(tradeStages, workspace.clientApproves, job) : null;
+  const approval = tradeStages && workspace ? approvalStepFor(tradeStages, approvingStageKeys(tradeStages, workspace), job) : null;
   const { approved, approval: approvalError } = await searchParams;
   // What the client approves: the pictures the business marked for them (the
   // proof or design) and the price of the quotation they were sent.

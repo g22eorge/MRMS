@@ -10,6 +10,7 @@ import { alertStaff } from "@/lib/notifications/staff-alerts";
 import { prisma } from "@/lib/prisma";
 import { loadOrgTrade } from "./org-trade";
 import { approvalStepFor } from "./approval-step";
+import { approvingStageKeys } from "./stage-tools";
 import { tradeWorkspace } from "./workspace";
 
 /**
@@ -48,7 +49,7 @@ export async function approveWaitingStage(jobId: string, who: StageApprover): Pr
   if (!job) return { ok: false, error: "This job could not be found." };
   const trade = await loadOrgTrade(job.orgId);
   const ws = tradeWorkspace(trade.template.key);
-  const step = trade.stages && ws ? approvalStepFor(trade.stages, ws.clientApproves, job) : null;
+  const step = trade.stages && ws ? approvalStepFor(trade.stages, approvingStageKeys(trade.stages, ws), job) : null;
   if (!step) return { ok: false, error: who.by === "client" ? "This job is not waiting for your approval." : "This job is not waiting for approval." };
 
   const now = new Date();

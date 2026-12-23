@@ -13,6 +13,8 @@ import { pageAdmits } from "@/lib/nav/page-guards";
 import { prisma } from "@/lib/prisma";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { stagesFromForm, type StageFormRow } from "@/lib/trades/stage-edit";
+import { approvingStageKeys, checklistToText, MAX_CHECKLIST_ITEM_LENGTH, MAX_CHECKLIST_ITEMS, stageChecklist, stageClientApproves } from "@/lib/trades/stage-tools";
+import { tradeWorkspace } from "@/lib/trades/workspace";
 import { STAGE_PROBLEMS, stageListProblems } from "@/lib/trades/stage-rules";
 import { MAX_CUSTOM_FIELDS, MAX_STAGES, PHASE_LABEL, STAGE_PHASES } from "@/lib/trades/templates";
 import { INTAKE_TYPES, INTAKE_TYPE_LABEL, intakeFieldsFromForm } from "@/lib/trades/intake-edit";
@@ -57,12 +59,23 @@ async function saveStagesAction(formData: FormData) {
     phase: String(formData.get(`phase_${i}`) ?? ""),
     position: Number(formData.get(`position_${i}`) ?? i + 1) || i + 1,
     remove: formData.get(`remove_${i}`) === "on",
+    checklist: String(formData.get(`checklist_${i}`) ?? ""),
+    clientApproves: formData.get(`approves_${i}`) === "on",
   }));
   // A code the form sends must be one of this business's stages, not one typed in.
   const known = new Set(trade.stages.map((s) => s.key));
   const stages = stagesFromForm(rows.map((r) => (known.has(r.key) ? r : { ...r, key: "" })));
   const problems = stageListProblems(stages);
   if (problems.length > 0) redirect(flashError(PATH, problems.map((p) => STAGE_PROBLEMS[p]).join(" ")));
+
+  // Turning client approval off is asked once: clients then have nothing to
+  // approve from their status link, and the job waits on staff instead.
+  const workspace = tradeWorkspace(trade.template.key);
+  const approvedBefore = approvingStageKeys(trade.stages, workspace).length > 0;
+  const approvedAfter = approvingStageKeys(stages, workspace).length > 0;
+  if (approvedBefore && !approvedAfter && formData.get("approvalOff") !== "on") {
+    redirect(flashError(PATH, "No stage is left for the client to approve, so clients could no longer approve from their status link. Tick Turn client approval off and save again, or tick Client approves on a stage."));
+  }
 
   // Open jobs never lose their stage: a stage that holds open jobs cannot be
   // removed or moved to another group until those jobs have moved on.
@@ -86,7 +99,16 @@ async function saveStagesAction(formData: FormData) {
   await prisma.$transaction([
     prisma.orgJobStage.deleteMany({ where: { orgId } }),
     prisma.orgJobStage.createMany({
-      data: stages.map((s, position) => ({ orgId, key: s.key, label: s.label, clientLabel: s.clientLabel, phase: s.phase, position })),
+      data: stages.map((s, position) => ({
+        orgId,
+        key: s.key,
+        label: s.label,
+        clientLabel: s.clientLabel,
+        phase: s.phase,
+        position,
+        checklist: [...(s.checklist ?? [])],
+        clientApproves: Boolean(s.clientApproves),
+      })),
     }),
   ]);
   await writeSystemAuditEvent({
@@ -206,9 +228,18 @@ export default async function StagesPage() {
     );
   }
 
+  const workspace = tradeWorkspace(trade.template.key);
+  const approvalOn = approvingStageKeys(trade.stages, workspace).length > 0;
   const rows = [
-    ...trade.stages.map((s) => ({ key: s.key, label: s.label, clientLabel: s.clientLabel, phase: s.phase as string })),
-    ...Array.from({ length: Math.min(BLANK_ROWS, MAX_STAGES + BLANK_ROWS - trade.stages.length) }, () => ({ key: "", label: "", clientLabel: "", phase: "IN_REPAIR" })),
+    ...trade.stages.map((s) => ({
+      key: s.key,
+      label: s.label,
+      clientLabel: s.clientLabel,
+      phase: s.phase as string,
+      checklist: checklistToText(stageChecklist(s, workspace)),
+      approves: stageClientApproves(s, workspace),
+    })),
+    ...Array.from({ length: Math.min(BLANK_ROWS, MAX_STAGES + BLANK_ROWS - trade.stages.length) }, () => ({ key: "", label: "", clientLabel: "", phase: "IN_REPAIR", checklist: "", approves: false })),
   ];
 
   return (
@@ -217,7 +248,7 @@ export default async function StagesPage() {
         <p className={cardHead}>Job stages for {trade.template.name}</p>
         <div className="space-y-3 px-4 py-3">
           <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-            {trade.ownStages ? "These are your own stages." : "These are your trade's stages."} Rename them, change their order with the numbers, add one in an empty row, or tick Remove. The first stage must be Booked in and the last Handed over. A stage that still holds open jobs cannot be removed or moved to another group. At most {MAX_STAGES} stages.
+            {trade.ownStages ? "These are your own stages." : "These are your trade's stages."} Rename them, change their order with the numbers, add one in an empty row, or tick Remove. The first stage must be Booked in and the last Handed over. A stage that still holds open jobs cannot be removed or moved to another group. At most {MAX_STAGES} stages, each with up to {MAX_CHECKLIST_ITEMS} checklist items. The client can approve a stage in the Waiting for client OK group.
           </p>
           <input type="hidden" name="count" value={rows.length} />
           <div className="hidden grid-cols-[3.5rem_1fr_1fr_11rem_4.5rem] gap-2 text-[0.75rem] font-semibold text-[var(--ink-muted)] md:grid">
@@ -247,10 +278,26 @@ export default async function StagesPage() {
               ) : (
                 <span />
               )}
+              <input
+                name={`checklist_${i}`}
+                defaultValue={row.checklist}
+                maxLength={MAX_CHECKLIST_ITEMS * (MAX_CHECKLIST_ITEM_LENGTH + 2)}
+                placeholder="Checklist, items split by semicolons"
+                aria-label={`Checklist for stage ${i + 1}`}
+                className={`${field} col-span-2 md:col-span-3 md:col-start-2`}
+              />
+              <label className="col-span-2 flex items-center gap-2 text-[0.8125rem] text-[var(--ink)] md:col-span-2">
+                <input type="checkbox" name={`approves_${i}`} defaultChecked={row.approves} /> Client approves here
+              </label>
             </div>
           ))}
-          <div className="flex">
+          <div className="flex flex-wrap items-center gap-4">
             <SubmitButton pendingLabel="Saving">Save stages</SubmitButton>
+            {approvalOn ? (
+              <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
+                <input type="checkbox" name="approvalOff" /> Turn client approval off
+              </label>
+            ) : null}
           </div>
         </div>
       </form>

@@ -53,6 +53,17 @@ export type TradeStage = {
   /** What the client reads in messages, the portal and the status page. */
   clientLabel: string;
   phase: StagePhase;
+  /**
+   * Ticks to complete at this stage, set by the business in Settings > Job
+   * stages. Absent: the trade's own checklist for the stage, if any
+   * (lib/trades/workspace).
+   */
+  checklist?: readonly string[];
+  /**
+   * Whether the client approves this stage from their status link, set by the
+   * business. Absent: as the trade's workspace says (lib/trades/workspace).
+   */
+  clientApproves?: boolean;
 };
 
 export type IntakeField = {

@@ -7,6 +7,7 @@
  * Pure: the page and its tests share it.
  */
 import { MAX_STAGES, STAGE_PHASES, type StagePhase, type TradeStage } from "./templates";
+import { checklistFromText } from "./stage-tools";
 
 export type StageFormRow = {
   /** Empty for a stage added on the form. */
@@ -17,6 +18,10 @@ export type StageFormRow = {
   /** Where the row goes; rows sort by it, then by their place on the form. */
   position: number;
   remove: boolean;
+  /** The checklist box as typed, items split by commas or lines. Absent: none kept. */
+  checklist?: string;
+  /** Whether the client approves this stage from their status link. */
+  clientApproves?: boolean;
 };
 
 function codeFrom(label: string): string {
@@ -42,6 +47,13 @@ export function stagesFromForm(rows: readonly StageFormRow[]): TradeStage[] {
     }
     const label = row.label.trim().slice(0, 40);
     const phase = (STAGE_PHASES as readonly string[]).includes(row.phase) ? (row.phase as StagePhase) : ("" as StagePhase);
-    return { key, label, clientLabel: (row.clientLabel.trim() || label).slice(0, 60), phase };
+    return {
+      key,
+      label,
+      clientLabel: (row.clientLabel.trim() || label).slice(0, 60),
+      phase,
+      ...(row.checklist !== undefined ? { checklist: checklistFromText(row.checklist) } : {}),
+      ...(row.clientApproves !== undefined ? { clientApproves: row.clientApproves } : {}),
+    };
   });
 }

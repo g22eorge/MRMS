@@ -16,6 +16,7 @@ import { clientStatusLabel, clientWordsFor } from "./client-words";
 import { tradeWorkspace } from "./workspace";
 import { readIntakeFields } from "./intake-edit";
 import { readTradeWords, type TradeWordsOverlay } from "./new-trade";
+import { readChecklist } from "./stage-tools";
 
 export type OrgTrade = {
   template: TradeTemplate;
@@ -29,11 +30,30 @@ export type OrgTrade = {
 
 /** Turns stored stage rows into stages, in their order. */
 export function stagesFromRows(
-  rows: ReadonlyArray<{ key: string; label: string; clientLabel: string; phase: string; position: number }>,
+  rows: ReadonlyArray<{
+    key: string;
+    label: string;
+    clientLabel: string;
+    phase: string;
+    position: number;
+    /** Null or absent: the trade's own checklist and approval for the stage. */
+    checklist?: unknown;
+    clientApproves?: boolean | null;
+  }>,
 ): TradeStage[] {
   return [...rows]
     .sort((a, b) => a.position - b.position)
-    .map((r) => ({ key: r.key, label: r.label, clientLabel: r.clientLabel, phase: r.phase as StagePhase }));
+    .map((r) => {
+      const checklist = readChecklist(r.checklist);
+      return {
+        key: r.key,
+        label: r.label,
+        clientLabel: r.clientLabel,
+        phase: r.phase as StagePhase,
+        ...(checklist ? { checklist } : {}),
+        ...(typeof r.clientApproves === "boolean" ? { clientApproves: r.clientApproves } : {}),
+      };
+    });
 }
 
 /** The trade and stages for a business, given its stored trade key and stage rows. */
@@ -70,7 +90,7 @@ export const loadOrgTrade = cache(async function loadOrgTrade(orgId: string): Pr
       tradeKey: true,
       intakeFields: true,
       tradeWords: true,
-      jobStages: { select: { key: true, label: true, clientLabel: true, phase: true, position: true } },
+      jobStages: { select: { key: true, label: true, clientLabel: true, phase: true, position: true, checklist: true, clientApproves: true } },
     },
   });
   return resolveOrgTrade(org?.tradeKey, org?.jobStages ?? [], org?.intakeFields, org?.tradeWords);

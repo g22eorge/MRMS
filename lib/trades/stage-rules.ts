@@ -17,6 +17,7 @@ export const STAGE_PROBLEMS = {
   noName: "Each stage needs a name.",
   sameKey: "Two stages have the same code.",
   badKey: "A stage code uses only small letters, numbers and underscores.",
+  approvalHere: "The client can approve only a stage in the Waiting for client OK group, with a working stage after it.",
 } as const;
 
 export type StageProblem = keyof typeof STAGE_PROBLEMS;
@@ -41,6 +42,12 @@ export function stageListProblems(stages: readonly TradeStage[]): StageProblem[]
     if (!first && stage.phase === "RECEIVED") problems.add("startTwice");
     if (last && stage.phase !== "COMPLETED") problems.add("lastNotEnd");
     if (!last && stage.phase === "COMPLETED") problems.add("endTwice");
+    // The client's yes moves the job on to the next stage (lib/trades/approval-step),
+    // so an approved stage waits on the client and leads into more work.
+    if (stage.clientApproves) {
+      const next = stages[index + 1];
+      if (stage.phase !== "AWAITING_APPROVAL" || !next || next.phase === "COMPLETED" || next.phase === "READY_FOR_PICKUP") problems.add("approvalHere");
+    }
   });
   return [...problems];
 }

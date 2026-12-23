@@ -43,6 +43,7 @@ import { intakeAnswerRows } from "@/lib/trades/intake";
 import { tradeWorkspace } from "@/lib/trades/workspace";
 import { currentStage } from "@/lib/trades/stage-moves";
 import { readChecks } from "@/lib/trades/checklists";
+import { approvingStageKeys, stageChecklist } from "@/lib/trades/stage-tools";
 import { approvalStepFor } from "@/lib/trades/approval-step";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { statusPathFor } from "@/lib/public-status-access";
@@ -688,9 +689,9 @@ export default async function JobDetailPage({
   const workspace = orgTrade.stages ? tradeWorkspace(orgTrade.template.key) : null;
   const hereStage = workspace && orgTrade.stages ? currentStage(orgTrade.stages, job) : undefined;
   const jobOpen = !["COMPLETED", "DELIVERED", "CLOSED"].includes(job.status);
-  const checklistItems = workspace && hereStage && jobOpen ? workspace.checklists[hereStage.key] ?? [] : [];
+  const checklistItems = workspace && hereStage && jobOpen ? stageChecklist(hereStage, workspace) : [];
   const ticked = hereStage ? readChecks(job.stageChecks)[hereStage.key] ?? [] : [];
-  const approvalStep = workspace && orgTrade.stages ? approvalStepFor(orgTrade.stages, workspace.clientApproves, job) : null;
+  const approvalStep = workspace && orgTrade.stages ? approvalStepFor(orgTrade.stages, approvingStageKeys(orgTrade.stages, workspace), job) : null;
   const statusOrigin = linkOriginForOrg(orgId);
   // A deposit is due while the job is open and nothing has been paid on it.
   const depositDue = Boolean(workspace?.deposit) && jobOpen && can.viewFinancials(user) && !clientPayments.some((p) => p.kind !== "REFUND");

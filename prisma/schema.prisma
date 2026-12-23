@@ -230,6 +230,12 @@ model OrgJobStage {
   /// The job status this stage sits on.
   phase       JobStatus
   position    Int
+  /// Ticks to complete at this stage, a JSON list of strings. Null: the
+  /// trade's own checklist for the stage (lib/trades/stage-tools).
+  checklist      Json?
+  /// Whether the client approves this stage from their status link. Null: as
+  /// the trade's workspace says (lib/trades/stage-tools).
+  clientApproves Boolean?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -1536,6 +1542,7 @@ enum OutboundMessageType {
   COMPLAINT_UPDATE
   SERVICE_REMINDER
   APPOINTMENT_BOOKED
+  CLAIM_PACK_SENT
 }
 
 model Notification {
