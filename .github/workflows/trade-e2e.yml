@@ -1,0 +1,69 @@
+name: Trade browser tests
+
+# The browser tests for trade jobs (tests/e2e/trade-jobs.spec.ts), on the
+# staging branch only, and only when the tests or this file change, so the
+# repository's Actions minutes go to deploys. CI's qa-e2e job runs all specs.
+on:
+  push:
+    branches: [duukar-trades]
+    paths:
+      - tests/e2e/trade-jobs.spec.ts
+      - .github/workflows/trade-e2e.yml
+
+concurrency:
+  group: trade-e2e
+  cancel-in-progress: true
+
+jobs:
+  trade-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: postgresql://mrms:mrms_ci@localhost:5432/mrms_scratch?schema=public
+      BETTER_AUTH_SECRET: "test-only-not-a-real-secret-for-ci-builds-only"
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:4173
+      BETTER_AUTH_URL: http://127.0.0.1:4173
+      NODE_OPTIONS: --max-old-space-size=6144
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: mrms
+          POSTGRES_PASSWORD: mrms_ci
+          POSTGRES_DB: mrms_scratch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mrms -d mrms_scratch"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run prisma:generate
+      - run: bunx prisma migrate deploy
+      - run: bun run seed
+      - name: Build
+        env:
+          NEXT_DIST_DIR: .next-e2e
+        run: bun run build
+      - name: Trade browser tests
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SKIP_BUILD: "1"
+        run: bunx playwright test tests/e2e/trade-jobs.spec.ts
+      - name: Keep the failure pictures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trade-e2e-results
+          path: test-results
+          retention-days: 7
