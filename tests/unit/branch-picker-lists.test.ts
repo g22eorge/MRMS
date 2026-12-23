@@ -271,7 +271,7 @@ const PAGES: PageCheck[] = [
     path: "app/(app)/finance/expenses/page.tsx",
     url: "/finance/expenses",
     exports: [/type=expenses&month=\$\{exportPeriod\.month\}\$\{branchQuery\(branchView\)\}/],
-    keepsOwnLimit: [/tx\.expense\.updateMany\(\{ where: \{ id: expenseId, orgId, \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\) \}/, /where: \{ id: editId, orgId: user\.orgId \?\? "", \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\) \}/],
+    keepsOwnLimit: [/tx\.expense\.updateMany\(\{ where: \{ id: expenseId, orgId, \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\) \}/, /where: \{ id: editId, orgId: user\.orgId \?\? "", \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\), AND: \{ NOT: MADE_BY_SALARIES \} \}/],
   },
   {
     path: "app/(app)/payables/page.tsx",

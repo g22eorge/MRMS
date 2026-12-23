@@ -7,8 +7,8 @@ import { Prisma } from "@prisma/client";
  * Maps every `Decimal` column to `number` at the Prisma boundary.
  *
  * Money is stored as exact `numeric` in Postgres (see
- * docs/pg-migration/numeric-classification.json: 119 columns across
- * 48 models) while the application reads and writes plain numbers. A
+ * docs/pg-migration/numeric-classification.json: 128 columns across
+ * 51 models) while the application reads and writes plain numbers. A
  * `result` extension is what makes those two facts consistent: it changes the
  * field's declared type as well as its value, so TypeScript and the runtime
  * agree. Without it the generated types promise `Decimal` while the code —
@@ -444,6 +444,50 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         },
       },
     },
+    payslip: {
+      advanceTaken: {
+        needs: { advanceTaken: true },
+        compute(r) {
+          return Number(r.advanceTaken);
+        },
+      },
+      basicPay: {
+        needs: { basicPay: true },
+        compute(r) {
+          return Number(r.basicPay);
+        },
+      },
+      extraPay: {
+        needs: { extraPay: true },
+        compute(r) {
+          return Number(r.extraPay);
+        },
+      },
+      netPay: {
+        needs: { netPay: true },
+        compute(r) {
+          return Number(r.netPay);
+        },
+      },
+      nssfEmployee: {
+        needs: { nssfEmployee: true },
+        compute(r) {
+          return Number(r.nssfEmployee);
+        },
+      },
+      nssfEmployer: {
+        needs: { nssfEmployer: true },
+        compute(r) {
+          return Number(r.nssfEmployer);
+        },
+      },
+      paye: {
+        needs: { paye: true },
+        compute(r) {
+          return Number(r.paye);
+        },
+      },
+    },
     purchaseOrder: {
       exchangeRateToBase: {
         needs: { exchangeRateToBase: true },
@@ -665,6 +709,22 @@ export const decimalToNumberExtension = Prisma.defineExtension({
         needs: { targetRevenue: true },
         compute(r) {
           return Number(r.targetRevenue);
+        },
+      },
+    },
+    staffAdvance: {
+      amount: {
+        needs: { amount: true },
+        compute(r) {
+          return Number(r.amount);
+        },
+      },
+    },
+    staffPay: {
+      monthlyPay: {
+        needs: { monthlyPay: true },
+        compute(r) {
+          return Number(r.monthlyPay);
         },
       },
     },

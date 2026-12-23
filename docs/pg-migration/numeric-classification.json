@@ -1147,6 +1147,87 @@
       "class": "money",
       "targetType": "Decimal",
       "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "StaffPay",
+      "field": "monthlyPay",
+      "column": "monthlyPay",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "StaffAdvance",
+      "field": "amount",
+      "column": "amount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "basicPay",
+      "column": "basicPay",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "extraPay",
+      "column": "extraPay",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "paye",
+      "column": "paye",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "nssfEmployee",
+      "column": "nssfEmployee",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "nssfEmployer",
+      "column": "nssfEmployer",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "advanceTaken",
+      "column": "advanceTaken",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Payslip",
+      "field": "netPay",
+      "column": "netPay",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
     }
   ]
 }

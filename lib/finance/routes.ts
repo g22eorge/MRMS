@@ -7,6 +7,7 @@ export const FINANCE_ROUTES = {
   home: "/finance",
   reports: "/finance/reports",
   expenses: "/finance/expenses",
+  salaries: "/finance/salaries",
   bank: "/finance/bank",
   recurring: "/finance/recurring",
   taxRates: "/finance/tax-rates",
@@ -20,6 +21,7 @@ export type FinanceNavKey =
   | "overview"
   | "reports"
   | "expenses"
+  | "salaries"
   | "bank"
   | "recurring"
   | "tax_rates"
@@ -38,6 +40,8 @@ export const FINANCE_NAV: Array<{ key: FinanceNavKey; href: string; label: strin
   { key: "overview", href: FINANCE_ROUTES.home, label: "Overview", roles: EVERYDAY_FINANCE_ROLES },
   { key: "reports", href: FINANCE_ROUTES.reports, label: "Reports", roles: EVERYDAY_FINANCE_ROLES },
   { key: "expenses", href: FINANCE_ROUTES.expenses, label: "Expenses", roles: EVERYDAY_FINANCE_ROLES },
+  // Shown only with salaries as well (ADR-016): see financeNavFor.
+  { key: "salaries", href: FINANCE_ROUTES.salaries, label: "Salaries", roles: EVERYDAY_FINANCE_ROLES },
   { key: "bank", href: FINANCE_ROUTES.bank, label: "Bank", roles: EVERYDAY_FINANCE_ROLES },
   { key: "recurring", href: FINANCE_ROUTES.recurring, label: "Recurring", roles: EVERYDAY_FINANCE_ROLES },
   // Matches the page's rule (PAGE_RULES in lib/nav/page-guards): admins and managers only.
@@ -58,12 +62,17 @@ export function financeNavFor(user: FinanceUser) {
   return FINANCE_NAV.filter((item) =>
     item.key === "expenses"
       ? can.recordExpenses(user)
-      : can.viewBusinessMoney(user) && item.roles.includes(user.role));
+      : can.viewBusinessMoney(user) && item.roles.includes(user.role) && (item.key !== "salaries" || can.viewSalaries(user)));
 }
 
 /** The finance pages other than Expenses, which has a rule of its own. */
 export function canAccessFinanceHub(user: FinanceUser) {
   return can.viewBusinessMoney(user) && (EVERYDAY_FINANCE_ROLES as readonly string[]).includes(user.role);
+}
+
+/** Pay, advances and payslips (ADR-017): Finance, and salaries given to the person. */
+export function canAccessSalaries(user: FinanceUser) {
+  return canAccessFinanceHub(user) && can.viewSalaries(user);
 }
 
 /** Accountant-only finance surfaces (chart of accounts, raw journal). */

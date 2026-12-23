@@ -1,9 +1,11 @@
 /**
  * A document number as a file name. Numbers carry slashes (EIS/INV/2026/11/0002),
- * which phones and mail clients either reject or turn into folders.
+ * which phones and mail clients either reject or turn into folders. A name may
+ * carry letters a response header cannot hold, so accents are dropped and the
+ * rest of those becomes a dash.
  */
 export function safePdfFilename(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, "-");
+  return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]+|[\\/:*?"<>|]+/g, "-");
 }
 
 /**

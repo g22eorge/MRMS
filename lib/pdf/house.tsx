@@ -212,18 +212,22 @@ export function HouseDocHead({
  * Pinned to every page: identifies a loose sheet, and makes it obvious when a
  * document runs to more than one page.
  */
-export function HousePageFooter({ companyName, docTitle, docNumber }: {
+export function HousePageFooter({ companyName, docTitle, docNumber, counted = true }: {
   companyName: string; docTitle: string; docNumber: string;
+  /** False where one file holds a separate document per page, such as payslips. */
+  counted?: boolean;
 }) {
   return (
     <View style={house.pageFoot} fixed>
       <Text style={house.pageFootText}>
         {[companyName, `${docTitle} ${docNumber}`].filter(Boolean).join("   ·   ")}
       </Text>
-      <Text
-        style={house.pageFootText}
-        render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
-      />
+      {counted ? (
+        <Text
+          style={house.pageFootText}
+          render={({ pageNumber, totalPages }) => pageOfPages(pageNumber, totalPages)}
+        />
+      ) : null}
     </View>
   );
 }

@@ -69,6 +69,18 @@ describe("the rules", () => {
     expect(can.viewSalaries(person("FINANCE", "can_view_salaries"))).toBe(true);
   });
 
+  test("the Salaries page needs Finance and salaries; only an administrator pays", () => {
+    const opens = (user: Parameters<typeof can.viewSalaries>[0]) =>
+      [canFollow("/finance/salaries", user), financeNavFor(user).some((item) => item.key === "salaries")];
+    expect(opens(person("ADMIN"))).toEqual([true, true]);
+    expect(opens(person("FINANCE", "can_view_salaries"))).toEqual([true, true]);
+    for (const user of [person("FINANCE"), person("MANAGER"), person("FRONT_DESK", "can_view_salaries"), person("FINANCE", "can_view_salaries", "hide_financials"), person("FINANCE", "can_view_salaries", "own_expenses_only")]) {
+      expect(opens(user)).toEqual([false, false]);
+    }
+    expect(can.managePay(person("ADMIN"))).toBe(true);
+    expect(can.managePay(person("FINANCE", "can_view_salaries"))).toBe(false);
+  });
+
   test("no discounts, no refunds and no downloads beat the role and an extra right", () => {
     const user = person("MANAGER", "no_discounts", "no_refunds", "no_exports", "can_override_discount", "can_apply_pos_discount", "can_void_invoices", "can_process_refunds");
     for (const rule of ["overrideDiscount", "applyPosDiscount", "changePrices", "voidInvoices", "processRefunds", "issueCreditNotes", "giveRefunds", "exportData"] as const) {

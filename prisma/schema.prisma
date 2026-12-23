@@ -169,6 +169,9 @@ model Organization {
   recurringInvoices       RecurringInvoice[]
   recurringExpenses       RecurringExpense[]
   expensePayments         ExpensePayment[]
+  staffPay                StaffPay[]
+  staffAdvances           StaffAdvance[]
+  payslips                Payslip[]
   chartOfAccounts         ChartOfAccount[]
   journalEntries          JournalEntry[]
   bankAccounts            BankAccount[]
@@ -372,6 +375,9 @@ model User {
   journalEntriesCreated     JournalEntry[]           @relation("JournalEntryCreatedBy")
   campaignsCreated          Campaign[]               @relation("CampaignCreatedBy")
   receiptsIssued            Receipt[]                @relation("ReceiptIssuedBy")
+  staffPay                  StaffPay?
+  staffAdvancesRecorded     StaffAdvance[]           @relation("StaffAdvanceCreatedBy")
+  payslipsRecorded          Payslip[]                @relation("PayslipCreatedBy")
 
   @@index([orgId])
   @@index([branchId])
@@ -2102,6 +2108,8 @@ model Branch {
   campaigns         Campaign[]         @relation("BranchCampaigns")
   recurringInvoices RecurringInvoice[] @relation("BranchRecurringInvoices")
   recurringExpenses RecurringExpense[] @relation("BranchRecurringExpenses")
+  staffPay          StaffPay[]         @relation("BranchStaffPay")
+  payslips          Payslip[]          @relation("BranchPayslips")
 
   @@index([orgId])
 }
@@ -3015,12 +3023,118 @@ model Expense {
   voidReason         String?
   /// The books' lock when it was voided: entries on or before it were taken back the day after.
   voidLockedThrough  DateTime?
+  /// Made by Salaries (ADR-017), and changed only from there.
+  staffAdvance       StaffAdvance?
+  payslip            Payslip?         @relation("PayslipExpense")
+  payslipsPaye       Payslip[]        @relation("PayslipPaye")
+  payslipsNssf       Payslip[]        @relation("PayslipNssf")
 
   @@index([orgId, paidAt])
   @@index([orgId, dueAt])
   @@index([orgId, category])
   @@index([orgId, createdAt])
   @@index([supplierId])
+}
+
+/// What one person is paid a month (ADR-017). Someone without a sign-in (a
+/// cleaner, a driver) has a name and no user.
+model StaffPay {
+  id         String         @id @default(cuid())
+  orgId      String
+  org        Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// The branch their pay is a cost of (ADR-012).
+  branchId   String
+  branch     Branch         @relation("BranchStaffPay", fields: [branchId], references: [id], onDelete: Restrict)
+  userId     String?        @unique
+  user       User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name       String
+  monthlyPay Decimal        @db.Decimal(18, 2)
+  /// PAYE and NSSF are worked out only for the people they are switched on for.
+  paye       Boolean        @default(false)
+  nssf       Boolean        @default(false)
+  method     PaymentMethod  @default(CASH)
+  tin        String?
+  nssfNumber String?
+  /// Set when they stop being paid. Their payslips and advances stay.
+  stoppedAt  DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  advances   StaffAdvance[]
+  payslips   Payslip[]
+
+  @@index([orgId, stoppedAt])
+  @@index([orgId, branchId])
+}
+
+/// Pay handed over early. What is still to come off someone's pay is the
+/// advances less what their payslips took back; it is never stored.
+model StaffAdvance {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  staffPayId  String
+  staffPay    StaffPay     @relation(fields: [staffPayId], references: [id], onDelete: Restrict)
+  amount      Decimal      @db.Decimal(18, 2)
+  givenAt     DateTime
+  note        String?
+  expenseId   String       @unique
+  expense     Expense      @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  createdById String
+  createdBy   User         @relation("StaffAdvanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now())
+  undoneAt    DateTime?
+  undoneById  String?
+
+  @@index([orgId, givenAt])
+  @@index([staffPayId])
+}
+
+/// One person's pay for one month, as it was worked out when it was paid.
+model Payslip {
+  id            String        @id @default(cuid())
+  orgId         String
+  org           Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branchId      String
+  branch        Branch        @relation("BranchPayslips", fields: [branchId], references: [id], onDelete: Restrict)
+  staffPayId    String
+  staffPay      StaffPay      @relation(fields: [staffPayId], references: [id], onDelete: Restrict)
+  /// "2026-12"
+  month         String
+  name          String
+  tin           String?
+  nssfNumber    String?
+  basicPay      Decimal       @db.Decimal(18, 2)
+  extraPay      Decimal       @default(0) @db.Decimal(18, 2)
+  extraNote     String?
+  paye          Decimal       @default(0) @db.Decimal(18, 2)
+  nssfEmployee  Decimal       @default(0) @db.Decimal(18, 2)
+  /// The business's own part, on top of the pay.
+  nssfEmployer  Decimal       @default(0) @db.Decimal(18, 2)
+  advanceTaken  Decimal       @default(0) @db.Decimal(18, 2)
+  netPay        Decimal       @db.Decimal(18, 2)
+  method        PaymentMethod
+  paidAt        DateTime
+  /// The money handed over. None when an advance took all of it.
+  expenseId     String?       @unique
+  expense       Expense?      @relation("PayslipExpense", fields: [expenseId], references: [id], onDelete: Restrict)
+  /// The PAYE and NSSF owed, shared by everyone paid together.
+  payeExpenseId String?
+  payeExpense   Expense?      @relation("PayslipPaye", fields: [payeExpenseId], references: [id], onDelete: Restrict)
+  nssfExpenseId String?
+  nssfExpense   Expense?      @relation("PayslipNssf", fields: [nssfExpenseId], references: [id], onDelete: Restrict)
+  createdById   String
+  createdBy     User          @relation("PayslipCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now())
+  undoneAt      DateTime?
+  undoneById    String?
+  undoReason    String?
+  /// "<staffPayId>:<month>" until undone, then null: one payslip a month each.
+  activeKey     String?       @unique
+
+  @@index([orgId, month])
+  @@index([staffPayId])
+  @@index([payeExpenseId])
+  @@index([nssfExpenseId])
 }
 
 model RecurringInvoice {

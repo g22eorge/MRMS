@@ -71,6 +71,7 @@ const defs = [
   // Finance
   { href: "/finance", label: "Finance" },
   { href: "/finance/expenses", label: "Expenses" },
+  { href: "/finance/salaries", label: "Salaries" },
   { href: "/finance/tax-rates", label: "Tax Rates" },
   { href: "/finance/recurring", label: "Recurring" },
   { href: "/finance/recurring-expenses", label: "Expense Schedules" },

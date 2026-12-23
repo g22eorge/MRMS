@@ -179,6 +179,9 @@ export const can = {
     user.role === "ADMIN"
     || (user.role !== "TECHNICIAN_EXTERNAL" && Boolean(user.permissions?.includes("can_view_salaries"))),
 
+  /** Setting pay, giving advances and paying the month (ADR-017). Seeing salaries is not enough. */
+  managePay: (user: PermissionUser) => user.role === "ADMIN",
+
   /** Every expense and the totals. */
   viewAllExpenses: (user: PermissionUser) =>
     EXPENSE_ROLES.includes(user.role) && can.viewBusinessMoney(user) && !limited(user, "own_expenses_only"),

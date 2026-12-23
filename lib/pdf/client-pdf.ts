@@ -17,6 +17,7 @@ const PDF_ROUTES: RegExp[] = [
   /^\/api\/clients\/[^/]+\/statement$/,
   /^\/api\/portal\/(assessment|invoice|quotation|receipt)\/[^/]+$/,
   /^\/api\/portal\/statement$/,
+  /^\/api\/payslips\/[^/]+$/,
   /^\/api\/procurement\/documents\/(purchase-request|purchase-order|goods-received|supplier-bill)\/[^/]+$/,
   // Spreadsheet and data exports break the same way.
   /^\/api\/(audit|payout-followups|procurement|reports|workspace)\/export$/,

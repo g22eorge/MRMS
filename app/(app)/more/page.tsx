@@ -90,6 +90,7 @@ export default async function MorePage() {
     { href: "/payout-followups", section: "Finance", description: "Collect client payments", show: canCollect },
     { href: "/payables", section: "Finance", description: "Supplier bills and tech payouts", show: canCollect },
     { href: "/finance/expenses", section: "Finance", keywords: "spend cost", show: can.recordExpenses(perm) && ok("INVOICING") },
+    { href: "/finance/salaries", section: "Finance", keywords: "pay payslip wages advance paye nssf", show: canFinance && can.viewSalaries(perm) },
     { href: "/finance/bank", section: "Finance", keywords: "cash accounts balance", show: canFinance },
     { href: "/finance/reports", section: "Finance", keywords: "profit loss balance sheet vat", show: canFinance },
     { href: "/finance/recurring", section: "Finance", show: canFinance },

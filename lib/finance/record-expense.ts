@@ -6,7 +6,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { bookExpense, postExpensePaidOnRecord, withholdingFor } from "@/lib/finance/expense-books";
 import { nextExpenseNumber } from "@/lib/commercial/org-number";
 import { findRecentDuplicate } from "@/lib/dedup";
-import { prisma } from "@/lib/prisma";
+import { prisma, type TxClient } from "@/lib/prisma";
 
 /**
  * Records one expense, the one way care does: numbered, on a branch, and in
@@ -48,6 +48,55 @@ export type RecordExpenseInput = {
    */
   duplicateWindowMs?: number;
 };
+
+/**
+ * One expense and its entries, in the caller's transaction: booked as owed
+ * once the stock books cover it, and posted as paid when it was paid. In home
+ * currency at the expense's rate; with no rate nothing posts until one is set
+ * (lib/currency/post-after-rate). Shared with Salaries (lib/payroll/pay.ts).
+ */
+export async function writeExpense(
+  tx: TxClient,
+  input: {
+    orgId: string;
+    branchId: string;
+    userId: string;
+    expenseNumber: string;
+    description: string;
+    amount: number;
+    currency: string;
+    category: ExpenseCategory;
+    method: PaymentMethod | null;
+    paidAt: Date | null;
+    dueAt: Date | null;
+    exchangeRateToBase?: number | null;
+    taxAmount?: number;
+    withholdingAmount?: number;
+    payee?: string | null;
+    payeeTin?: string | null;
+    supplierId?: string | null;
+    reference?: string | null;
+    notes?: string | null;
+    /** The day the cost falls on when it is recorded as owed; now unless given. */
+    createdAt?: Date;
+  },
+): Promise<{ id: string }> {
+  const { userId, method, branchId, ...data } = input;
+  const created = await tx.expense.create({
+    data: {
+      ...data,
+      branchId,
+      method: method ?? undefined,
+      // Paid on record: balance starts settled so part-pay math holds.
+      ...(input.paidAt ? { paidAmount: input.amount } : {}),
+      createdById: userId,
+    },
+    select: { id: true },
+  });
+  await bookExpense(tx, { orgId: input.orgId, userId, expenseId: created.id });
+  if (input.paidAt) await postExpensePaidOnRecord(tx, { orgId: input.orgId, userId, expenseId: created.id });
+  return created;
+}
 
 /** A reference that reads like a transaction id or receipt number, not a word. */
 function isTransactionReference(reference: string | null): reference is string {
@@ -105,37 +154,27 @@ export async function recordExpense(input: RecordExpenseInput): Promise<RecordEx
           }
         }
         const branchId = await branchForNewRecord(tx, orgId, actor);
-        const created = await tx.expense.create({
-          data: {
-            branchId,
-            expenseNumber,
-            description,
-            amount: amountRaw,
-            currency,
-            exchangeRateToBase,
-            category,
-            method: method ?? undefined,
-            taxAmount,
-            withholdingAmount,
-            payee: input.payee?.trim() || null,
-            payeeTin: input.payeeTin?.trim() || null,
-            supplierId: input.supplierId,
-            reference: input.reference,
-            notes: input.notes,
-            paidAt,
-            dueAt,
-            // Paid on record: balance starts settled so part-pay math holds.
-            ...(paidAt ? { paidAmount: amountRaw } : {}),
-            createdById: actor.id,
-            orgId,
-          },
-          select: { id: true },
+        const created = await writeExpense(tx, {
+          orgId,
+          branchId,
+          userId: actor.id,
+          expenseNumber,
+          description,
+          amount: amountRaw,
+          currency,
+          exchangeRateToBase,
+          category,
+          method,
+          taxAmount,
+          withholdingAmount,
+          payee: input.payee?.trim() || null,
+          payeeTin: input.payeeTin?.trim() || null,
+          supplierId: input.supplierId,
+          reference: input.reference,
+          notes: input.notes,
+          paidAt,
+          dueAt,
         });
-        // Booked as owed once the stock books cover it, and posted as paid
-        // when it was paid. In home currency at the expense's rate; with no
-        // rate nothing posts until one is set (lib/currency/post-after-rate).
-        await bookExpense(tx, { orgId, userId: actor.id, expenseId: created.id });
-        if (paidAt) await postExpensePaidOnRecord(tx, { orgId, userId: actor.id, expenseId: created.id });
         return created;
       });
     } catch (error) {

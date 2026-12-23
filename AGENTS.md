@@ -2,7 +2,7 @@
 
 This file is the operating guide for AI agents and developers working in this repo. It describes the current system, the desired production behavior, and the checks to run when troubleshooting reliability, security, tenant isolation, and performance.
 
-Last updated: 2026-12-23 (limits for one person: ADR-016).
+Last updated: 2026-12-23 (salaries: ADR-017).
 
 ## Current System State
 
@@ -202,7 +202,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 127 models, 72 enums.
+- `prisma/schema.prisma`: source of model truth. 130 models, 72 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -597,7 +597,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 127 models across jobs, documents,
+Work one area at a time. The schema has 130 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 
@@ -630,6 +630,11 @@ Be extra careful around:
   deliberately do not.
 - Shop trades (`shop: true` in `lib/trades/templates.ts`) start without JOBS;
   their dashboard cards come from `lib/trades/shop-today.ts`.
+- Salaries (ADR-017, `lib/payroll/`): paying the team writes ordinary SALARIES
+  expenses, with PAYE and NSSF as owed, and only Salaries may change them
+  (`refuseSalariesExpense`). Only `can.managePay` sets pay or pays it. Tax
+  rates are in `lib/payroll/calculate.ts`; a new year's rates are added there
+  by date, never written over the old ones.
 - Expenses (`lib/finance/expense-books.ts`): from the same day an unpaid
   expense is booked as owed (`expense-owed:<id>`) and its payments clear 2000.
   VAT goes to 2100 and the 6% withheld to 2210. Profit, cash and the VAT

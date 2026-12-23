@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { Role } from "@prisma/client";
 
-import { FINANCE_NAV } from "@/lib/finance/routes";
+import { financeNavFor } from "@/lib/finance/routes";
 import { guidesFor } from "@/lib/help/guides";
 import { canFollow, PAGE_RULES } from "@/lib/nav/page-guards";
 
@@ -28,7 +28,7 @@ describe("page rules", () => {
 
   it("matches the finance tabs: no tab for a page that turns the role away", () => {
     for (const role of ROLES) {
-      for (const item of FINANCE_NAV.filter((i) => i.roles.includes(role))) {
+      for (const item of financeNavFor({ role, permissions: [] })) {
         expect(canFollow(item.href, { role, permissions: [] }), `${role} ${item.href}`).toBe(true);
       }
     }

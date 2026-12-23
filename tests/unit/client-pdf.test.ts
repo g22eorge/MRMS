@@ -12,7 +12,7 @@ describe("document links from the iPhone home-screen app", () => {
       "/api/invoices/i1/pdf?inline=1", "/api/payments/p1/receipt", "/api/sales/s1/receipt",
       "/api/quotations/q1", "/api/credit-notes/c1", "/api/delivery-notes/d1", "/api/refunds/r1",
       "/api/clients/c1/statement", "/api/portal/assessment/j1", "/api/portal/invoice/j1",
-      "/api/portal/quotation/j1", "/api/portal/receipt/p1", "/api/portal/statement",
+      "/api/portal/quotation/j1", "/api/portal/receipt/p1", "/api/portal/statement", "/api/payslips/2026-12",
       "/api/reports/export?type=invoices", "/api/procurement/export?type=purchase-orders", "/api/workspace/export",
     ]) {
       expect(isPdfRoute(path, ORIGIN)).toBe(true);

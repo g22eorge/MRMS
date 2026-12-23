@@ -1,4 +1,4 @@
-import type { PaymentMethod } from "@prisma/client";
+import type { PaymentMethod, Prisma } from "@prisma/client";
 
 import {
   cashAccountFor,
@@ -256,14 +256,32 @@ export async function moveExpenseCategory(
 }
 
 /**
+ * Salaries keeps its own expenses in step with the payslips, so one is changed
+ * only from there (ADR-017). Paying the PAYE or NSSF owed is not a change.
+ */
+export async function refuseSalariesExpense(tx: TxClient, orgId: string, expenseId: string): Promise<void> {
+  const made = await tx.expense.findFirst({
+    where: { id: expenseId, orgId, ...MADE_BY_SALARIES },
+    select: { expenseNumber: true },
+  });
+  if (made) throw new Error(`${made.expenseNumber} was made by Salaries. Undo it there.`);
+}
+
+/** Expenses that Salaries made: an advance, a person's pay, or the PAYE and NSSF owed. */
+export const MADE_BY_SALARIES = {
+  OR: [{ staffAdvance: { isNot: null } }, { payslip: { isNot: null } }, { payslipsPaye: { some: {} } }, { payslipsNssf: { some: {} } }],
+} satisfies Prisma.ExpenseWhereInput;
+
+/**
  * Void an expense: kept on file, marked void, and every entry it made taken
  * back on its own date, or the first open day when the books are closed then.
  */
 export async function voidExpense(
   tx: TxClient,
-  input: { orgId: string; userId: string; expenseId: string; reason: string; now?: Date },
+  input: { orgId: string; userId: string; expenseId: string; reason: string; now?: Date; bySalaries?: boolean },
 ): Promise<{ expenseNumber: string }> {
   const { orgId, userId, expenseId } = input;
+  if (!input.bySalaries) await refuseSalariesExpense(tx, orgId, expenseId);
   await tx.$queryRaw`SELECT id FROM "Expense" WHERE id = ${expenseId} AND "orgId" = ${orgId} FOR UPDATE`;
   const e = await tx.expense.findFirst({ where: { id: expenseId, orgId }, select: { ...EXPENSE_SELECT, payments: { select: { id: true, method: true } } } });
   if (!e) throw new Error("Expense not found.");
@@ -305,6 +323,7 @@ export async function voidExpense(
  */
 export async function deleteUnpaidExpense(tx: TxClient, input: { orgId: string; userId: string; expenseId: string }): Promise<{ expenseNumber: string; description: string; storage: string[] }> {
   const { orgId, userId, expenseId } = input;
+  await refuseSalariesExpense(tx, orgId, expenseId);
   await tx.$queryRaw`SELECT id FROM "Expense" WHERE id = ${expenseId} AND "orgId" = ${orgId} FOR UPDATE`;
   const e = await tx.expense.findFirst({
     where: { id: expenseId, orgId },

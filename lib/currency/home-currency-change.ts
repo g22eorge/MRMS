@@ -58,6 +58,7 @@ export async function homeCurrencyChangeImpact(db: AnyDb, orgId: string, oldCurr
     costLines,
     pricedJobs,
     stockCosts,
+    payList,
     kept,
     products,
     salesTargets,
@@ -101,6 +102,7 @@ export async function homeCurrencyChangeImpact(db: AnyDb, orgId: string, oldCurr
       where: { orgId, OR: [...nonZero("clientBill"), ...nonZero("externalTechBill"), ...nonZero("externalTechFee")] },
     }),
     db.partStockTransaction.count({ where: { orgId, OR: nonZero("unitCost") } }),
+    db.staffPay.count({ where: { orgId, OR: nonZero("monthlyPay") } }),
     Promise.all([
       db.invoice.count({ where: inOld }),
       db.quotation.count({ where: inOld }),
@@ -128,6 +130,7 @@ export async function homeCurrencyChangeImpact(db: AnyDb, orgId: string, oldCurr
     { key: "costLines", label: "Invoice and sale lines that carry the cost of the goods", count: sum(costLines) },
     { key: "pricedJobs", label: "Jobs with a price or a technician fee", count: pricedJobs },
     { key: "stockCosts", label: "Stock movements with a cost", count: stockCosts },
+    { key: "payList", label: "People with a monthly pay in Salaries", count: payList },
   ];
 
   return {

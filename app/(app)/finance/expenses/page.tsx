@@ -1,5 +1,5 @@
 
-import { pageAdmits } from "@/lib/nav/page-guards";
+import { canFollow, pageAdmits } from "@/lib/nav/page-guards";
 import Link from "next/link";
 import { parseSupportedCurrencies, readCurrencyAndRate, rowToBase } from "@/lib/currency";
 import { redirect } from "next/navigation";
@@ -36,7 +36,7 @@ import { expenseScope } from "@/lib/finance/expense-scope";
 import { icontains } from "@/lib/db/search";
 import { CreateExpenseDialog, type ExpenseFormState } from "./CreateExpenseDialog";
 import { deleteExpenseAction, removeExpenseFileAction, voidExpenseAction } from "./actions";
-import { bookExpense, expenseInClosedBooks, moveExpenseCategory, withholdingFor } from "@/lib/finance/expense-books";
+import { bookExpense, expenseInClosedBooks, moveExpenseCategory, MADE_BY_SALARIES, refuseSalariesExpense, withholdingFor } from "@/lib/finance/expense-books";
 import { ExpenseFileUpload } from "@/components/procurement/BillFileUpload";
 import { fileSizeLabel } from "@/lib/procurement/bill-files";
 import { EditDialog } from "@/components/ui/EditDialog";
@@ -165,6 +165,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
           supplier: { select: { id: true, name: true } },
           createdBy: { select: { name: true } },
           _count: { select: { files: true } },
+          staffAdvance: { select: { staffPayId: true } },
+          payslip: { select: { month: true } },
+          payslipsPaye: { select: { month: true }, take: 1 },
+          payslipsNssf: { select: { month: true }, take: 1 },
         },
         orderBy: sort === "oldest" ? { createdAt: "asc" } : sort === "due" ? { dueAt: "asc" } : { createdAt: "desc" },
         skip: (page - 1) * pageSize,
@@ -498,6 +502,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     };
 
     await prisma.$transaction(async (tx) => {
+      await refuseSalariesExpense(tx, orgId, expenseId);
       // What the books already hold in a closed month stays as it is.
       if ((moneyChanged || categoryChanged) && (await expenseInClosedBooks(tx, orgId, expenseId))) {
         throw new Error(`${existing.expenseNumber} is in closed books, so its amount, VAT and category stay.`);
@@ -552,6 +557,18 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const menuField =
     "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem]";
 
+  // Made by Salaries (ADR-017): opened there, where it can be undone.
+  type ExpenseRow = (typeof expenses)[number];
+  const payMonth = (e: ExpenseRow) => (e.payslip ?? e.payslipsPaye[0] ?? e.payslipsNssf[0])?.month;
+  const fromSalaries = (e: ExpenseRow) => Boolean(e.staffAdvance || payMonth(e));
+  const opensSalaries = canFollow("/finance/salaries", user);
+  const openHref = (e: ExpenseRow): string | null => {
+    if (e.voidedAt) return null;
+    if (!fromSalaries(e)) return canWrite ? filterUrl({ edit: e.id }) : null;
+    if (!opensSalaries) return null;
+    return e.staffAdvance ? `/finance/salaries?advance=${e.staffAdvance.staffPayId}` : `/finance/salaries/${payMonth(e)}`;
+  };
+
   // Named so the same actions menu renders in the desktop table AND mobile card.
   // Mark-paid is a finance action (anyone who can write); void and delete stay ADMIN.
   // Text editing lives in the ?edit= dialog below, not in this menu.
@@ -559,8 +576,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
     canCorrect || canWrite
       ? (expense: (typeof expenses)[number]) => expense.voidedAt ? null : (
           <RowActionsMenu label="Expense actions">
-            {canWrite ? (
-              <MenuActionLink href={filterUrl({ edit: expense.id })} icon="open">Edit details</MenuActionLink>
+            {openHref(expense) ? (
+              <MenuActionLink href={openHref(expense)!} icon="open">{fromSalaries(expense) ? "Open in Salaries" : "Edit details"}</MenuActionLink>
             ) : null}
             {!expense.paidAt && canWrite ? (
               <form action={markExpensePaidAction} className="space-y-2 border-b border-[var(--line)] px-3 py-2.5">
@@ -619,7 +636,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </SubmitButton>
               </form>
             ) : null}
-            {canCorrect ? (
+            {canCorrect && !fromSalaries(expense) ? (
               <form action={voidExpenseAction} className="space-y-2 border-b border-[var(--line)] px-3 py-2.5">
                 <input type="hidden" name="expenseId" value={expense.id} />
                 {branchHidden}
@@ -635,7 +652,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </ConfirmSubmitButton>
               </form>
             ) : null}
-            {canCorrect && !expense.paidAt && expense.paidAmount === 0 ? (
+            {canCorrect && !fromSalaries(expense) && !expense.paidAt && expense.paidAmount === 0 ? (
               <MenuDestructiveRow>
                 <form action={deleteExpenseAction}>
                   <input type="hidden" name="expenseId" value={expense.id} />
@@ -694,7 +711,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   // Edit-dialog target: loaded only when ?edit= is set, org-scoped.
   const editExpense = editId && canWrite
     ? await db.expense.findFirst({
-        where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user), ...expenseScope(user) },
+        where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user), ...expenseScope(user), AND: { NOT: MADE_BY_SALARIES } },
         select: {
           id: true, expenseNumber: true, description: true, category: true,
           amount: true, paidAt: true, paidAmount: true, dueAt: true, reference: true,
@@ -953,8 +970,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
             header: "Expense",
             cell: (expense) => (
               <div className="min-w-[14rem] max-w-[22rem]">
-                {canWrite && !expense.voidedAt ? (
-                  <Link href={filterUrl({ edit: expense.id })} className="line-clamp-2 font-semibold text-[var(--ink)] hover:underline" title={expense.description}>{expense.description}</Link>
+                {openHref(expense) ? (
+                  <Link href={openHref(expense)!} className="line-clamp-2 font-semibold text-[var(--ink)] hover:underline" title={expense.description}>{expense.description}</Link>
                 ) : (
                   <p className="line-clamp-2 font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
                 )}
@@ -1030,8 +1047,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
           );
           return (
             <div className="relative">
-              {canWrite && !expense.voidedAt ? (
-                <Link href={filterUrl({ edit: expense.id })} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">{lines}</Link>
+              {openHref(expense) ? (
+                <Link href={openHref(expense)!} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">{lines}</Link>
               ) : (
                 <div className="px-4 py-3 pr-14">{lines}</div>
               )}

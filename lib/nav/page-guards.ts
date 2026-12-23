@@ -1,7 +1,7 @@
 import type { Role } from "@prisma/client";
 
 import { can } from "@/lib/permissions";
-import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
+import { canAccessAccountantFinance, canAccessFinanceHub, canAccessSalaries } from "@/lib/finance/routes";
 
 /**
  * Each page's own rule: who gets in. The menu (lib/nav/sidebar-model) shows a
@@ -70,6 +70,7 @@ export const PAGE_RULES: Record<string, (user: LinkUser) => boolean> = {
   "/inventory/purchase-orders/new": (user) => can.manageBuying(user),
   "/finance": canAccessFinanceHub,
   "/finance/expenses": (user) => can.recordExpenses(user),
+  "/finance/salaries": canAccessSalaries,
   "/finance/setup": (user) => canAccessAccountantFinance(user),
   "/finance/accounts": (user) => canAccessAccountantFinance(user),
   "/finance/tax-rates": (user) => ["ADMIN", "MANAGER"].includes(user.role) && canAccessFinanceHub(user),

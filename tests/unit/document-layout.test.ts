@@ -197,6 +197,13 @@ describe("every PDF route", () => {
     expect(PDF_ROUTES.length).toBeGreaterThanOrEqual(15);
   });
 
+  it("answers with a name a response header can hold, whatever the person is called", () => {
+    for (const name of ["O\u2019Brien", "\u1ecclu\u014ba", "Zo\u00eb"]) {
+      const header = pdfAttachmentResponse(Buffer.from("%PDF"), `payslip-${name}.pdf`).headers.get("content-disposition");
+      expect(header).toMatch(/^inline; filename="payslip-[\x20-\x7e]+\.pdf"$/);
+    }
+  });
+
   it("builds its file name through safePdfFilename", () => {
     // pdfAttachmentResponse makes the name safe itself; a route that writes
     // its own header must call safePdfFilename.
