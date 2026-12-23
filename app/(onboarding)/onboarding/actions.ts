@@ -135,6 +135,10 @@ export async function createOrganization(
         timezone: zoneOrDefault(String(formData.get("timezone") ?? "")),
         heardFrom: heardFromOrNull(formData.get("heardFrom")),
         tradeKey,
+        // Stock and money owed to suppliers are in the books from the first
+        // day, and there is nothing yet to open them with (ADR-014).
+        stockBooksFrom: new Date(),
+        stockBooksOpenedAt: new Date(),
       },
     });
 

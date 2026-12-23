@@ -156,7 +156,7 @@ describe("the report downloads", () => {
       expect(f.about["Exported at"]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
       expect(f.headings.length).toBeGreaterThan(3);
       // One capital, at the start: "Invoice number", never "invoiceNumber".
-      expect(f.headings.filter((heading) => heading !== "VAT" && !SENTENCE_CASE.test(heading)).map((heading) => `${type}: ${heading}`)).toEqual([]);
+      expect(f.headings.filter((heading) => heading !== "VAT" && heading !== "TIN" && !SENTENCE_CASE.test(heading)).map((heading) => `${type}: ${heading}`)).toEqual([]);
       expect(f.text).not.toContain("exportedAt");
       expect(f.res.headers.get("content-disposition")).toContain(`${type}-`);
     }
@@ -189,15 +189,15 @@ describe("the report downloads", () => {
   test("expenses: part payment, due date and branch, a formula shown as text, and totals", async () => {
     const f = await file(reports, "/api/reports/export?type=expenses&month=2026-11");
     expect(f.headings).toEqual([
-      "Expense number", "Category", "Description", "Supplier", "Status", "Recorded", "Due", "Paid on", "Currency", "Amount", "Paid so far", "Still owed",
+      "Expense number", "Category", "Description", "Supplier", "Paid to", "TIN", "Status", "Recorded", "Due", "Paid on", "Currency", "Amount", "VAT", "Tax withheld", "Paid so far", "Still owed",
       "Payment method", "Reference", "Recorded by", "Branch",
     ]);
     const paid = f.rows.find((r) => r.startsWith(`EXP-${stamp}-1,`))!;
-    expect(paid).toContain(",Rent,'=SUM(A1),,Paid,");
-    expect(paid).toContain(",UGX,60000.00,60000.00,0.00,Bank transfer,,Ada Admin,Kampala Road");
+    expect(paid).toContain(",Rent,'=SUM(A1),,,,Paid,");
+    expect(paid).toContain(",UGX,60000.00,0.00,0.00,60000.00,0.00,Bank transfer,,Ada Admin,Kampala Road");
     const part = f.rows.find((r) => r.startsWith(`EXP-${stamp}-2,`))!;
-    expect(part).toContain(",Utilities,Power,,Part paid,2026-11-12,2026-11-30,,UGX,40000.00,10000.00,30000.00,");
-    expect(f.total).toBe("Total,,,,,,,,,100000.00,70000.00,30000.00,,,,");
+    expect(part).toContain(",Utilities,Power,,,,Part paid,2026-11-12,2026-11-30,,UGX,40000.00,0.00,0.00,10000.00,30000.00,");
+    expect(f.total).toBe("Total,,,,,,,,,,,100000.00,0.00,0.00,70000.00,30000.00,,,,");
   });
 
   test("outside technician pay: phone, paid and remaining; an open job with nothing owed is left out and said so", async () => {
@@ -269,9 +269,9 @@ describe("the purchasing downloads", () => {
     const f = await file(procurement, "/api/procurement/export?type=supplier-bills");
     expect(f.about.Business).toBe("Export Org");
     expect(f.about.Report).toBe("Supplier bills");
-    expect(f.headings).toEqual(["Bill number", "Supplier's own number", "Status", "Supplier", "Purchase order number", "Goods received number", "Issued", "Due", "Currency", "Subtotal", "VAT", "Total", "Paid", "Balance"]);
-    expect(f.rows[0]).toMatch(new RegExp(`^BILL-${stamp},,Part paid,Parts Ltd,PO-${stamp},GRN-${stamp},\\d{4}-\\d{2}-\\d{2},,UGX,100000\\.00,18000\\.00,118000\\.00,18000\\.00,100000\\.00$`));
-    expect(f.total).toBe("Total,,,,,,,,,100000.00,18000.00,118000.00,18000.00,100000.00");
+    expect(f.headings).toEqual(["Bill number", "Supplier's own number", "Status", "Supplier", "Supplier TIN", "Purchase order number", "Goods received number", "Issued", "Due", "Currency", "Subtotal", "VAT", "Total", "Paid", "Balance"]);
+    expect(f.rows[0]).toMatch(new RegExp(`^BILL-${stamp},,Part paid,Parts Ltd,,PO-${stamp},GRN-${stamp},\\d{4}-\\d{2}-\\d{2},,UGX,100000\\.00,18000\\.00,118000\\.00,18000\\.00,100000\\.00$`));
+    expect(f.total).toBe("Total,,,,,,,,,,100000.00,18000.00,118000.00,18000.00,100000.00");
     expect(f.text).not.toContain("OTHER-BILL");
     expect(f.text).not.toContain("exportedAt");
   });

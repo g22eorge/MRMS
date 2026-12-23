@@ -7,6 +7,8 @@
 export function expenseExportWhere(orgId: string, month: { start: Date; end: Date }) {
   return {
     orgId,
+    // A voided expense was never spent.
+    voidedAt: null,
     OR: [
       { paidAt: { gte: month.start, lte: month.end } },
       { paidAt: null, createdAt: { gte: month.start, lte: month.end } },

@@ -1012,6 +1012,123 @@
       "class": "money",
       "targetType": "Decimal",
       "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierBill",
+      "field": "creditedAmount",
+      "column": "creditedAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCredit",
+      "field": "exchangeRateToBase",
+      "column": "exchangeRateToBase",
+      "optional": true,
+      "class": "rate",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(12, 6)"
+    },
+    {
+      "model": "SupplierCredit",
+      "field": "subtotal",
+      "column": "subtotal",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCredit",
+      "field": "taxAmount",
+      "column": "taxAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCredit",
+      "field": "totalAmount",
+      "column": "totalAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCredit",
+      "field": "usedAmount",
+      "column": "usedAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCreditItem",
+      "field": "unitCost",
+      "column": "unitCost",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCreditItem",
+      "field": "lineTotal",
+      "column": "lineTotal",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "SupplierCreditUse",
+      "field": "amount",
+      "column": "amount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Expense",
+      "field": "taxAmount",
+      "column": "taxAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Expense",
+      "field": "withholdingAmount",
+      "column": "withholdingAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "ExpensePayment",
+      "field": "taxShare",
+      "column": "taxShare",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "ExpensePayment",
+      "field": "withheld",
+      "column": "withheld",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
     }
   ]
 }

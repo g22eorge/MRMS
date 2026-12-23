@@ -1,11 +1,7 @@
-import { postExpensePayment, postRefund, postSalePayment } from "@/lib/accounting/post";
-import {
-  expenseLedgerAmount,
-  expenseLedgerDescription,
-  expensePaidOnRecordReference,
-  expensePaymentReference,
-} from "@/lib/commercial/expense-payments";
+import { postRefund, postSalePayment } from "@/lib/accounting/post";
+import { bookExpense, postExpensePaidOnRecord, postExpensePaymentRow } from "@/lib/finance/expense-books";
 import { postSkippedSupplierPayments } from "@/lib/commercial/supplier-payments";
+import { bookSupplierBill } from "@/lib/accounting/stock-books";
 import { normalizeCurrency, toBaseAmount } from "@/lib/currency";
 import type { TxClient } from "@/lib/prisma";
 
@@ -55,7 +51,10 @@ export async function postEntriesSkippedForRate(
       return postExpenseEntries(tx, { orgId, baseCurrency, id });
     case "supplierPayment":
       return postSkippedSupplierPayments(tx, { orgId, baseCurrency, where: { id } });
-    case "supplierBill":
+    case "supplierBill": {
+      // The bill itself, for the stock books (ADR-014), before its payments.
+      const bill = await tx.supplierBill.findFirst({ where: { id, orgId }, select: { createdById: true } });
+      if (bill) await bookSupplierBill(tx, { orgId, userId: bill.createdById, billId: id });
       // Its payments that had nothing else to convert them by (no rate of
       // their own, nothing recorded as sent) use the bill's rate.
       return postSkippedSupplierPayments(tx, {
@@ -63,6 +62,7 @@ export async function postEntriesSkippedForRate(
         baseCurrency,
         where: { billId: id, currency: { not: baseCurrency }, exchangeRateToBase: null, baseAmountSent: null },
       });
+    }
   }
 }
 
@@ -145,41 +145,18 @@ async function postRefundEntry(tx: TxClient, input: { orgId: string; baseCurrenc
  * for the whole amount, by whoever recorded it, on the day it was paid.
  */
 async function postExpenseEntries(tx: TxClient, input: { orgId: string; baseCurrency: string; id: string }): Promise<void> {
-  const { orgId, baseCurrency } = input;
+  const { orgId } = input;
   const expense = await tx.expense.findFirst({
     where: { id: input.id, orgId },
-    select: {
-      id: true, expenseNumber: true, description: true, amount: true, currency: true, exchangeRateToBase: true,
-      paidAt: true, method: true, createdById: true, category: true,
-      payments: { select: { id: true, amount: true, method: true, paidAt: true, createdById: true } },
-    },
+    select: { id: true, paidAt: true, createdById: true, payments: { select: { id: true, createdById: true } } },
   });
   if (!expense) return;
-  const toHome = (amount: number) => expenseLedgerAmount(amount, expense.currency, expense.exchangeRateToBase, baseCurrency);
-  const description = expenseLedgerDescription(expense);
-
+  // Booked as owed first, when the stock books cover it, then what was paid.
+  await bookExpense(tx, { orgId, userId: expense.createdById, expenseId: expense.id });
   for (const payment of expense.payments) {
-    await postExpensePayment(tx, {
-      orgId,
-      userId: payment.createdById,
-      amount: toHome(payment.amount),
-      method: payment.method,
-      category: expense.category,
-      date: payment.paidAt,
-      reference: expensePaymentReference(payment.id),
-      description,
-    });
+    await postExpensePaymentRow(tx, { orgId, userId: payment.createdById, paymentId: payment.id });
   }
   if (expense.payments.length === 0 && expense.paidAt) {
-    await postExpensePayment(tx, {
-      orgId,
-      userId: expense.createdById,
-      amount: toHome(expense.amount),
-      method: expense.method,
-      category: expense.category,
-      date: expense.paidAt,
-      reference: expensePaidOnRecordReference(expense.id),
-      description,
-    });
+    await postExpensePaidOnRecord(tx, { orgId, userId: expense.createdById, expenseId: expense.id });
   }
 }

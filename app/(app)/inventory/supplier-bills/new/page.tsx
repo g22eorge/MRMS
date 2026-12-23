@@ -20,7 +20,7 @@ export default async function NewSupplierBillPage({
   const params = await searchParams;
 
   const [suppliers, purchaseOrders, goodsReceived] = await Promise.all([
-    prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, paymentTermsDays: true } }),
     prisma.purchaseOrder.findMany({
       // Orders and receipts of the person's own branch only (ADR-012).
       where: { orgId, ...branchWhere(user), status: { in: ["ORDERED", "PARTIAL", "RECEIVED"] } },

@@ -1,4 +1,5 @@
 import { realSuppliers } from "@/lib/inventory/purchase-details";
+import { OWED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { formatMoney } from "@/lib/currency";
@@ -76,7 +77,7 @@ export default async function SuppliersPage({
     db.supplier.count({ where }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
     db.supplier.count({ where: { isActive: true } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
     db.supplierBill.count({ where: { ...branch, status: { in: ["POSTED", "PART_PAID"] } } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
-    db.supplierBill.count({ where: { ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
+    db.supplierBill.count({ where: { ...branch, dueAt: { lt: now }, status: { in: OWED_BILL_STATUSES } } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
     db.supplier.count({ where: searchWhere }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
     db.supplier.count({ where: { ...searchWhere, isActive: true } }).catch(readFailed("(app)/inventory/suppliers/page.tsx", 0)),
   ]);
@@ -85,7 +86,7 @@ export default async function SuppliersPage({
   const owedRows = suppliers.length
     ? await db.supplierBill.groupBy({
         by: ["supplierId", "currency"],
-        where: { ...branch, supplierId: { in: suppliers.map((s) => s.id) }, status: { not: "CANCELLED" } },
+        where: { ...branch, supplierId: { in: suppliers.map((s) => s.id) }, status: { in: OWED_BILL_STATUSES } },
         _sum: { totalAmount: true, paidAmount: true },
       }).catch(readFailed("(app)/inventory/suppliers/page.tsx", []))
     : [];

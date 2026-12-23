@@ -1,5 +1,7 @@
 import { rowToBase } from "@/lib/currency";
+import { BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { prisma } from "@/lib/prisma";
+import { loadExpenseEvents } from "@/lib/finance/expense-events";
 
 /**
  * The VAT report's figures, in base currency (issue #29).
@@ -96,7 +98,7 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
   const branch = params.branchId ? { branchId: params.branchId } : {};
   const window = { gte: from, lte: to };
   const money = { currency: true, exchangeRateToBase: true } as const;
-  const [sales, invoices, creditNotes, bills] = await Promise.all([
+  const [sales, invoices, creditNotes, bills, supplierCredits] = await Promise.all([
     prisma.sale.findMany({
       where: { orgId, ...branch, status: { in: [...PAID_SALE_STATUSES] }, costOfGoodsAt: window },
       select: { ...money, totalAmount: true, vatAmount: true },
@@ -123,7 +125,12 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
       },
     }),
     prisma.supplierBill.findMany({
-      where: { orgId, ...branch, status: { not: "CANCELLED" }, issuedAt: window },
+      where: { orgId, ...branch, status: { in: BOOKED_BILL_STATUSES }, issuedAt: window },
+      select: { ...money, subtotal: true, taxAmount: true },
+    }),
+    // A supplier's credit note takes back purchase VAT in the month it is dated.
+    prisma.supplierCredit.findMany({
+      where: { orgId, ...branch, issuedAt: window },
       select: { ...money, subtotal: true, taxAmount: true },
     }),
   ]);
@@ -137,5 +144,15 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
         : null;
     if (parent) credits.push({ currency: note.currency, exchangeRateToBase: note.exchangeRateToBase, totalAmount: note.totalAmount, parent });
   }
-  return vatFigures({ sales, invoices, credits, bills }, baseCurrency);
+  const purchaseRows = [
+    ...bills,
+    ...supplierCredits.map((credit) => ({ ...credit, subtotal: -credit.subtotal, taxAmount: -credit.taxAmount })),
+  ];
+  // VAT on expenses, as the ledger claims it: when booked as owed, or with
+  // each payment before the stock books start. Already in base currency.
+  const expenseVat = await loadExpenseEvents(orgId, baseCurrency, { start: from, end: to }, params.branchId);
+  for (const e of expenseVat) {
+    if (e.tax !== 0) purchaseRows.push({ currency: baseCurrency, exchangeRateToBase: null, subtotal: e.cost, taxAmount: e.tax });
+  }
+  return vatFigures({ sales, invoices, credits, bills: purchaseRows }, baseCurrency);
 }

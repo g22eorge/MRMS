@@ -607,6 +607,17 @@ Be extra careful around:
 - Payments, refunds, credit notes, and inventory stock changes.
 - Dashboard metrics and cross-org aggregation.
 - The Decimal boundary in `lib/prisma.ts` and the generated `lib/prisma-decimal.ts`.
+- The stock books (ADR-014, `lib/accounting/stock-books.ts`): once a business's
+  `stockBooksFrom` has passed, supplier bills, payments, credit notes and
+  refunds post through 1200 Stock and 2000 Accounts Payable, and
+  `/api/cron/books` posts each day's cost of goods sold from
+  `loadCostOfGoodsEvents`. A new path that writes one of those records must
+  book it the same way.
+- Expenses (`lib/finance/expense-books.ts`): from the same day an unpaid
+  expense is booked as owed (`expense-owed:<id>`) and its payments clear 2000.
+  VAT goes to 2100 and the 6% withheld to 2210. Profit, cash and the VAT
+  return read `loadExpenseEvents`. A wrong expense is voided, never deleted
+  once anything is paid; the void takes each entry back on the first open day.
 - The importer's duplicate-resolution policies (`docs/pg-migration/import-map.json`).
 - The `scheduler` service: if it stops, every scheduled job in `scripts/scheduler.mjs` stops silently, including scheduled campaigns, lead reminders and the daily overdue check.
   There is no background worker or Redis: anything that must happen later is a

@@ -69,11 +69,11 @@ describe("addresses", () => {
     expect(welcomeFirstSteps("https://duukar.com", "sale")).toContain("https://duukar.com/pos/till");
   });
 
-  it("help is Duukar's WhatsApp once set, its email until then", () => {
-    expect(welcomeHelp({})).toContain("mailto:hello@duukar.com");
-    const set = welcomeHelp({ DUUKAR_HELP_WHATSAPP: "0772 000 111" });
-    expect(set).toContain("https://wa.me/256772000111");
-    expect(set).not.toContain("mailto:");
+  it("help is Duukar's WhatsApp 0772 006344 and its email; the server may set another number", () => {
+    const help = welcomeHelp({});
+    expect(help).toContain("https://wa.me/256772006344");
+    expect(help).toContain("mailto:hello@duukar.com");
+    expect(welcomeHelp({ DUUKAR_HELP_WHATSAPP: "0772 000 111" })).toContain("https://wa.me/256772000111");
   });
 
   it("the poster address sits beside the form's", () => {
@@ -130,8 +130,9 @@ describe("which businesses have a form", () => {
 
 describe("spam protection on the request API", () => {
   const s = readFileSync("app/api/repair-requests/route.ts", "utf8");
-  it("a business's own form needs a passing robot check once the keys are set", () => {
-    expect(s).toContain("if (resolvedOrgId !== EIS_ORG_ID && robotCheckOn()) {");
+  it("every form, Eagle's too, needs a passing robot check once the keys are set (owner, 2026-12-23)", () => {
+    expect(s).toContain("    if (robotCheckOn()) {");
+    expect(readFileSync("app/page.tsx", "utf8")).toContain("<RepairRequestForm robotCheckSiteKey={robotCheckSiteKey()} />");
     expect(s).toContain("if (!(await robotCheckPassed(answer, ip))) {");
     // Before anything is written.
     expect(s.indexOf("robotCheckPassed(answer, ip)")).toBeLessThan(s.indexOf("createRepairRequest({"));

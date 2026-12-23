@@ -6,11 +6,13 @@ import { dialledPhone } from "@/lib/phone";
  */
 export const DUUKAR_CONTACT_EMAIL = "hello@duukar.com";
 
+/** Duukar's WhatsApp for new businesses asking for help (owner, 2026-12-23). */
+export const DUUKAR_HELP_WHATSAPP = "0772006344";
+
 /**
- * Duukar's own WhatsApp number for new businesses asking for help, digits
- * only, from DUUKAR_HELP_WHATSAPP. Null until the owner sets one: the welcome
- * email then points to the email address instead.
+ * That number, digits only, as WhatsApp's link wants it. DUUKAR_HELP_WHATSAPP
+ * on the server replaces it without a code change.
  */
 export function duukarHelpWhatsApp(env: Record<string, string | undefined> = process.env): string | null {
-  return dialledPhone(env.DUUKAR_HELP_WHATSAPP)?.replace(/\D/g, "") ?? null;
+  return dialledPhone(env.DUUKAR_HELP_WHATSAPP?.trim() || DUUKAR_HELP_WHATSAPP)?.replace(/\D/g, "") ?? null;
 }

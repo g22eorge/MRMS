@@ -90,6 +90,13 @@ model Organization {
   /// Books closed up to and including this instant (the end of the last closed
   /// day). Nothing posts, reverses or voids on or before it. Null: none closed.
   booksLockedThrough     DateTime?
+  /// From this instant the ledger keeps stock (1200), money owed to suppliers
+  /// (2000) and purchase VAT, and books cost of sales when goods are sold
+  /// (ADR-014). Null: supplier payments are cost of sales when paid.
+  stockBooksFrom         DateTime?
+  /// When the opening entry for stockBooksFrom was worked out (posted, or
+  /// nothing to post). Null until then.
+  stockBooksOpenedAt     DateTime?
   /// Document links (app/doc/[token]) made before this instant no longer open:
   /// how a business cancels links it sent. Null: every unexpired link opens.
   documentLinksValidFrom DateTime?
@@ -1379,6 +1386,7 @@ enum StockSourceType {
   ADJUSTMENT
   TRANSFER
   STOCK_COUNT
+  SUPPLIER_RETURN
 }
 
 model OneTimeExternalTechAssignment {
@@ -2023,6 +2031,11 @@ model Supplier {
   phone       String?
   address     String?
   notes       String?
+  /// The supplier's tax number (TIN), printed on bills and used for the VAT return.
+  tin         String?
+  /// Days the supplier gives to pay a bill; a bill with no due date is due this
+  /// many days after it was issued. Null: no terms recorded.
+  paymentTermsDays Int?
   isActive    Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -2031,6 +2044,7 @@ model Supplier {
   purchaseRequests   PurchaseRequest[]
   goodsReceivedNotes GoodsReceived[]
   supplierBills      SupplierBill[]
+  supplierCredits    SupplierCredit[]
   expenses           Expense[]
   recurringExpenses  RecurringExpense[]
 
@@ -2257,7 +2271,11 @@ model SupplierBill {
   subtotal           Decimal            @db.Decimal(18, 2)
   taxAmount          Decimal            @default(0) @db.Decimal(18, 2)
   totalAmount        Decimal            @db.Decimal(18, 2)
+  /// What is settled: payments plus supplier credit used on this bill. The
+  /// balance owed is totalAmount - paidAmount everywhere.
   paidAmount         Decimal            @default(0) @db.Decimal(18, 2)
+  /// The part of paidAmount settled by supplier credit notes, not cash.
+  creditedAmount     Decimal            @default(0) @db.Decimal(18, 2)
   issuedAt           DateTime           @default(now())
   dueAt              DateTime?
   notes              String?
@@ -2266,8 +2284,11 @@ model SupplierBill {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  items    SupplierBillItem[]
-  payments SupplierPayment[]
+  items      SupplierBillItem[]
+  payments   SupplierPayment[]
+  files      SupplierBillFile[]
+  credits    SupplierCredit[]    @relation("SupplierCreditRaisedOn")
+  creditUses SupplierCreditUse[]
 
   @@index([orgId, issuedAt])
   @@index([orgId, status])
@@ -2275,6 +2296,119 @@ model SupplierBill {
   @@index([poId])
   @@index([grnId])
   @@index([orgId, branchId])
+}
+
+/// The supplier's own invoice, or another paper for a bill (a delivery note),
+/// as a PDF or a picture. Stored privately; read only through
+/// /api/procurement/bill-files/[id], which checks the business and the branch.
+model ExpenseFile {
+  id           String   @id @default(cuid())
+  orgId        String
+  expenseId    String
+  expense      Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  url          String
+  storageKey   String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  @@index([expenseId])
+  @@index([orgId])
+}
+
+model SupplierBillFile {
+  id           String       @id @default(cuid())
+  orgId        String
+  billId       String
+  bill         SupplierBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  url          String
+  storageKey   String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime     @default(now())
+
+  @@index([billId])
+  @@index([orgId])
+}
+
+/// A supplier's credit note: goods sent back, or a price corrected after the
+/// bill. It settles what is owed on that supplier's bills in the same
+/// currency; what is left stays with the supplier for a later bill, or comes
+/// back as a refund. Returned goods leave stock at the location they arrived.
+model SupplierCredit {
+  id                 String          @id @default(cuid())
+  orgId              String
+  /// The branch this record belongs to (ADR-012): the bill's.
+  branchId           String
+  creditNumber       String          @unique
+  /// The supplier's own number for the credit note.
+  supplierRef        String?
+  supplierId         String
+  supplier           Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// The bill it was raised against.
+  billId             String?
+  bill               SupplierBill?   @relation("SupplierCreditRaisedOn", fields: [billId], references: [id], onDelete: SetNull)
+  currency           String          @default("UGX")
+  exchangeRateToBase Decimal?        @db.Decimal(12, 6)
+  subtotal           Decimal         @db.Decimal(18, 2)
+  taxAmount          Decimal         @default(0) @db.Decimal(18, 2)
+  totalAmount        Decimal         @db.Decimal(18, 2)
+  /// Used on bills plus refunded. What is left is totalAmount - usedAmount.
+  usedAmount         Decimal         @default(0) @db.Decimal(18, 2)
+  reason             String?
+  issuedAt           DateTime        @default(now())
+  createdById        String
+  createdAt          DateTime        @default(now())
+
+  items SupplierCreditItem[]
+  uses  SupplierCreditUse[]
+
+  @@index([orgId, issuedAt])
+  @@index([supplierId])
+  @@index([billId])
+}
+
+model SupplierCreditItem {
+  id          String         @id @default(cuid())
+  creditId    String
+  credit      SupplierCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  /// The received line the goods came in on, when they went back.
+  grnItemId   String?
+  /// The stock item taken out, when the goods went back.
+  partId      String?
+  description String
+  quantity    Int
+  unitCost    Decimal        @db.Decimal(18, 2)
+  lineTotal   Decimal        @db.Decimal(18, 2)
+  createdAt   DateTime       @default(now())
+
+  @@index([creditId])
+  @@index([grnItemId])
+}
+
+/// Credit used: on a bill (billId), or refunded by the supplier (billId empty,
+/// with how the money came back).
+model SupplierCreditUse {
+  id          String         @id @default(cuid())
+  orgId       String
+  creditId    String
+  credit      SupplierCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  billId      String?
+  bill        SupplierBill?  @relation(fields: [billId], references: [id], onDelete: Restrict)
+  amount      Decimal        @db.Decimal(18, 2)
+  method      PaymentMethod?
+  reference   String?
+  usedAt      DateTime       @default(now())
+  createdById String
+  createdAt   DateTime       @default(now())
+
+  @@index([creditId])
+  @@index([billId])
+  @@index([orgId, usedAt])
 }
 
 model SupplierBillItem {
@@ -2765,6 +2899,21 @@ model Expense {
   createdBy          User             @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt          DateTime         @default(now())
   payments           ExpensePayment[]
+  files              ExpenseFile[]
+  /// VAT included in amount, claimed back on the VAT return.
+  taxAmount          Decimal          @default(0) @db.Decimal(18, 2)
+  /// Tax held back from the payee for URA, out of amount.
+  withholdingAmount  Decimal          @default(0) @db.Decimal(18, 2)
+  /// Who was paid, when not a supplier on file (landlord, power company).
+  payee              String?
+  payeeTin           String?
+  /// When it was booked as owed (Dr expense, Cr 2000; ADR-014). Null: cash basis.
+  bookedAt           DateTime?
+  voidedAt           DateTime?
+  voidedById         String?
+  voidReason         String?
+  /// The books' lock when it was voided: entries on or before it were taken back the day after.
+  voidLockedThrough  DateTime?
 
   @@index([orgId, paidAt])
   @@index([orgId, dueAt])
@@ -2892,6 +3041,12 @@ model ExpensePayment {
   createdById String
   createdBy   User          @relation("ExpensePaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt   DateTime      @default(now())
+  /// VAT in the part of the expense this payment settles.
+  taxShare    Decimal       @default(0) @db.Decimal(18, 2)
+  /// Of amount, held back for URA: cash handed over is amount - withheld.
+  withheld    Decimal       @default(0) @db.Decimal(18, 2)
+  /// Cleared money owed (2000) rather than being the expense itself.
+  onAccount   Boolean       @default(false)
 
   @@index([orgId, paidAt])
   @@index([expenseId])

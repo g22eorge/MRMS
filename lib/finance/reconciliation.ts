@@ -161,7 +161,7 @@ export async function loadOpenExpenseTotals(params: {
     SELECT currency, "exchangeRateToBase" AS rate,
       SUM(GREATEST(amount - "paidAmount", 0)) AS balance, COUNT(*) AS n
     FROM "Expense"
-    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL${branch}
+    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL AND "voidedAt" IS NULL${branch}
     GROUP BY currency, "exchangeRateToBase"`;
   return {
     total: toBaseGroups(rows, params.baseCurrency),

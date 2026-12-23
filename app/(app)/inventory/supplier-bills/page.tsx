@@ -1,4 +1,5 @@
 import { pageAdmits } from "@/lib/nav/page-guards";
+import { OWED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -66,7 +67,7 @@ export default async function SupplierBillsPage({
     orgId,
     ...branch,
     ...(statusFilter === "overdue"
-      ? { dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] as never } }
+      ? { dueAt: { lt: now }, status: { in: OWED_BILL_STATUSES } }
       : statusFilter !== "all" && ["draft", "posted", "part_paid", "paid", "cancelled"].includes(statusFilter)
         ? { status: statusFilter.toUpperCase() as never }
         : {}),
@@ -85,7 +86,7 @@ export default async function SupplierBillsPage({
 
   const totalOutstandingQuery = prisma.$queryRaw<{ totalOutstanding: number }[]>`
     SELECT COALESCE(SUM(CASE WHEN "totalAmount" > "paidAmount" THEN "totalAmount" - "paidAmount" ELSE 0 END), 0) AS "totalOutstanding"
-    FROM "SupplierBill" WHERE "orgId" = ${orgId} AND "status" <> 'CANCELLED'
+    FROM "SupplierBill" WHERE "orgId" = ${orgId} AND "status"::text IN ('POSTED', 'PART_PAID')
     ${branch.branchId ? Prisma.sql`AND "branchId" = ${branch.branchId}` : Prisma.empty}
   `;
 
@@ -102,7 +103,7 @@ export default async function SupplierBillsPage({
       skip: (page - 1) * pageSize,
       take: pageSize,
     }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", [])),
-    prisma.supplierBill.count({ where: { orgId, ...branch, dueAt: { lt: now }, status: { notIn: ["PAID", "CANCELLED"] } } }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", 0)),
+    prisma.supplierBill.count({ where: { orgId, ...branch, dueAt: { lt: now }, status: { in: OWED_BILL_STATUSES } } }).catch(readFailed("(app)/inventory/supplier-bills/page.tsx", 0)),
     prisma.supplierBill.groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { _all: true } }).catch(() => [] as Array<{ status: string; _count: { _all: number } }>),
   ]);
   const statusCount = (code: string) => statusGroups.find((g) => g.status === code)?._count._all ?? 0;

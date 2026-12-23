@@ -137,7 +137,7 @@ test("the page uses the list's access checks and scopes by organisation", () => 
   const loader = readFileSync("lib/accounting/journal-entry.ts", "utf8");
   // Every lookup: the entry, its void, what it voids, and each record a reference names.
   const queries = loader.match(/\.findFirst\(\{\s*where: \{[^}]*\}/g) ?? [];
-  expect(queries.length).toBe(10);
+  expect(queries.length).toBe(13);
   for (const q of queries) expect(q).toContain("orgId");
 });
 

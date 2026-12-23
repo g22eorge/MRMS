@@ -19,7 +19,10 @@ if (!process.env.DATABASE_URL) process.env.DATABASE_URL = databaseUrl;
 // the worker, which may hold a different one.
 if (!process.env.E2E_AUTH_SECRET) process.env.E2E_AUTH_SECRET = betterAuthSecret;
 // Set empty, so a key in .env is never used: the tests must not send real messages.
-const authEnv = `RESEND_API_KEY= REPAIR_REQUEST_ALERT_EMAIL= WHATSAPP_ACCESS_TOKEN= WHATSAPP_PHONE_NUMBER_ID= NEXT_PUBLIC_APP_URL=${baseURL} BETTER_AUTH_URL=${baseURL} BETTER_AUTH_SECRET=${betterAuthSecret} PROD=false E2E_DISABLE_RATE_LIMIT=1 ALLOW_DESTRUCTIVE_SEED=1 DATABASE_URL=${databaseUrl}`;
+// The leak check calls an outside service, and two-step sign-in becomes required
+// on a date: both off, as in the unit runner, so a run never depends on the
+// network or the calendar.
+const authEnv = `PASSWORD_LEAK_CHECK=off TWO_STEP_REQUIRED_FROM=off RESEND_API_KEY= REPAIR_REQUEST_ALERT_EMAIL= WHATSAPP_ACCESS_TOKEN= WHATSAPP_PHONE_NUMBER_ID= NEXT_PUBLIC_APP_URL=${baseURL} BETTER_AUTH_URL=${baseURL} BETTER_AUTH_SECRET=${betterAuthSecret} PROD=false E2E_DISABLE_RATE_LIMIT=1 ALLOW_DESTRUCTIVE_SEED=1 DATABASE_URL=${databaseUrl}`;
 
 // `migrate deploy`, not `db push`: the schema reaches every environment the same
 // way now, and db push is what produced the drift the Postgres migration had to

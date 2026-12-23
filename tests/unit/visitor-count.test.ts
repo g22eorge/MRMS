@@ -111,8 +111,8 @@ describe("the security policy", () => {
     );
     // The sign-up page and the businesses' request forms have their own
     // policy for the robot check (test below).
-    const robotPages = policies.filter((p) => p.source === "/register" || p.source === "/repair/:slug");
-    expect(robotPages).toHaveLength(2);
+    const robotPages = policies.filter((p) => p.source === "/register" || p.source === "/repair/:slug" || (p.source === "/" && p.has));
+    expect(robotPages).toHaveLength(3);
     for (const page of robotPages) {
       expect(page.directives).toContain(`connect-src 'self' https://challenges.cloudflare.com ${COUNT_ORIGIN}`);
       policies.splice(policies.indexOf(page), 1);
@@ -128,14 +128,16 @@ describe("the security policy", () => {
     for (const policy of policies) expect(policy.directives).toContain("script-src 'self' 'unsafe-inline'");
   });
 
-  it("lets only the sign-up page and the businesses' request forms load Cloudflare's robot check (owner, 2026-12-21 and 2026-12-22)", async () => {
+  it("lets only the sign-up page and the request forms load Cloudflare's robot check (owner, 2026-12-21 to 2026-12-23)", async () => {
     Object.assign(process.env, { NODE_ENV: "production" });
     const { default: nextConfig } = await import("../../next.config");
     const rules = await nextConfig.headers!();
     const withCloudflare = rules.filter((rule) =>
       rule.headers.some((h) => h.key === "Content-Security-Policy" && h.value.includes("challenges.cloudflare.com")),
     );
-    expect(withCloudflare.map((rule) => rule.source)).toEqual(["/register", "/repair/:slug"]);
+    expect(withCloudflare.map((rule) => rule.source)).toEqual(["/register", "/repair/:slug", "/"]);
+    // Care's home page only: duukar.com's home page has no form.
+    expect(withCloudflare[2].has).toEqual([{ type: "host", value: COUNTED_HOST }]);
     const policy = withCloudflare[0].headers.find((h) => h.key === "Content-Security-Policy")!.value.split("; ");
     expect(policy).toContain("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
     expect(policy).toContain("frame-src 'self' https://challenges.cloudflare.com");

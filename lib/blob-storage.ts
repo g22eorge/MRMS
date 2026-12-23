@@ -25,7 +25,7 @@ import { getUploadsRoot } from "@/lib/storage";
 // converted to JPEG on the way in (see uploadJobImage) — browsers cannot decode
 // HEIC, so storing it as-is would mean photos that upload but never display.
 // Limits live in lib/upload-limits.ts (dependency-free) so tests can import them.
-import { ALLOWED_TYPES, MAX_BYTES, LOGO_MAX_BYTES, hasValidImageSignature, isHeicType } from "./upload-limits";
+import { ALLOWED_TYPES, MAX_BYTES, LOGO_MAX_BYTES, hasValidImageSignature, isHeicType, BILL_FILE_MAX_BYTES, BILL_FILE_TYPES, hasValidBillFileSignature } from "./upload-limits";
 export { ALLOWED_TYPES, MAX_BYTES, LOGO_MAX_BYTES, hasValidImageSignature };
 
 export function blobConfigured(): boolean {
@@ -195,6 +195,69 @@ export async function uploadJobImage(jobId: string, file: File): Promise<{ ok: t
       token: process.env.BLOB_READ_WRITE_TOKEN,
     });
     return { ok: true, image: { url: res.url, key, mimeType, sizeBytes: bytes.length } };
+  } catch (e) {
+    return { ok: false, error: `Upload failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 140)}` };
+  }
+}
+
+export type UploadedFile = { url: string; key: string; mimeType: string; sizeBytes: number; fileName: string };
+
+/**
+ * Store a supplier's invoice (PDF or picture) for a bill, privately, on the
+ * same backends as job photos and with the same rules: UploadThing first,
+ * Vercel Blob when it is not configured or refuses. Read back only through
+ * /api/procurement/bill-files/[id].
+ */
+export async function uploadBillFile(billId: string, file: File): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  return uploadPaper({ folder: "bills", noun: "bill", ownerId: billId }, file);
+}
+
+/** A receipt or invoice kept with an expense, on the same rules as a bill's papers. Read back through /api/finance/expense-files/[id]. */
+export async function uploadExpenseFile(expenseId: string, file: File): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  return uploadPaper({ folder: "expenses", noun: "expense", ownerId: expenseId }, file);
+}
+
+async function uploadPaper(
+  where: { folder: string; noun: string; ownerId: string },
+  file: File,
+): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  const { folder, noun, ownerId: billId } = where;
+  if (!file || !file.size) return { ok: false, error: "Empty file." };
+  if (!BILL_FILE_TYPES.has(file.type)) return { ok: false, error: `Only a PDF or a JPG, PNG or WebP picture can be kept with ${noun === "expense" ? "an expense" : "a bill"}.` };
+  if (file.size > BILL_FILE_MAX_BYTES) return { ok: false, error: "A file must be 10 MB or smaller." };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!hasValidBillFileSignature(file.type, bytes)) return { ok: false, error: "That file is not a valid PDF or picture." };
+  if (!photoStorageConfigured()) {
+    return { ok: false, error: "File storage is not configured yet (UPLOADTHING_TOKEN or BLOB_READ_WRITE_TOKEN)." };
+  }
+
+  const mimeType = file.type;
+  const ext = mimeType === "application/pdf" ? "pdf" : mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1] || "bin";
+  const fileName = (file.name || `${noun}.${ext}`).replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+  const key = `${folder}/${billId}/${Date.now()}-${randomUUID()}.${ext}`;
+
+  let utError = "";
+  if (uploadthingConfigured()) {
+    try {
+      // public-read for the same reason as job photos: the URL is never sent to a browser.
+      const named = new File([bytes], `${noun}-${billId}-${Date.now()}-${randomUUID()}.${ext}`, { type: mimeType });
+      let res = await ut().uploadFiles(named, { acl: "public-read" });
+      if (res.error && isTransientUploadError(res.error)) res = await ut().uploadFiles(named, { acl: "public-read" });
+      if (res.error || !res.data) {
+        utError = String(res.error?.message ?? "unknown UploadThing error");
+      } else {
+        return { ok: true, file: { url: res.data.ufsUrl, key: res.data.key, mimeType, sizeBytes: bytes.length, fileName } };
+      }
+    } catch (e) {
+      utError = e instanceof Error ? e.message : String(e);
+    }
+    if (!blobConfigured()) return { ok: false, error: `Upload failed: ${utError.slice(0, 140)}` };
+    console.error(`[storage] UploadThing rejected the ${noun} file, falling back to Vercel Blob:`, utError);
+  }
+
+  try {
+    const res = await put(key, Buffer.from(bytes), { access: "private", contentType: mimeType, token: process.env.BLOB_READ_WRITE_TOKEN });
+    return { ok: true, file: { url: res.url, key, mimeType, sizeBytes: bytes.length, fileName } };
   } catch (e) {
     return { ok: false, error: `Upload failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 140)}` };
   }

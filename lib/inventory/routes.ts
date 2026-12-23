@@ -27,6 +27,7 @@ export const INVENTORY_TABS: HubTab[] = [
   { href: "/inventory/purchase-orders", label: "Purchase orders" },
   { href: "/inventory/goods-received", label: "Goods received" },
   { href: "/inventory/supplier-bills", label: "Supplier bills" },
+  { href: "/inventory/supplier-credits", label: "Supplier credits" },
   { href: "/inventory/stock-counts", label: "Stock counts" },
   { href: "/inventory/transfers", label: "Transfers" },
   { href: "/inventory/locations", label: "Locations" },

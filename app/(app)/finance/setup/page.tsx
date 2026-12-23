@@ -22,6 +22,7 @@ import { loadOrgZone } from "@/lib/org-zone";
 import { formatMoney } from "@/lib/currency";
 import { flash, flashError } from "@/lib/flash";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { stockBooksStartChoices } from "@/lib/accounting/stock-books";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,16 @@ async function saveStartingPosition(formData: FormData) {
       redirect(flashError("/finance/setup", `${f.label}: enter an amount of 0 or more.`));
     }
     amounts[f.key] = value;
+  }
+
+  // Once the stock books have started, stock in the books follows bills and
+  // sales (ADR-014): a starting figure changed now would count it twice.
+  const stockBooks = await prisma.organization.findUnique({ where: { id: orgId }, select: { stockBooksFrom: true } });
+  if (stockBooks?.stockBooksFrom && stockBooks.stockBooksFrom.getTime() <= Date.now()) {
+    const current = await loadOpeningBalances(prisma, orgId);
+    if (current.amounts.stock !== amounts.stock) {
+      redirect(flashError("/finance/setup", "Stock is kept by supplier bills and sales now, so its starting figure stays as it is."));
+    }
   }
 
   const result = await prisma
@@ -120,6 +131,48 @@ async function saveBooksLock(formData: FormData) {
   redirect(flash("/finance/setup", lockedThrough ? `Books closed up to ${formatEATDate(lockedThrough)}` : "Books reopened"));
 }
 
+/**
+ * Choose the day stock, money owed to suppliers and purchase VAT start in the
+ * books (ADR-014), or call it off before it comes. Once started it stays.
+ */
+async function saveStockBooksStart(formData: FormData) {
+  "use server";
+  const { user, org } = await requireOrgSession();
+  await assertModule(user.orgId, "INVOICING");
+  if (!user.orgId) redirect("/dashboard");
+  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  const orgId = user.orgId;
+  const zone = await loadOrgZone(orgId);
+
+  const current = await prisma.organization.findUnique({ where: { id: orgId }, select: { stockBooksFrom: true } });
+  if (current?.stockBooksFrom && current.stockBooksFrom.getTime() <= Date.now()) {
+    redirect(flashError("/finance/setup", "Stock books have already started."));
+  }
+  const off = formData.get("off") === "1";
+  const key = String(formData.get("stockBooksFrom") ?? "");
+  const choice = stockBooksStartChoices(new Date(), zone).find((c) => c.key === key);
+  if (!off && !choice) redirect(flashError("/finance/setup", "Choose the month to start."));
+  const from = off ? null : choice!.at;
+
+  // Only while it has not started: a start that came in between is kept.
+  const changed = await prisma.organization.updateMany({
+    where: { id: orgId, OR: [{ stockBooksFrom: null }, { stockBooksFrom: { gt: new Date() } }] },
+    data: { stockBooksFrom: from, stockBooksOpenedAt: null },
+  });
+  if (changed.count === 0) redirect(flashError("/finance/setup", "Stock books have already started."));
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: from ? "STOCK_BOOKS_START_SET" : "STOCK_BOOKS_START_CLEARED",
+    summary: from ? `Stock books start on ${key}` : "Stock books start called off",
+  });
+  revalidatePath("/finance/setup");
+  redirect(flash("/finance/setup", from ? `Stock books start on ${formatEATDate(from)}` : "Stock books will not start"));
+}
+
 export default async function FinanceSetupPage() {
   const { user } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
@@ -130,11 +183,15 @@ export default async function FinanceSetupPage() {
   const [position, stockSuggestion, org, zone] = await Promise.all([
     loadOpeningBalances(prisma, orgId),
     suggestStockValue(prisma, orgId),
-    prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true, booksLockedThrough: true } }),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true, booksLockedThrough: true, stockBooksFrom: true } }),
     loadOrgZone(orgId),
   ]);
   const currency = org?.baseCurrency ?? "UGX";
   const lockedThrough = org?.booksLockedThrough ?? null;
+  const stockBooksFrom = org?.stockBooksFrom ?? null;
+  const stockBooksStarted = stockBooksFrom !== null && stockBooksFrom.getTime() <= Date.now();
+  const startChoices = stockBooksStartChoices(new Date(), zone);
+  const chosenKey = stockBooksFrom ? eatDateKey(stockBooksFrom, zone) : startChoices[0].key;
   const yesterdayKey = eatDateKey(new Date(Date.now() - 24 * 60 * 60 * 1000), zone);
   const defaults: OpeningAmounts = position.entered
     ? position.amounts
@@ -194,6 +251,41 @@ export default async function FinanceSetupPage() {
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] px-4 py-3">
           <SubmitButton pendingLabel="Saving">Save starting position</SubmitButton>
         </div>
+      </form>
+
+      <form action={saveStockBooksStart} className={cardClass}>
+        <p className={cardHead}>Stock and supplier bills in the books</p>
+        <div className="space-y-3 px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+          {stockBooksStarted ? (
+            <p className="font-semibold text-[var(--ink)]">Kept since {formatEATDate(stockBooksFrom!)}.</p>
+          ) : (
+            <>
+              <p>Stock, money owed to suppliers and VAT on purchases, kept by bills and sales.</p>
+              <p>Record supplier payments first: unpaid bills count as owed.</p>
+              {stockBooksFrom ? (
+                <p className="font-semibold text-[var(--ink)]">Starts on {formatEATDate(stockBooksFrom)}.</p>
+              ) : null}
+              <div className="sm:max-w-xs">
+                <label htmlFor="stockBooksFrom" className="mb-1 block text-[0.75rem] font-bold text-[var(--ink-muted)]">Start on</label>
+                <select id="stockBooksFrom" name="stockBooksFrom" defaultValue={chosenKey} className={inputClass}>
+                  {startChoices.map((c) => (
+                    <option key={c.key} value={c.key}>{formatEATDate(c.at)}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+        </div>
+        {stockBooksStarted ? null : (
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] px-4 py-3">
+            {stockBooksFrom ? (
+              <SubmitButton variant="secondary" name="off" value="1" formNoValidate pendingLabel="Saving">
+                Don&apos;t start
+              </SubmitButton>
+            ) : null}
+            <SubmitButton pendingLabel="Saving">{stockBooksFrom ? "Change start" : "Start"}</SubmitButton>
+          </div>
+        )}
       </form>
 
       <form action={saveBooksLock} className={cardClass}>

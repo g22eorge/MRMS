@@ -12,8 +12,9 @@ import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { createSupplierBillAction } from "../actions";
 import { quickCreateSupplierAction } from "@/app/(app)/inventory/purchase-orders/actions";
 
-type Supplier = { id: string; name: string };
+type Supplier = { id: string; name: string; paymentTermsDays?: number | null };
 import { eatDateKey } from "@/lib/date-eat";
+import { dueDateFromTerms } from "@/lib/procurement/supplier-terms";
 import { docNo } from "@/lib/document-number-display";
 type PurchaseOrder = {
   id: string;
@@ -71,6 +72,11 @@ export function NewSupplierBillForm({
   const initialPoId = defaultPoId ?? defaultGrn?.poId ?? "";
   const [supplierId, setSupplierId] = useState(initialSupplierId);
   const [supplierList, setSupplierList] = useState(suppliers);
+  // Pay by follows the supplier's terms until someone picks a date.
+  const [issuedOn, setIssuedOn] = useState(eatDateKey());
+  const [dueOn, setDueOn] = useState<string | null>(null);
+  const termsDays = supplierList.find((s) => s.id === supplierId)?.paymentTermsDays ?? null;
+  const termsDue = termsDays !== null && issuedOn ? eatDateKey(dueDateFromTerms(new Date(`${issuedOn}T12:00:00Z`), termsDays) ?? new Date()) : "";
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
   const [selectedPoId, setSelectedPoId] = useState(initialPoId);
@@ -155,7 +161,8 @@ export function NewSupplierBillForm({
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const fd = new FormData(e.currentTarget);
+    // The button pressed says whether this is the bill or a draft of it.
+    const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     appendToFormData(fd, "items", ({ description, quantity, unitCost }) => ({ description, quantity, unitCost }));
     startTransition(async () => {
       const result = await createSupplierBillAction(fd);
@@ -219,11 +226,11 @@ export function NewSupplierBillForm({
           </div>
           <label className={label}>
             Date on the bill
-            <input name="issuedAt" type="date" defaultValue={eatDateKey()} className={field} />
+            <input name="issuedAt" type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className={field} />
           </label>
           <label className={label}>
             Pay by
-            <input name="dueAt" type="date" className={field} />
+            <input name="dueAt" type="date" value={dueOn ?? termsDue} onChange={(e) => setDueOn(e.target.value)} className={field} />
           </label>
         </div>
 
@@ -371,6 +378,7 @@ export function NewSupplierBillForm({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="btn-premium rounded-lg px-5 py-2 text-[0.8125rem] font-semibold disabled:opacity-50">{pending ? "Saving..." : "Save bill"}</button>
+        <button type="submit" name="intent" value="draft" disabled={pending} className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold disabled:opacity-50">Save as draft</button>
         <Link href="/inventory/supplier-bills" className="btn-premium-secondary rounded-lg px-4 py-1.5 text-xs font-semibold">Cancel</Link>
       </div>
     </form>

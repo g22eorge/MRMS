@@ -237,7 +237,7 @@ export async function GET(request: NextRequest) {
             : {}),
         ...(q ? { OR: [{ billNumber: icontains(q) }, { supplierRef: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
       },
-      include: { supplier: { select: { name: true } }, po: { select: { id: true, reference: true } }, grn: { select: { grnNumber: true } } },
+      include: { supplier: { select: { name: true, tin: true } }, po: { select: { id: true, reference: true } }, grn: { select: { grnNumber: true } } },
       orderBy: { issuedAt: "desc" },
     });
     const balanceOf = (row: (typeof found)[number]) => Math.max(0, row.totalAmount - row.paidAmount);
@@ -246,6 +246,7 @@ export async function GET(request: NextRequest) {
       supplierRef: row.supplierRef ?? "",
       status: csvWords(row.status),
       supplier: row.supplier.name,
+      supplierTin: row.supplier.tin ?? "",
       linkedPo: row.po ? poNumber(row.po) : "",
       linkedGrn: row.grn?.grnNumber ?? "",
       issuedAt: date(row.issuedAt),
@@ -264,6 +265,7 @@ export async function GET(request: NextRequest) {
         { key: "supplierRef", label: "Supplier's own number" },
         { key: "status", label: "Status" },
         { key: "supplier", label: "Supplier" },
+        { key: "supplierTin", label: "Supplier TIN" },
         { key: "linkedPo", label: "Purchase order number" },
         { key: "linkedGrn", label: "Goods received number" },
         { key: "issuedAt", label: "Issued" },

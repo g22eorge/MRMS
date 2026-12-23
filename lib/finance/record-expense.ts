@@ -1,19 +1,19 @@
 import { Prisma, type ExpenseCategory, type PaymentMethod } from "@prisma/client";
 
-import { postExpensePayment } from "@/lib/accounting/post";
+import { BooksClosedError } from "@/lib/accounting/period-lock";
 import { branchForNewRecord } from "@/lib/branches/scope";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
-import { expenseLedgerAmount, expenseLedgerDescription, expensePaidOnRecordReference } from "@/lib/commercial/expense-payments";
+import { bookExpense, postExpensePaidOnRecord, withholdingFor } from "@/lib/finance/expense-books";
 import { nextExpenseNumber } from "@/lib/commercial/org-number";
 import { findRecentDuplicate } from "@/lib/dedup";
 import { prisma } from "@/lib/prisma";
 
 /**
- * Records one expense, the one way care does: numbered, on a branch, and,
- * when it was paid, posted to the ledger in the same transaction (expense
- * account debited, the cash, mobile money or bank channel credited). Shared
- * by Finance > Expenses and the Claude connector. Callers check permissions
- * and validate the input first.
+ * Records one expense, the one way care does: numbered, on a branch, and in
+ * the books in the same transaction: booked as owed once the stock books have
+ * started, and posted as paid when it was paid (lib/finance/expense-books.ts).
+ * Shared by Finance > Expenses and the Claude connector. Callers check
+ * permissions and validate the input first.
  */
 export type RecordExpenseInput = {
   orgId: string;
@@ -26,6 +26,13 @@ export type RecordExpenseInput = {
   exchangeRateToBase: number | null;
   category: ExpenseCategory;
   method: PaymentMethod | null;
+  /** VAT included in the amount, to claim back. */
+  taxAmount?: number;
+  /** Hold back 6% of the amount before VAT for URA. */
+  withhold?: boolean;
+  /** Who was paid, when not a supplier on file, and their TIN. */
+  payee?: string | null;
+  payeeTin?: string | null;
   supplierId: string | null;
   reference: string | null;
   notes: string | null;
@@ -56,6 +63,14 @@ export type RecordExpenseResult =
 export async function recordExpense(input: RecordExpenseInput): Promise<RecordExpenseResult> {
   const { orgId, actor, description, category, currency, exchangeRateToBase, method, paidAt, dueAt, manualNumber } = input;
   const amountRaw = input.amount;
+  const taxAmount = Math.round((input.taxAmount ?? 0) * 100) / 100;
+  if (!Number.isFinite(taxAmount) || taxAmount < 0 || taxAmount >= amountRaw) {
+    return { ok: false, error: "The VAT must be less than the amount." };
+  }
+  // Paid says how: a paid expense with no method was credited to no till,
+  // phone or bank, and paying one later took it from the till.
+  if (paidAt && !method) return { ok: false, error: "Say how it was paid." };
+  const withholdingAmount = input.withhold ? withholdingFor(amountRaw, taxAmount) : 0;
 
   // Compact number Exp/TAG/YY/MM/NNN (e.g. Exp/EIS/26/09/042), auto-allocated
   // unless the user typed their own.
@@ -100,6 +115,10 @@ export async function recordExpense(input: RecordExpenseInput): Promise<RecordEx
             exchangeRateToBase,
             category,
             method: method ?? undefined,
+            taxAmount,
+            withholdingAmount,
+            payee: input.payee?.trim() || null,
+            payeeTin: input.payeeTin?.trim() || null,
             supplierId: input.supplierId,
             reference: input.reference,
             notes: input.notes,
@@ -112,25 +131,16 @@ export async function recordExpense(input: RecordExpenseInput): Promise<RecordEx
           },
           select: { id: true },
         });
-        // Cash-basis post on payment only: an unpaid expense is owed, not spent.
-        // In home currency at the expense's rate; with no rate it posts
-        // nothing until one is set (lib/currency/post-after-rate).
-        if (paidAt) {
-          await postExpensePayment(tx, {
-            orgId,
-            userId: actor.id,
-            amount: expenseLedgerAmount(amountRaw, currency, exchangeRateToBase, input.baseCurrency),
-            method,
-            category,
-            date: paidAt,
-            reference: expensePaidOnRecordReference(created.id),
-            description: expenseLedgerDescription({ expenseNumber, description }),
-          });
-        }
+        // Booked as owed once the stock books cover it, and posted as paid
+        // when it was paid. In home currency at the expense's rate; with no
+        // rate nothing posts until one is set (lib/currency/post-after-rate).
+        await bookExpense(tx, { orgId, userId: actor.id, expenseId: created.id });
+        if (paidAt) await postExpensePaidOnRecord(tx, { orgId, userId: actor.id, expenseId: created.id });
         return created;
       });
     } catch (error) {
       if (error instanceof DuplicateExpense) return { ok: false, duplicate: true, error: error.message };
+      if (error instanceof BooksClosedError) return { ok: false, error: error.message };
       const collision = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
       if (collision && manualNumber) {
         return { ok: false, error: `Expense number ${manualNumber} already exists — update it and try again.` };

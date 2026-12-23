@@ -2,7 +2,7 @@ import type { Db, TxClient } from "@/lib/prisma";
 
 import { BooksClosedError } from "@/lib/accounting/period-lock";
 import { branchForNewRecord } from "@/lib/branches/scope";
-import { postExpensePayment } from "@/lib/accounting/post";
+import { paymentOnAccount, paymentShares, postExpensePaymentRow } from "@/lib/finance/expense-books";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { parsePaymentMethod } from "@/lib/constants/payment-methods";
 import { toBaseAmount } from "@/lib/currency";
@@ -39,7 +39,6 @@ export const expensePaidOnRecordReference = (expenseId: string) => `expense:${ex
 export const expenseLedgerDescription = (expense: { expenseNumber: string; description: string }) =>
   `Expense ${expense.expenseNumber} — ${expense.description}`;
 
-const ledgerAmount = expenseLedgerAmount;
 const ledgerReference = expensePaymentReference;
 
 /**
@@ -73,9 +72,11 @@ export async function recordExpensePayment(
     select: {
       id: true, expenseNumber: true, description: true, amount: true, currency: true,
       exchangeRateToBase: true, paidAmount: true, paidAt: true, branchId: true, category: true,
+      taxAmount: true, withholdingAmount: true, bookedAt: true, voidedAt: true,
     },
   });
   if (!expense) throw new Error("Expense not found.");
+  if (expense.voidedAt) throw new Error(`${expense.expenseNumber} is void.`);
   if (expense.paidAt) throw new Error(`${expense.expenseNumber} is already paid.`);
   const balance = expense.amount - expense.paidAmount;
   if (params.amount > balance) {
@@ -84,7 +85,11 @@ export async function recordExpensePayment(
     );
   }
 
-  const method = parsePaymentMethod(params.method ?? "CASH", "CASH");
+  // How it was paid is said, never assumed: "none" used to mean the till.
+  if (!params.method) throw new Error("Say how it was paid.");
+  const method = parsePaymentMethod(params.method, "CASH");
+  const shares = paymentShares(expense, expense.paidAmount, params.amount);
+  const onAccount = await paymentOnAccount(tx, orgId, expense, params.paidAt);
   // The payment goes on its expense's branch (ADR-012).
   const branchId = await branchForNewRecord(tx, orgId, null, expense.branchId);
   const payment = await tx.expensePayment.create({
@@ -98,6 +103,9 @@ export async function recordExpensePayment(
       paidAt: params.paidAt,
       note: params.note ?? null,
       createdById: userId,
+      taxShare: shares.tax,
+      withheld: shares.withheld,
+      onAccount,
     },
     select: { id: true },
   });
@@ -109,17 +117,7 @@ export async function recordExpensePayment(
     data: { paidAmount, ...(isPaid ? { paidAt: params.paidAt } : {}) },
   });
 
-  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
-  await postExpensePayment(tx, {
-    orgId,
-    userId,
-    amount: ledgerAmount(params.amount, expense.currency, expense.exchangeRateToBase, org?.baseCurrency ?? "UGX"),
-    method,
-    category: expense.category,
-    date: params.paidAt,
-    reference: ledgerReference(payment.id),
-    description: expenseLedgerDescription(expense),
-  });
+  await postExpensePaymentRow(tx, { orgId, userId, paymentId: payment.id });
 
   await writeSystemAuditEvent({
     orgId,
@@ -127,7 +125,7 @@ export async function recordExpensePayment(
     entityType: "Expense",
     entityId: expenseId,
     action: "EXPENSE_PAID",
-    summary: `${expense.expenseNumber} — ${params.amount.toLocaleString()} paid${isPaid ? " — settled in full" : " — part payment"}`,
+    summary: `${expense.expenseNumber} — ${params.amount.toLocaleString()} paid${shares.withheld > 0 ? `, ${shares.withheld.toLocaleString()} of it withheld for URA` : ""}${isPaid ? " — settled in full" : " — part payment"}`,
   }).catch(() => {});
 
   return { paymentId: payment.id, paidAmount, isPaid };
@@ -157,39 +155,23 @@ export async function postMissingExpensePaymentEntries(
   for (const { id } of rows) {
     const payment = await db.expensePayment.findUnique({
       where: { id },
-      select: {
-        id: true, orgId: true, amount: true, method: true, paidAt: true, createdById: true,
-        expense: { select: { expenseNumber: true, description: true, currency: true, exchangeRateToBase: true, createdById: true, category: true } },
-      },
+      select: { id: true, orgId: true, createdById: true, expense: { select: { createdById: true, voidedAt: true } } },
     });
-    if (!payment?.orgId) continue;
+    if (!payment?.orgId || payment.expense.voidedAt) continue;
     const orgId = payment.orgId;
     const userId = payment.createdById ?? payment.expense.createdById;
     if (!userId) continue;
-    const org = await db.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
-    const amount = ledgerAmount(payment.amount, payment.expense.currency, payment.expense.exchangeRateToBase, org?.baseCurrency ?? "UGX");
-    // In another currency with no rate: nothing to post until it has one.
-    if (!(amount > 0)) continue;
     try {
-      await db.$transaction((tx) =>
-        postExpensePayment(tx, {
-          orgId,
-          userId,
-          amount,
-          method: payment.method,
-          category: payment.expense.category,
-          date: payment.paidAt,
-          reference: ledgerReference(payment.id),
-          description: expenseLedgerDescription(payment.expense),
-        }),
-      );
+      // In another currency with no rate this posts nothing until it has one.
+      await db.$transaction((tx) => postExpensePaymentRow(tx, { orgId, userId, paymentId: payment.id }));
     } catch (error) {
       // Paid in a month the business has closed: leave it, and carry on with
       // the rest rather than stopping the whole repair at one row.
       if (error instanceof BooksClosedError) continue;
       throw error;
     }
-    posted += 1;
+    const done = await db.journalEntry.findFirst({ where: { orgId, reference: ledgerReference(payment.id) }, select: { id: true } });
+    if (done) posted += 1;
   }
   return { missing: rows.length, posted };
 }

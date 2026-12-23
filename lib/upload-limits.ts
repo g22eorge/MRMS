@@ -43,3 +43,17 @@ export function hasValidImageSignature(contentType: string, bytes: Uint8Array): 
   }
   return false;
 }
+
+// ── Supplier bill papers ────────────────────────────────────────────────────
+// The supplier's invoice as a PDF, or a picture of it. Phones shrink a photo
+// to JPEG before sending (lib/photos/shrink), so HEIC is not taken here.
+export const BILL_FILE_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+export const BILL_FILE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+
+/** Magic-byte check for a bill paper: a real PDF or a real picture. */
+export function hasValidBillFileSignature(contentType: string, bytes: Uint8Array): boolean {
+  if (contentType === "application/pdf") {
+    return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d; // %PDF-
+  }
+  return hasValidImageSignature(contentType, bytes);
+}

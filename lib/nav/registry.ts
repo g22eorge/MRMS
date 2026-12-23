@@ -47,6 +47,7 @@ const defs = [
   { href: "/inventory/goods-received", label: "Goods Received" },
   { href: "/inventory/supplier-bills", label: "Supplier Bills" },
   { href: "/inventory/supplier-bills/new", label: "New Supplier Bill" },
+  { href: "/inventory/supplier-credits", label: "Supplier Credits" },
 
   // Sales & POS
   { href: "/sales", label: "Sales", shortLabel: "Sales" },

@@ -41,6 +41,8 @@ export default function NewSupplierPage() {
             <Field name="contactName" label="Person you talk to" />
             <Field name="phone" label="Phone" type="tel" />
             <Field name="email" label="Email" type="email" />
+            <Field name="tin" label="TIN" />
+            <Field name="paymentTermsDays" label="Days to pay a bill" type="number" />
           </div>
 
           {/* Kept in the page even when closed: the save action reads both boxes. */}

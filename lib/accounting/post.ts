@@ -32,7 +32,13 @@ export const CORE_ACCOUNTS = [
   { code: "1010", name: "Cash on Hand (Till)", type: "ASSET" },
   { code: "1020", name: "Mobile Money", type: "ASSET" },
   { code: "1030", name: "Bank Account", type: "ASSET" },
+  // Stock and money owed to suppliers, kept once a business starts its stock
+  // books (ADR-014, lib/accounting/stock-books.ts).
+  { code: "1200", name: "Inventory / Stock", type: "ASSET" },
+  { code: "2000", name: "Accounts Payable", type: "LIABILITY" },
   { code: "2100", name: "VAT Payable", type: "LIABILITY" },
+  // Tax held back from a payee for URA (lib/finance/expense-books.ts).
+  { code: "2210", name: "Withholding Tax Payable", type: "LIABILITY" },
   { code: "3000", name: "Owner's Equity", type: "EQUITY" },
   { code: "4000", name: "Sales Revenue", type: "REVENUE" },
   { code: "5000", name: "Cost of Sales", type: "EXPENSE" },
@@ -421,7 +427,7 @@ export async function mirrorManualEntryCash(
  * correcting the record, never by hand, and a manual entry may not borrow one
  * (the posting's duplicate check would then skip the real event).
  */
-const SYSTEM_REFERENCE = /^(pay|wht|refund|expense|expensepay|supplier-pay|supplier-fee|techpay|journal-void|bank|opening):/i;
+const SYSTEM_REFERENCE = /^(pay|wht|refund|expense|expense-owed|expensepay|supplier-pay|supplier-fee|supplier-refund|supplier-bill|supplier-credit|stockbooks|cogs|techpay|journal-void|bank|opening):/i;
 
 export function isSystemEntryReference(reference: string | null | undefined): boolean {
   return Boolean(reference && SYSTEM_REFERENCE.test(reference.trim()));
@@ -807,7 +813,18 @@ export async function expenseAccountFor(tx: Tx, orgId: string, category?: string
 }
 
 /** Operating expense paid: Dr the category's expense account, Cr cash channel. */
-export async function postExpensePayment(tx: Tx, p: MoneyEvent & { category?: string | null }): Promise<void> {
+export async function postExpensePayment(
+  tx: Tx,
+  p: MoneyEvent & {
+    category?: string | null;
+    /** VAT in this amount, claimed back: Dr 2100 rather than the expense. */
+    tax?: number;
+    /** Of this amount, held back for URA: Cr 2210, and that much less cash. */
+    withheld?: number;
+    /** It clears money owed (Dr 2000): the expense was booked when recorded. */
+    onAccount?: boolean;
+  },
+): Promise<void> {
   if (!(p.amount > 0)) return;
   // An entry already written is left alone, so a repeat post creates no account.
   if (p.reference) {
@@ -815,7 +832,15 @@ export async function postExpensePayment(tx: Tx, p: MoneyEvent & { category?: st
     if (dup) return;
   }
   const cash = cashAccountFor(p.method);
-  const expenseCode = await expenseAccountFor(tx, p.orgId, p.category);
+  const tax = Math.max(0, Math.min(p.tax ?? 0, p.amount));
+  const withheld = Math.max(0, Math.min(p.withheld ?? 0, p.amount));
+  const paidOut = p.amount - withheld;
+  const debits = p.onAccount
+    ? [{ code: "2000", debit: p.amount, memo: "Owed for an expense" }]
+    : [
+        { code: await expenseAccountFor(tx, p.orgId, p.category), debit: p.amount - tax, memo: "Operating expense" },
+        ...(tax > 0 ? [{ code: "2100", debit: tax, memo: "VAT on purchases" }] : []),
+      ];
   const posted = await postJournalEntry(tx, {
     orgId: p.orgId,
     userId: p.userId,
@@ -823,13 +848,14 @@ export async function postExpensePayment(tx: Tx, p: MoneyEvent & { category?: st
     description: p.description ?? "Expense paid",
     reference: p.reference,
     lines: [
-      { code: expenseCode, debit: p.amount, memo: "Operating expense" },
-      { code: cash, credit: p.amount, memo: "Cash paid" },
+      ...debits,
+      ...(paidOut > 0 ? [{ code: cash, credit: paidOut, memo: "Cash paid" }] : []),
+      ...(withheld > 0 ? [{ code: "2210", credit: withheld, memo: "Tax withheld, owed to URA" }] : []),
     ],
   });
-  if (posted) {
+  if (posted && paidOut > 0) {
     await recordCashAccountMovement(tx, {
-      orgId: p.orgId, code: cash, amount: -p.amount, date: p.date,
+      orgId: p.orgId, code: cash, amount: -paidOut, date: p.date,
       description: p.description ?? "Expense paid", reference: p.reference,
     });
   }
@@ -886,6 +912,33 @@ export async function postSupplierTransferFee(tx: Tx, p: MoneyEvent): Promise<vo
     await recordCashAccountMovement(tx, {
       orgId: p.orgId, code: cash, amount: -p.amount, date: p.date,
       description: p.description ?? "Supplier transfer charge", reference: p.reference,
+    });
+  }
+}
+
+/**
+ * Money a supplier paid back on a credit note: the reverse of a supplier
+ * payment. In base currency: Dr Cash, Cr Cost of Sales (cash basis), or Cr
+ * Accounts Payable once the stock books keep what is owed (ADR-014).
+ */
+export async function postSupplierRefund(tx: Tx, p: MoneyEvent & { onAccount?: boolean }): Promise<void> {
+  if (!(p.amount > 0)) return;
+  const cash = cashAccountFor(p.method);
+  const posted = await postJournalEntry(tx, {
+    orgId: p.orgId,
+    userId: p.userId,
+    date: p.date,
+    description: p.description ?? "Supplier refund",
+    reference: p.reference,
+    lines: [
+      { code: cash, debit: p.amount, memo: "Refund from supplier" },
+      p.onAccount ? { code: "2000", credit: p.amount, memo: "Supplier credit refunded" } : { code: "5000", credit: p.amount, memo: "Cost of sales" },
+    ],
+  });
+  if (posted) {
+    await recordCashAccountMovement(tx, {
+      orgId: p.orgId, code: cash, amount: p.amount, date: p.date,
+      description: p.description ?? "Supplier refund", reference: p.reference,
     });
   }
 }

@@ -11,7 +11,6 @@ import { can } from "@/lib/permissions";
 import { orgDb } from "@/lib/db";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { prisma } from "@/lib/prisma";
-import { reverseJournalEntry } from "@/lib/accounting/post";
 import { recordExpensePayment } from "@/lib/commercial/expense-payments";
 import { branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
@@ -35,6 +34,10 @@ import { assertModule } from "@/lib/module-access";
 import { recordExpense } from "@/lib/finance/record-expense";
 import { icontains } from "@/lib/db/search";
 import { CreateExpenseDialog, type ExpenseFormState } from "./CreateExpenseDialog";
+import { deleteExpenseAction, removeExpenseFileAction, voidExpenseAction } from "./actions";
+import { bookExpense, expenseInClosedBooks, moveExpenseCategory, withholdingFor } from "@/lib/finance/expense-books";
+import { ExpenseFileUpload } from "@/components/procurement/BillFileUpload";
+import { fileSizeLabel } from "@/lib/procurement/bill-files";
 import { EditDialog } from "@/components/ui/EditDialog";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +82,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   await assertModule(orgId, "INVOICING");
   const db = orgDb(orgId);
   if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
+  const zone = await loadOrgZone(user.orgId);
 
   const sp = await searchParams;
   const catFilter = CATEGORIES.includes(sp.category as ExpenseCategory)
@@ -87,7 +91,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const q = sp.q?.trim() ?? "";
   const editId = sp.edit?.trim() || null;
   const periodFilter = (sp.period ?? "all") as "all" | "this_month" | "last_month" | "ytd";
-  const statusFilter = (sp.status ?? "all") as "all" | "paid" | "unpaid";
+  const statusFilter = (["paid", "unpaid", "void"].includes(sp.status ?? "") ? sp.status : "all") as "all" | "paid" | "unpaid" | "void";
   const sort = sp.sort === "oldest" ? "oldest" : sp.sort === "due" ? "due" : "newest";
   const page = parsePage(sp.page);
   const pageSize = parsePageSize(sp.size);
@@ -97,22 +101,18 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const branchHidden = branchView.picked ? <input type="hidden" name="branch" value={branchView.picked} /> : null;
   const resetHref = `/finance/expenses${branchQuery(branchView, "?")}`;
 
+  // The business's own calendar, not the server's: a month starts at
+  // midnight where the business is.
   const now = new Date();
-  const thisYear = now.getFullYear();
-  const thisMonth = now.getMonth();
-
+  const today = calendarDateIn(now, zone);
+  const thisYear = today.year;
+  const thisMonth = today.month - 1;
   const prevMonthStart = new Date(thisYear, thisMonth - 1, 1);
-  const prevMonthEnd = new Date(thisYear, thisMonth, 0, 23, 59, 59);
-  const _thisMonthStart = new Date(thisYear, thisMonth, 1);
-
-  // The period chips have never narrowed anything: `periodFilter` was read from
-  // the URL and used only to highlight the active chip, and `where` referenced
-  // no date at all. Clicking "This month" reloaded the identical list, so the
-  // chips looked like a filter and behaved like decoration.
+  const monthStart = startOfMonthIn(now, zone);
   const periodRange: { gte?: Date; lte?: Date } | null =
-    periodFilter === "this_month" ? { gte: new Date(thisYear, thisMonth, 1) }
-    : periodFilter === "last_month" ? { gte: prevMonthStart, lte: prevMonthEnd }
-    : periodFilter === "ytd" ? { gte: new Date(thisYear, 0, 1) }
+    periodFilter === "this_month" ? { gte: monthStart }
+    : periodFilter === "last_month" ? { gte: startOfMonthIn(now, zone, -1), lte: new Date(monthStart.getTime() - 1) }
+    : periodFilter === "ytd" ? { gte: startOfMonthIn(now, zone, -thisMonth) }
     : null;
 
   // Everything but the paid/unpaid split, which the tabs count against.
@@ -139,19 +139,22 @@ export default async function ExpensesPage({ searchParams }: Props) {
         : []),
     ],
   };
+  // A voided expense is listed only under Void, and counted nowhere else.
   const where: Prisma.ExpenseWhereInput = {
     ...baseWhere,
+    ...(statusFilter === "void" ? { voidedAt: { not: null } } : { voidedAt: null }),
     ...(statusFilter === "paid" ? { paidAt: { not: null } } : {}),
     ...(statusFilter === "unpaid" ? { paidAt: null } : {}),
   };
 
-  const [expenses, statsRows, total, suppliers, allCount, unpaidCount] =
+  const [expenses, statsRows, total, suppliers, allCount, unpaidCount, voidCount] =
     await Promise.all([
       db.expense.findMany({
         where,
         include: {
           supplier: { select: { id: true, name: true } },
           createdBy: { select: { name: true } },
+          _count: { select: { files: true } },
         },
         orderBy: sort === "oldest" ? { createdAt: "asc" } : sort === "due" ? { dueAt: "asc" } : { createdAt: "desc" },
         skip: (page - 1) * pageSize,
@@ -180,8 +183,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
         .findMany({ where: {}, select: { id: true, name: true }, orderBy: { name: "asc" } })
         .catch(() => [] as { id: string; name: string }[]),
       // Tab counts under the same category, period and search.
-      db.expense.count({ where: baseWhere }),
-      db.expense.count({ where: { ...baseWhere, paidAt: null } }),
+      db.expense.count({ where: { ...baseWhere, voidedAt: null } }),
+      db.expense.count({ where: { ...baseWhere, paidAt: null, voidedAt: null } }),
+      db.expense.count({ where: { ...baseWhere, voidedAt: { not: null } } }),
     ]);
 
   // The organisation's own currency, not a literal. A tenant whose books are
@@ -193,8 +197,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const currency = orgMoney?.baseCurrency ?? "UGX";
   // Spend is what was paid, when it was paid: each payment on its own date, in
   // the business's months, the same figure the profit takes off (finding 29).
-  const zone = await loadOrgZone(user.orgId);
-  const thisMonthStart = startOfMonthIn(now, zone);
+  const thisMonthStart = monthStart;
   const prevMonth = { start: startOfMonthIn(now, zone, -1), end: new Date(thisMonthStart.getTime() - 1) };
   const ytdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1));
   const prevYtdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1) - 12);
@@ -271,10 +274,16 @@ export default async function ExpensesPage({ searchParams }: Props) {
     await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
 
     const description = String(formData.get("description") ?? "").trim();
     const amountRaw = Number(String(formData.get("amount") ?? "").trim());
+    const vatRaw = String(formData.get("taxAmount") ?? "").trim();
+    const taxAmount = vatRaw ? Number(vatRaw) : 0;
+    if (!Number.isFinite(taxAmount) || taxAmount < 0) return { error: "Enter the VAT as a number, or leave it empty." };
+    const withhold = formData.get("withhold") === "on";
+    const payee = String(formData.get("payee") ?? "").trim().slice(0, 120) || null;
+    const payeeTin = String(formData.get("payeeTin") ?? "").trim().slice(0, 20) || null;
     const categoryRaw = String(formData.get("category") ?? "OTHER").trim();
     const methodRaw = String(formData.get("method") ?? "").trim();
     // An expense may be in any currency the business has switched on. Its
@@ -341,6 +350,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
       exchangeRateToBase,
       category,
       method,
+      taxAmount,
+      withhold,
+      payee,
+      payeeTin,
       supplierId,
       reference,
       notes,
@@ -359,7 +372,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
 
     const fail = (message: string): never =>
       redirect(withBranchParam(`/finance/expenses?error=${encodeURIComponent(message)}`, formData));
@@ -403,7 +416,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     await assertModule(orgId, "INVOICING");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const db = orgDb(orgId);
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
 
     const fail = (message: string): never =>
       redirect(withBranchParam(`/finance/expenses?error=${encodeURIComponent(message)}`, formData));
@@ -412,14 +425,20 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (!expenseId) return;
     const description = String(formData.get("description") ?? "").trim();
     const amountRaw = Number(String(formData.get("amount") ?? "").trim());
+    const vatRaw = String(formData.get("taxAmount") ?? "").trim();
+    const taxRaw = vatRaw ? Number(vatRaw) : 0;
+    const withhold = formData.get("withhold") === "on";
     const categoryRaw = String(formData.get("category") ?? "").trim();
     const supplierId = String(formData.get("supplierId") ?? "").trim() || null;
+    const payee = String(formData.get("payee") ?? "").trim().slice(0, 120) || null;
+    const payeeTin = String(formData.get("payeeTin") ?? "").trim().slice(0, 20) || null;
     const reference = String(formData.get("reference") ?? "").trim() || null;
     const notes = String(formData.get("notes") ?? "").trim() || null;
     const dueAtRaw = String(formData.get("dueAt") ?? "").trim();
 
     if (!description) fail("Enter a description for this expense.");
     if (!Number.isFinite(amountRaw) || amountRaw <= 0) fail("Enter an amount greater than zero.");
+    if (!Number.isFinite(taxRaw) || taxRaw < 0) fail("Enter the VAT as a number, or leave it empty.");
     const category = (CATEGORIES as readonly string[]).includes(categoryRaw)
       ? (categoryRaw as ExpenseCategory)
       : fail("Pick a valid category.");
@@ -432,42 +451,66 @@ export default async function ExpensesPage({ searchParams }: Props) {
 
     const existing = await db.expense.findFirst({
       where: { id: expenseId, ...branchWhere(user) },
-      select: { id: true, expenseNumber: true, paidAt: true, paidAmount: true },
+      select: {
+        id: true, expenseNumber: true, paidAt: true, paidAmount: true, amount: true, category: true,
+        taxAmount: true, withholdingAmount: true, bookedAt: true, voidedAt: true,
+      },
     });
     if (!existing) return;
-    // Part paid (owner 2026-12-08, finding 29): the amount may come down to
-    // what has been paid and no lower; brought down to exactly that, the
-    // expense is paid, dated by its last payment.
-    if (!existing.paidAt && existing.paidAmount > 0 && amountRaw < existing.paidAmount) {
+    if (existing.voidedAt) fail(`${existing.expenseNumber} is void.`);
+    const nothingPaid = !existing.paidAt && existing.paidAmount === 0;
+    // Money already paid keeps its amount, VAT and tax withheld: the payments
+    // carry their shares of them. Unpaid, all three may change.
+    const amount = nothingPaid ? amountRaw : existing.amount;
+    const taxAmount = nothingPaid ? Math.round(taxRaw * 100) / 100 : existing.taxAmount;
+    const withholdingAmount = nothingPaid ? (withhold ? withholdingFor(amount, taxAmount) : 0) : existing.withholdingAmount;
+    if (taxAmount >= amount) fail("The VAT must be less than the amount.");
+    // Part paid with no VAT or tax withheld (owner 2026-12-08, finding 29):
+    // the amount may come down to what has been paid and no lower; brought
+    // down to exactly that, the expense is paid, dated by its last payment.
+    const partPaidAmount = !existing.paidAt && existing.paidAmount > 0 && existing.taxAmount === 0 && existing.withholdingAmount === 0 && amountRaw !== existing.amount;
+    if (partPaidAmount && amountRaw < existing.paidAmount) {
       fail(`${existing.paidAmount.toLocaleString()} has already been paid on ${existing.expenseNumber}, so the amount can't be lower than that.`);
     }
-    // Money already booked stays booked: amount is editable only while
-    // unpaid (the input renders read-only once paid). Everything else —
-    // category, supplier, dates, notes — is always editable.
-    const data: Record<string, unknown> = {
-      description,
-      category,
-      supplierId,
-      reference,
-      notes,
-      dueAt,
+    const newAmount = partPaidAmount ? amountRaw : amount;
+    const moneyChanged = newAmount !== existing.amount || taxAmount !== existing.taxAmount || withholdingAmount !== existing.withholdingAmount;
+    const categoryChanged = category !== existing.category;
+
+    const data: Prisma.ExpenseUncheckedUpdateManyInput = {
+      description, category, supplierId, payee, payeeTin, reference, notes, dueAt,
+      amount: newAmount, taxAmount, withholdingAmount,
     };
-    if (!existing.paidAt) {
-      data.amount = amountRaw;
-    }
 
     await prisma.$transaction(async (tx) => {
-      if (!existing.paidAt && existing.paidAmount > 0 && amountRaw <= existing.paidAmount) {
+      // What the books already hold in a closed month stays as it is.
+      if ((moneyChanged || categoryChanged) && (await expenseInClosedBooks(tx, orgId, expenseId))) {
+        throw new Error(`${existing.expenseNumber} is in closed books, so its amount, VAT and category stay.`);
+      }
+      if (partPaidAmount && amountRaw <= existing.paidAmount) {
         const last = await tx.expensePayment.findFirst({ where: { orgId, expenseId }, orderBy: { paidAt: "desc" }, select: { paidAt: true } });
         data.paidAt = last?.paidAt ?? new Date();
       }
       const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId, ...branchWhere(user) }, data });
       if (!updated.count) throw new Error("Expense not found.");
+      // The books follow: booked as owed again, and anything posted on cash
+      // basis moved to the new category's account on its own date.
+      if (existing.bookedAt && (moneyChanged || categoryChanged)) {
+        await bookExpense(tx, { orgId, userId: user.id, expenseId, replace: true });
+      }
+      if (categoryChanged) {
+        await moveExpenseCategory(tx, { orgId, userId: user.id, expenseId, from: existing.category, to: category });
+      }
     }).catch((error: unknown) => {
       if (error instanceof Error && "digest" in error) throw error;
       fail(error instanceof Error ? error.message : "Could not save the expense.");
     });
 
+    const changes = [
+      newAmount !== existing.amount ? `amount ${existing.amount.toLocaleString()} to ${newAmount.toLocaleString()}` : null,
+      taxAmount !== existing.taxAmount ? `VAT ${existing.taxAmount.toLocaleString()} to ${taxAmount.toLocaleString()}` : null,
+      withholdingAmount !== existing.withholdingAmount ? `tax withheld ${existing.withholdingAmount.toLocaleString()} to ${withholdingAmount.toLocaleString()}` : null,
+      categoryChanged ? `category ${CATEGORY_LABELS[existing.category]} to ${CATEGORY_LABELS[category]}` : null,
+    ].filter(Boolean);
     await writeSystemAuditEvent({
       // The business's own audit screen lists only its own rows: without
       // orgId this was saved for nobody (owner, 2026-12-20).
@@ -475,7 +518,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       entityType: "Expense",
       entityId: expenseId,
       action: "EXPENSE_UPDATED",
-      summary: `${existing.expenseNumber} — ${description} updated`,
+      summary: `${existing.expenseNumber} — ${description} updated${changes.length ? `: ${changes.join(", ")}` : ""}`,
       actorUserId: user.id,
     }).catch(() => {});
 
@@ -485,75 +528,20 @@ export default async function ExpensesPage({ searchParams }: Props) {
     redirect(withBranchParam("/finance/expenses", formData));
   }
 
-  async function deleteExpenseAction(formData: FormData) {
-    "use server";
-    const { user, org, orgId } = await requireOrgSession();
-    await assertModule(orgId, "INVOICING");
-    const db = orgDb(orgId);
-    if (!["ADMIN"].includes(user.role)) redirect("/dashboard");
-    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
-
-    const expenseId = String(formData.get("expenseId") ?? "").trim();
-    if (!expenseId) return;
-
-    const expense = await db.expense.findFirst({
-      where: { id: expenseId, ...branchWhere(user) },
-      select: { expenseNumber: true, description: true },
-    });
-    if (!expense) return;
-
-    // Deleting reverses every ledger post tied to the expense — each part
-    // payment posted under its own key, plus the legacy single post — or the
-    // P&L keeps money that no longer exists. Missing posts no-op.
-    await prisma.$transaction(async (tx) => {
-      const payments = await tx.expensePayment.findMany({
-        where: { orgId, expenseId },
-        select: { id: true },
-      });
-      for (const p of payments) {
-        await reverseJournalEntry(tx, {
-          orgId,
-          userId: user.id,
-          originalReference: `expensepay:${p.id}`,
-          description: `Reversal — deleted ${expense.expenseNumber}`,
-        });
-      }
-      await reverseJournalEntry(tx, {
-        orgId,
-        userId: user.id,
-        originalReference: `expense:${expenseId}`,
-        description: `Reversal — deleted ${expense.expenseNumber}`,
-      });
-      await tx.expense.deleteMany({ where: { id: expenseId, orgId } });
-    });
-
-    await writeSystemAuditEvent({
-      // The business's own audit screen lists only its own rows: without
-      // orgId this was saved for nobody (owner, 2026-12-20).
-      orgId,
-      entityType: "Expense",
-      entityId: expenseId,
-      action: "EXPENSE_DELETED",
-      summary: `Deleted ${expense.expenseNumber} — ${expense.description}`,
-      actorUserId: user.id,
-    });
-
-    revalidatePath("/finance/expenses");
-  }
-
-  const canWrite = can.viewFinancials(user);
-  const canDelete = ["ADMIN"].includes(user.role);
+  const canWrite = pageAdmits("/finance/expenses", user);
+  // Void and delete: administrators, as deleting always was.
+  const canCorrect = user.role === "ADMIN";
   const todayInput = eatDateKey();
 
   const menuField =
     "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.75rem]";
 
   // Named so the same actions menu renders in the desktop table AND mobile card.
-  // Mark-paid is a finance action (anyone who can write), Delete stays ADMIN.
+  // Mark-paid is a finance action (anyone who can write); void and delete stay ADMIN.
   // Text editing lives in the ?edit= dialog below, not in this menu.
   const renderExpenseActions =
-    canDelete || canWrite
-      ? (expense: (typeof expenses)[number]) => (
+    canCorrect || canWrite
+      ? (expense: (typeof expenses)[number]) => expense.voidedAt ? null : (
           <RowActionsMenu label="Expense actions">
             {canWrite ? (
               <MenuActionLink href={filterUrl({ edit: expense.id })} icon="open">Edit details</MenuActionLink>
@@ -566,6 +554,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   Still to pay: {expense.currency} {(expense.amount - expense.paidAmount).toLocaleString()}
                   {expense.paidAmount > 0 ? ` (paid ${expense.paidAmount.toLocaleString()} so far)` : ""}
                 </p>
+                {expense.withholdingAmount > 0 ? (
+                  <p className="text-[0.75rem] text-[var(--ink-muted)]">6% of it is held back for URA.</p>
+                ) : null}
                 <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
                   Amount paid
                   {/* No min/max/step: native constraints can refuse to submit
@@ -595,10 +586,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   How it was paid
                   <select aria-label="Method"
                     name="method"
-                    defaultValue={expense.method ?? ""}
+                    defaultValue={expense.method ?? "CASH"}
                     className={menuField}
                   >
-                    <option value="">None</option>
                     {METHODS.map((m) => (
                       <option key={m} value={m}>{enumLabel(m, m)}</option>
                     ))}
@@ -613,10 +603,27 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </SubmitButton>
               </form>
             ) : null}
-            {canDelete ? (
+            {canCorrect ? (
+              <form action={voidExpenseAction} className="space-y-2 border-b border-[var(--line)] px-3 py-2.5">
+                <input type="hidden" name="expenseId" value={expense.id} />
+                {branchHidden}
+                <label className="block text-[0.75rem] font-medium text-[var(--ink-muted)]">
+                  Why void it
+                  <input name="reason" required maxLength={300} className={menuField} />
+                </label>
+                <ConfirmSubmitButton
+                  message={`Void expense ${expense.expenseNumber}? It stays on file and comes out of the books.`}
+                  className="w-full rounded-lg border border-red-400/40 px-3 py-1.5 text-[0.75rem] font-semibold text-red-600 dark:text-red-400"
+                >
+                  Void
+                </ConfirmSubmitButton>
+              </form>
+            ) : null}
+            {canCorrect && !expense.paidAt && expense.paidAmount === 0 ? (
               <MenuDestructiveRow>
                 <form action={deleteExpenseAction}>
                   <input type="hidden" name="expenseId" value={expense.id} />
+                  {branchHidden}
                   <ConfirmSubmitButton
                     message={`Delete expense ${expense.expenseNumber}? This cannot be undone.`}
                     className="w-full text-left text-[0.75rem] text-red-600 dark:text-red-400"
@@ -674,11 +681,19 @@ export default async function ExpensesPage({ searchParams }: Props) {
         where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user) },
         select: {
           id: true, expenseNumber: true, description: true, category: true,
-          amount: true, paidAt: true, dueAt: true, reference: true,
-          notes: true, supplierId: true,
+          amount: true, paidAt: true, paidAmount: true, dueAt: true, reference: true,
+          notes: true, supplierId: true, taxAmount: true, withholdingAmount: true,
+          payee: true, payeeTin: true, currency: true, voidedAt: true,
+          supplier: { select: { tin: true } },
+          files: { select: { id: true, fileName: true, sizeBytes: true }, orderBy: { uploadedAt: "asc" } },
         },
       }).catch(readFailed("(app)/finance/expenses/page.tsx", null))
     : null;
+  // Paid, or part paid with VAT or tax withheld: the payments carry those
+  // shares, so the amount stays (updateExpenseAction keeps it either way).
+  const amountLocked = Boolean(
+    editExpense && (editExpense.paidAt || (editExpense.paidAmount > 0 && (editExpense.taxAmount > 0 || editExpense.withholdingAmount > 0))),
+  );
 
   const monthsWithSpend = trendData.filter((d) => d.amount > 0).length;
   const periodLabel =
@@ -691,7 +706,12 @@ export default async function ExpensesPage({ searchParams }: Props) {
 
   // Paid, part paid or unpaid, with the date that matters under it.
   const paidState = (expense: (typeof expenses)[number]) =>
-    expense.paidAt ? (
+    expense.voidedAt ? (
+      <span>
+        <StatusBadge tone="neutral">Void</StatusBadge>
+        {expense.voidReason ? <span className="mt-0.5 block max-w-[12rem] truncate text-[0.75rem] text-[var(--ink-muted)]" title={expense.voidReason}>{expense.voidReason}</span> : null}
+      </span>
+    ) : expense.paidAt ? (
       <span>
         <StatusBadge tone="success">Paid</StatusBadge>
         <span className="mt-0.5 block text-[0.75rem] text-[var(--ink-muted)]">{fmt(expense.paidAt)}</span>
@@ -715,7 +735,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
       </span>
     );
   const paidBadge = (expense: (typeof expenses)[number]) =>
-    expense.paidAt ? (
+    expense.voidedAt ? (
+      <StatusBadge tone="neutral">Void</StatusBadge>
+    ) : expense.paidAt ? (
       <StatusBadge tone="success">Paid</StatusBadge>
     ) : (
       <StatusBadge tone="warning">{expense.paidAmount > 0 ? "Part paid" : "Unpaid"}</StatusBadge>
@@ -724,7 +746,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const phoneFacts = (expense: (typeof expenses)[number]) =>
     [
       CATEGORY_LABELS[expense.category],
-      expense.supplier?.name ?? null,
+      expense.payee ?? expense.supplier?.name ?? null,
       expense.paidAt
         ? fmt(expense.paidAt)
         : expense.paidAmount > 0
@@ -879,6 +901,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
           { key: "all", label: "All", href: filterUrl({ status: "" }), count: allCount, active: statusFilter === "all" },
           { key: "unpaid", label: "Unpaid", href: filterUrl({ status: "unpaid" }), count: unpaidCount, active: statusFilter === "unpaid" },
           { key: "paid", label: "Paid", href: filterUrl({ status: "paid" }), count: allCount - unpaidCount, active: statusFilter === "paid" },
+          ...(voidCount > 0 || statusFilter === "void"
+            ? [{ key: "void", label: "Void", href: filterUrl({ status: "void" }), count: voidCount, active: statusFilter === "void" }]
+            : []),
         ]}
         extra={<>{filterForm}{otherLinks}</>}
         primary={
@@ -912,7 +937,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             header: "Expense",
             cell: (expense) => (
               <div className="min-w-[14rem] max-w-[22rem]">
-                {canWrite ? (
+                {canWrite && !expense.voidedAt ? (
                   <Link href={filterUrl({ edit: expense.id })} className="line-clamp-2 font-semibold text-[var(--ink)] hover:underline" title={expense.description}>{expense.description}</Link>
                 ) : (
                   <p className="line-clamp-2 font-semibold text-[var(--ink)]" title={expense.description}>{expense.description}</p>
@@ -921,6 +946,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   <span className="mono">{docNo(expense.expenseNumber)}</span>
                   <span>{fmt(expense.createdAt)}</span>
                   {expense.reference ? <span>Receipt {expense.reference}</span> : null}
+                  {expense._count.files > 0 ? <span>{expense._count.files === 1 ? "1 file" : `${expense._count.files} files`}</span> : null}
                 </p>
                 {expense.notes ? <p className="truncate text-[0.75rem] text-[var(--ink-muted)]" title={expense.notes}>{expense.notes}</p> : null}
               </div>
@@ -934,9 +960,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
           },
           {
             key: "supplier",
-            header: "Supplier",
+            header: "Paid to",
             className: "text-[var(--ink-muted)]",
-            cell: (expense) => expense.supplier?.name ?? "—",
+            cell: (expense) => expense.payee ?? expense.supplier?.name ?? "—",
           },
           {
             key: "method",
@@ -957,9 +983,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
             align: "right",
             className: "whitespace-nowrap tabular-nums",
             cell: (expense) => (
-              <span className="font-semibold tabular-nums text-[var(--ink)]">
+              <span className={`font-semibold tabular-nums text-[var(--ink)] ${expense.voidedAt ? "line-through opacity-60" : ""}`}>
                 {expense.currency} {expense.amount.toLocaleString()}
                 <NeedsRateNote row={expense} baseCurrency={currency} />
+                {expense.taxAmount > 0 ? <span className="block text-[0.75rem] font-normal text-[var(--ink-muted)]">VAT {expense.taxAmount.toLocaleString()}</span> : null}
               </span>
             ),
           },
@@ -987,7 +1014,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
           );
           return (
             <div className="relative">
-              {canWrite ? (
+              {canWrite && !expense.voidedAt ? (
                 <Link href={filterUrl({ edit: expense.id })} className="block px-4 py-3 pr-14 active:bg-[var(--panel-strong)]/60">{lines}</Link>
               ) : (
                 <div className="px-4 py-3 pr-14">{lines}</div>
@@ -1000,7 +1027,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
         }}
       />
 
-      {total > 0 ? (
+      {/* Voided money was never spent: no total under the Void tab. */}
+      {total > 0 && statusFilter !== "void" ? (
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
           <span>
             {total} expense{total !== 1 ? "s" : ""}
@@ -1025,7 +1053,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         hrefForSize={expensesHrefSize}
       />
 
-      {editExpense ? (
+      {editExpense && !editExpense.voidedAt ? (
         <EditDialog title={`Edit ${editExpense.expenseNumber}`} closeHref={resetHref}>
           <form action={updateExpenseAction} className="space-y-3">
             <input type="hidden" name="expenseId" value={editExpense.id} />
@@ -1053,7 +1081,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                 </select>
               </label>
               <label className={editLabel}>
-                {editExpense.paidAt ? "Amount (paid, cannot change)" : <>Amount <span className="text-red-500">*</span></>}
+                {amountLocked ? "Amount (paid, cannot change)" : <>Amount <span className="text-red-500">*</span></>}
                 <input
                   name="amount"
                   type="number"
@@ -1061,10 +1089,45 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   step="0.01"
                   required
                   defaultValue={editExpense.amount}
-                  readOnly={Boolean(editExpense.paidAt)}
-                  title={editExpense.paidAt ? "A paid expense keeps its amount. To correct it, delete it and record it again." : undefined}
+                  readOnly={amountLocked}
+                  title={amountLocked ? "A paid expense keeps its amount. An administrator can void it." : undefined}
                   className={`${editField} read-only:opacity-60`}
                 />
+              </label>
+            </div>
+            {/* Paid in part or whole: the payments carry their shares of the VAT and tax withheld. */}
+            <div className="grid grid-cols-2 gap-3">
+              <label className={editLabel}>
+                VAT in the amount
+                <input
+                  name="taxAmount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  defaultValue={editExpense.taxAmount || ""}
+                  readOnly={editExpense.paidAmount > 0 || Boolean(editExpense.paidAt)}
+                  className={`${editField} read-only:opacity-60`}
+                />
+              </label>
+              <label className={`${editLabel} flex items-end gap-2 pb-2`}>
+                <input
+                  type="checkbox"
+                  name="withhold"
+                  defaultChecked={editExpense.withholdingAmount > 0}
+                  disabled={editExpense.paidAmount > 0 || Boolean(editExpense.paidAt)}
+                  className="h-4 w-4"
+                />
+                Withhold 6% for URA
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={editLabel}>
+                Paid to
+                <input name="payee" maxLength={120} defaultValue={editExpense.payee ?? ""} className={editField} />
+              </label>
+              <label className={editLabel}>
+                TIN
+                <input name="payeeTin" maxLength={20} defaultValue={editExpense.payeeTin ?? ""} placeholder={editExpense.supplier?.tin ?? undefined} className={editField} />
               </label>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -1113,6 +1176,24 @@ export default async function ExpensesPage({ searchParams }: Props) {
               Save changes
             </SubmitButton>
           </form>
+          <div className="mt-4 space-y-2 border-t border-[var(--line)] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[0.8125rem] font-medium text-[var(--ink)]">Receipt</p>
+              <ExpenseFileUpload expenseId={editExpense.id} />
+            </div>
+            {editExpense.files.map((file) => (
+              <div key={file.id} className="flex items-center justify-between gap-2 text-[0.8125rem]">
+                <a href={`/api/finance/expense-files/${file.id}`} target="_blank" rel="noreferrer" className="min-w-0 truncate text-[var(--accent)] hover:underline">{file.fileName}</a>
+                <span className="flex shrink-0 items-center gap-2 text-[0.75rem] text-[var(--ink-muted)]">
+                  {fileSizeLabel(file.sizeBytes)}
+                  <form action={removeExpenseFileAction}>
+                    <input type="hidden" name="fileId" value={file.id} />
+                    <ConfirmSubmitButton message={`Remove ${file.fileName}?`} className="text-red-600 hover:underline dark:text-red-400">Remove</ConfirmSubmitButton>
+                  </form>
+                </span>
+              </div>
+            ))}
+          </div>
         </EditDialog>
       ) : null}
     </section>

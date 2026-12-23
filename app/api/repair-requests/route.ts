@@ -274,9 +274,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // A business's own form (/repair/<slug>) carries Cloudflare's robot check
-    // once its keys are set (lib/auth/robot-check); until then this passes.
-    if (resolvedOrgId !== EIS_ORG_ID && robotCheckOn()) {
+    // Every form, Eagle's and each business's own, carries Cloudflare's robot
+    // check once its keys are set (lib/auth/robot-check); until then this passes.
+    if (robotCheckOn()) {
       const answer = typeof body.robot_check === "string" ? body.robot_check : null;
       if (!(await robotCheckPassed(answer, ip))) {
         return NextResponse.json(

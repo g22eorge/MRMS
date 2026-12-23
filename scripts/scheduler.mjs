@@ -47,6 +47,9 @@ const JOBS = [
   { name: "overdue",                path: "/api/cron/overdue",                schedule: "30 5 * * *" },
   // 06:15 UTC, 09:15 Kampala: recurring invoices ticked to raise by themselves.
   { name: "recurring-invoices",     path: "/api/cron/recurring-invoices",     schedule: "15 6 * * *" },
+  // 21:15 UTC, 00:15 Kampala: the stock books' opening entry on their first
+  // day, then each day's cost of goods sold (ADR-014).
+  { name: "books",                  path: "/api/cron/books",                  schedule: "15 21 * * *" },
 ];
 
 if (!CRON_SECRET) {

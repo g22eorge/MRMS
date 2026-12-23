@@ -35,6 +35,7 @@ const KINDS = {
   sale: { type: "numbered", table: "Sale", column: "saleNumber" },
   purchaseRequest: { type: "numbered", table: "PurchaseRequest", column: "requestNumber" },
   supplierBill: { type: "numbered", table: "SupplierBill", column: "billNumber" },
+  supplierCredit: { type: "numbered", table: "SupplierCredit", column: "creditNumber" },
   stockCount: { type: "numbered", table: "StockCount", column: "countNumber" },
   goodsReceived: { type: "numbered", table: "GoodsReceived", column: "grnNumber" },
   // The receipt page is addressed by its payment; the number lives on Receipt.
