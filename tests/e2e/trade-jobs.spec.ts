@@ -81,7 +81,7 @@ async function tradeBusiness(trade: TradeTemplate, stageKey: string, slug = slug
   const stage = trade.stages.find((s) => s.key === stageKey)!;
   const job = await prisma.job.create({
     data: {
-      jobNumber: `E2E-${trade.key.toUpperCase()}-1`,
+      jobNumber: `${slug.toUpperCase()}-1`,
       orgId: org.id,
       branchId,
       clientId: client.id,
