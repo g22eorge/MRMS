@@ -19,7 +19,9 @@ import "@/app/landing.css";
 
 export const metadata: Metadata = {
   title: "Sign in",
-  robots: { index: true, follow: true },
+  // Kept out of search: it took most of Duukar's search appearances, so new
+  // visitors landed on a sign-in form instead of the home page or /register.
+  robots: { index: false, follow: true },
   alternates: { canonical: "/login" },
 };
 

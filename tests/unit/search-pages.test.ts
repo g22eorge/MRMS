@@ -67,10 +67,12 @@ describe("what Google is told about", () => {
     for (const file of ["app/(auth)/layout.tsx", "app/(portal)/layout.tsx", "app/(public)/feedback/page.tsx"]) {
       expect(readFileSync(file, "utf8")).toContain("index: false");
     }
-    for (const path of ["login", "register"]) {
-      const page = readFileSync(`app/(auth)/${path}/page.tsx`, "utf8");
-      expect(page).toContain("index: true");
-      expect(page).toContain(`canonical: "/${path}"`);
-    }
+    const register = readFileSync("app/(auth)/register/page.tsx", "utf8");
+    expect(register).toContain("index: true");
+    expect(register).toContain('canonical: "/register"');
+    // Sign in stays out of search, so searches land on the home page or /register.
+    const login = readFileSync("app/(auth)/login/page.tsx", "utf8");
+    expect(login).toContain("index: false");
+    expect(login).toContain('canonical: "/login"');
   });
 });
