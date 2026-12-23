@@ -60,7 +60,7 @@ export default async function PartDetailPage({
   const error = typeof sp.error === "string" ? sp.error : null;
   const canManage = can.manageInventory(user);
   // Buying cost and stock value are for managers and finance, not the bench.
-  const canSeeCost = canManage || can.viewFinancials(user);
+  const canSeeCost = can.viewCosts(user) && (canManage || can.viewFinancials(user));
   // Read-first: details show as a clean summary; ?edit=1 opens the edit form.
   const editMode = canManage && sp.edit === "1";
 
@@ -212,15 +212,15 @@ export default async function PartDetailPage({
                   <CodeInput id="barcode" name="barcode" defaultValue={part.barcode ?? ""} className={formFieldClasses().input} />
                 </div>
                 <FormRow>
-                  <FormField label={`Selling price (${org.baseCurrency})`} name="sellingPrice" defaultValue={String(part.sellingPrice ?? "")} inputMode="decimal" />
-                  <FormField label={`Cost each (${org.baseCurrency})`} name="unitCost" defaultValue={String(part.unitCost ?? "")} inputMode="decimal" />
+                  {can.changePrices(user) ? <FormField label={`Selling price (${org.baseCurrency})`} name="sellingPrice" defaultValue={String(part.sellingPrice ?? "")} inputMode="decimal" /> : null}
+                  {canSeeCost ? <FormField label={`Cost each (${org.baseCurrency})`} name="unitCost" defaultValue={String(part.unitCost ?? "")} inputMode="decimal" /> : null}
                 </FormRow>
                 <FormField label="Order more when it falls to" name="reorderLevel" defaultValue={String(part.reorderLevel)} inputMode="numeric" />
 
                 <details className="rounded-lg border border-[var(--line)]" open={Boolean(error)}>
                   <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: wholesale, packs, serial numbers, maker, tax</summary>
                   <div className="space-y-3 border-t border-[var(--line)] p-3">
-                    <ItemSellingFields idPrefix="edit" currency={org.baseCurrency} labelClass={formFieldClasses().label} inputClass={formFieldClasses().input} defaults={part} />
+                    <ItemSellingFields idPrefix="edit" currency={org.baseCurrency} labelClass={formFieldClasses().label} inputClass={formFieldClasses().input} defaults={part} prices={can.changePrices(user)} />
                     <FormRow>
                       <FormField label="Maker" name="manufacturer" defaultValue={part.manufacturer ?? ""} />
                       <FormField label="Category" name="category" defaultValue={part.category ?? ""} />
@@ -406,7 +406,7 @@ export default async function PartDetailPage({
                   headerClassName: "hidden sm:table-cell",
                   cell: (txn) => {
                     if (!txn.reason) return <span className="text-[var(--ink-muted)]/30">—</span>;
-                    const href = movementHref(txn);
+                    const href = txn.sourceType === "GRN" && !can.manageBuying(user) ? null : movementHref(txn);
                     return (
                       <>
                         {href ? <Link href={href} className="hover:text-[var(--accent)] hover:underline">{txn.reason}</Link> : txn.reason}

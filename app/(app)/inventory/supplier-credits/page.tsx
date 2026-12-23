@@ -7,7 +7,7 @@ import { HubTabs } from "@/components/shared/HubTabs";
 import { StatCards } from "@/components/ui/StatCards";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { pageAdmits } from "@/lib/nav/page-guards";
@@ -50,7 +50,7 @@ export default async function SupplierCreditsPage({ searchParams }: { searchPara
 
   return (
     <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
+      topBar={<HubTabs items={inventoryTabs(user)} />}
       headerNode={
         <>
           {branchView.showPicker ? (

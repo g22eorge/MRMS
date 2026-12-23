@@ -39,10 +39,35 @@ export const EXTRA_PERMISSIONS = [
 
 export type ExtraPermission = (typeof EXTRA_PERMISSIONS)[number];
 
-type PermissionUser = {
+/**
+ * What an administrator sets for one person on top of their role (ADR-016).
+ * Kept beside the extra permissions, so every check that is given a person's
+ * permissions is given these too. They are never offered to a group, and never
+ * apply to an administrator, who could lift them anyway.
+ */
+export const PERSON_LIMITS = [
+  /** No totals, profit, cost prices, reports or bank; prices on single records stay. */
+  "hide_financials",
+  /** May enter expenses, whatever the role, and sees only the ones they entered. */
+  "own_expenses_only",
+  /** Salaries are hidden from everyone but administrators until this is given. */
+  "can_view_salaries",
+  "no_discounts",
+  "no_refunds",
+  "no_exports",
+] as const;
+
+export type PersonLimit = (typeof PERSON_LIMITS)[number];
+
+export type PermissionUser = {
   role: Role;
   permissions?: string[];
 };
+
+/** Whether this limit is set on the person. Administrators have none. */
+export function limited(user: PermissionUser, limit: Exclude<PersonLimit, "can_view_salaries">) {
+  return user.role !== "ADMIN" && Boolean(user.permissions?.includes(limit));
+}
 
 function hasExtraPermission(user: PermissionUser, permission: ExtraPermission) {
   if (user.role === "TECHNICIAN_EXTERNAL") return false;
@@ -54,6 +79,7 @@ const OPS_ROLES: Role[] = ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER"];
 export const SALES_ROLES: Role[] = ["ADMIN", "MANAGER", "OPS", "OPERATIONS_MANAGER", "SALES", "SALES_MANAGER", "SALES_CORPORATE", "SALES_RETAIL"];
 const TECH_ROLES: Role[] = ["ADMIN", "MANAGER", "TECH_MANAGER", "TECHNICIAN_INTERNAL", "TECH_FIELD"];
 const FINANCE_ROLES: Role[] = ["ADMIN", "MANAGER", "FINANCE"];
+const EXPENSE_ROLES: Role[] = ["ADMIN", "MANAGER", "OPS", "FINANCE"];
 const MANAGER_ROLES: Role[] = ["ADMIN", "MANAGER", "SALES_MANAGER", "TECH_MANAGER", "OPERATIONS_MANAGER"];
 
 export const can = {
@@ -108,12 +134,15 @@ export const can = {
 
   reviewExternalBills: (user: PermissionUser) =>
     user.role !== "TECHNICIAN_EXTERNAL"
+    && !limited(user, "hide_financials")
     && (["ADMIN", "MANAGER", "TECH_MANAGER", "FINANCE"].includes(user.role)
     || hasExtraPermission(user, "can_review_external_bills")),
 
   // Finance
   viewAccountsSummary: (user: PermissionUser) =>
     user.role !== "TECHNICIAN_EXTERNAL"
+    && !limited(user, "hide_financials")
+    && !limited(user, "own_expenses_only")
     && (["ADMIN", "MANAGER", "FINANCE", "OPS", "SALES_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_view_accounts_summary")),
 
@@ -123,8 +152,47 @@ export const can = {
     || hasExtraPermission(user, "can_approve_invoices")),
 
   runFinancialReports: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_run_financial_reports"),
+    !limited(user, "hide_financials")
+    && (["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_run_financial_reports")),
+
+  /**
+   * The business's own money: the finance pages, totals, payables. Not the
+   * price and payments on one job, sale or invoice, which are viewFinancials.
+   * Someone kept to their own expenses would find everyone's in it.
+   */
+  viewBusinessMoney: (user: PermissionUser) =>
+    can.viewFinancials(user) && !limited(user, "hide_financials") && !limited(user, "own_expenses_only"),
+
+  /**
+   * Totals on a list or dashboard the role already opens. Unlike
+   * viewBusinessMoney this gives nobody a total their role does not have.
+   */
+  viewTotals: (user: PermissionUser) => !limited(user, "hide_financials"),
+
+  /** What things cost the business. Callers still check the role's own right to stock or bills. */
+  viewCosts: (user: PermissionUser) =>
+    user.role !== "TECHNICIAN_EXTERNAL" && !limited(user, "hide_financials"),
+
+  /** Salary expenses and their accounts: administrators, and people picked by one. */
+  viewSalaries: (user: PermissionUser) =>
+    user.role === "ADMIN"
+    || (user.role !== "TECHNICIAN_EXTERNAL" && Boolean(user.permissions?.includes("can_view_salaries"))),
+
+  /** Every expense and the totals. */
+  viewAllExpenses: (user: PermissionUser) =>
+    EXPENSE_ROLES.includes(user.role) && can.viewBusinessMoney(user) && !limited(user, "own_expenses_only"),
+
+  /** Entering one. Without viewAllExpenses the person sees only their own. */
+  recordExpenses: (user: PermissionUser) =>
+    user.role !== "TECHNICIAN_EXTERNAL"
+    && (EXPENSE_ROLES.includes(user.role) || limited(user, "own_expenses_only")),
+
+  /** Taking lists, reports and records out as files. Sending a client their own document is not this. */
+  exportData: (user: PermissionUser) => !limited(user, "no_exports"),
+
+  /** A file with amounts in it can be added up, so it also needs the totals. */
+  exportMoney: (user: PermissionUser) => can.exportData(user) && can.viewTotals(user),
 
   // Intake
   manageIntake: (user: PermissionUser) =>
@@ -155,17 +223,31 @@ export const can = {
     ["ADMIN", "MANAGER", "SALES_MANAGER", "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_approve_quotations"),
 
+  /** Whether they may set a price other than the item's own, or lower one already given. */
+  changePrices: (user: PermissionUser) => !limited(user, "no_discounts"),
+
+  /** Not a right of its own: a screen that lets a role credit, refund or cancel asks this too. */
+  undoSales: (user: PermissionUser) => !limited(user, "no_refunds"),
+
+  issueCreditNotes: (user: PermissionUser) =>
+    can.undoSales(user) && ["ADMIN", "OPS", "MANAGER"].includes(user.role),
+
+  giveRefunds: (user: PermissionUser) =>
+    can.undoSales(user) && ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role),
+
   overrideDiscount: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES_MANAGER"].includes(user.role)
-    || hasExtraPermission(user, "can_override_discount"),
+    !limited(user, "no_discounts")
+    && (["ADMIN", "MANAGER", "SALES_MANAGER"].includes(user.role)
+    || hasExtraPermission(user, "can_override_discount")),
 
   createInvoices: (user: PermissionUser) =>
     SALES_ROLES.includes(user.role)
     || hasExtraPermission(user, "can_create_invoices"),
 
   voidInvoices: (user: PermissionUser) =>
-    ["ADMIN", "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_void_invoices"),
+    !limited(user, "no_refunds")
+    && (["ADMIN", "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_void_invoices")),
 
   // POS
   openPosSession: (user: PermissionUser) =>
@@ -173,34 +255,41 @@ export const can = {
     || hasExtraPermission(user, "can_open_pos_session"),
 
   applyPosDiscount: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES_MANAGER"].includes(user.role)
-    || hasExtraPermission(user, "can_apply_pos_discount"),
+    !limited(user, "no_discounts")
+    && (["ADMIN", "MANAGER", "SALES_MANAGER"].includes(user.role)
+    || hasExtraPermission(user, "can_apply_pos_discount")),
 
   processRefunds: (user: PermissionUser) =>
-    ["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_process_refunds"),
+    !limited(user, "no_refunds")
+    && (["ADMIN", "MANAGER", "SALES_MANAGER", "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_process_refunds")),
 
   // Inventory
   manageInventory: (user: PermissionUser) =>
     ["ADMIN", "MANAGER", "OPS", "TECH_MANAGER"].includes(user.role)
     || hasExtraPermission(user, "can_manage_inventory"),
+  /** Suppliers, orders, deliveries, bills: every page of it shows what things cost. */
+  manageBuying: (user: PermissionUser) => can.manageInventory(user) && can.viewCosts(user),
   // Switching many items off or on at once, and deleting never-used items.
   retireInventory: (user: PermissionUser) => user.role === "ADMIN",
 
   // Targets
   setTargets: (user: PermissionUser) =>
-    MANAGER_ROLES.includes(user.role)
-    || hasExtraPermission(user, "can_set_targets"),
+    !limited(user, "hide_financials")
+    && (MANAGER_ROLES.includes(user.role)
+    || hasExtraPermission(user, "can_set_targets")),
 
   viewTeamTargets: (user: PermissionUser) =>
-    [...MANAGER_ROLES, "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_view_team_targets"),
+    !limited(user, "hide_financials")
+    && ([...MANAGER_ROLES, "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_view_team_targets")),
 
   // Team progress and its chart: every seller sees how the team is doing,
   // on purpose, so the team can compete (owner, 2026-12-07).
   viewSalesLeaderboard: (user: PermissionUser) =>
-    [...SALES_ROLES, "SALES_POS", ...MANAGER_ROLES, "FINANCE"].includes(user.role)
-    || hasExtraPermission(user, "can_view_team_targets"),
+    !limited(user, "hide_financials")
+    && ([...SALES_ROLES, "SALES_POS", ...MANAGER_ROLES, "FINANCE"].includes(user.role)
+    || hasExtraPermission(user, "can_view_team_targets")),
 
   // Field work
   manageFieldVisits: (user: PermissionUser) =>

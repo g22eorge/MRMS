@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   const { user, orgId, org } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "PURCHASE_ORDERS");
   if (moduleDenied) return moduleDenied;
-  if (!can.manageInventory(user)) {
+  if (!can.manageBuying(user) || !can.exportData(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

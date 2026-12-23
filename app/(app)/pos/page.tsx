@@ -227,6 +227,7 @@ export default async function PosPage({
   // The till's own day is the desk's business; the month's takings and average
   // sale are business-wide figures for managers and finance.
   const showBusinessTotals = can.viewAccountsSummary(user);
+  const showToday = can.viewTotals(user);
   // Money for the phone strip, without the currency code so four figures fit.
   const compactAmount = (value: number) => formatMoneyCompact(value, currency).replace(`${currency} `, "");
 
@@ -279,10 +280,10 @@ export default async function PosPage({
         cards={[
           {
             key: "today",
-            label: "Sold today",
-            value: formatMoneyCompact(kpiTodayTotal, currency),
-            sub: `Received today ${formatMoneyCompact(receivedToday, currency)}`,
-            muted: kpiTodayTotal === 0,
+            label: showToday ? "Sold today" : "Sales today",
+            value: showToday ? formatMoneyCompact(kpiTodayTotal, currency) : segCountToday,
+            ...(showToday ? { sub: `Received today ${formatMoneyCompact(receivedToday, currency)}` } : {}),
+            muted: segCountToday === 0,
             active: segment === "today",
             href: segmentHref("today"),
           },
@@ -317,7 +318,7 @@ export default async function PosPage({
           { label: "Sales", value: String(kpiMonthCount) },
           { label: "Usual sale", value: compactAmount(kpiAvgSale) },
         ] : [
-          { label: "Sold today", value: compactAmount(kpiTodayTotal) },
+          showToday ? { label: "Sold today", value: compactAmount(kpiTodayTotal) } : { label: "Sales today", value: String(segCountToday) },
           { label: "Sales this month", value: String(kpiMonthCount) },
         ]).map(({ label, value }) => (
           <div key={label} className="min-w-0 px-1.5 py-3 text-center">

@@ -14,7 +14,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { user, orgId } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "PURCHASE_ORDERS");
   if (moduleDenied) return moduleDenied;
-  if (!can.manageInventory(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can.manageBuying(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await params;
   const file = await prisma.supplierBillFile.findFirst({

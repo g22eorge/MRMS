@@ -1,3 +1,4 @@
+import { costsFor } from "@/lib/inventory/cost-privacy";
 import { loadPriceList } from "@/lib/trades/price-list-server";
 import { flashError } from "@/lib/flash";
 import { StockRefused } from "@/lib/inventory/stock";
@@ -252,7 +253,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   const [clients, parts, taxRates, leads, branding] = await Promise.all([
     db.client.findMany({ where: { orgId: user.orgId }, orderBy: { fullName: "asc" }, take: 300, select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, wholesale: true } }),
-    db.part.findMany({ where: { orgId: user.orgId, isActive: true }, orderBy: { name: "asc" }, take: 500, select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, taxable: true, taxRate: true, qtyOnHand: true } }),
+    db.part.findMany({ where: { orgId: user.orgId, isActive: true }, orderBy: { name: "asc" }, take: 500, select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, taxable: true, taxRate: true, qtyOnHand: true } }).then(costsFor(user)),
     db.taxRate.findMany({ where: { orgId: user.orgId, isActive: true, appliesToSales: true }, orderBy: [{ isDefault: "desc" }, { code: "asc" }], select: { id: true, name: true, code: true, rate: true, isDefault: true } }),
     db.lead.findMany({ where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["LOST", "STALE"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, fullName: true, phone: true, organization: true, interest: true } }),
     getDocumentBrandingSettings(user.orgId),
@@ -278,7 +279,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           cards={[
             // Summed over every status (search only), as the label says.
             { label: "Quotations", value: allStatusesCount, sub: "all statuses" },
-            { label: "Open Value", value: formatMoney(openQuoteValue, orgCurrency), sub: "draft + pending", tone: "accent" },
+            ...(can.viewTotals(user) ? [{ label: "Open Value", value: formatMoney(openQuoteValue, orgCurrency), sub: "draft + pending", tone: "accent" as const }] : []),
             { label: "Pending", value: statusCount("SENT"), sub: "awaiting reply", tone: statusCount("SENT") > 0 ? "warn" : "neutral" },
             { label: "Accepted", value: statusCount("ACCEPTED"), sub: "won", tone: "good" },
           ]}
@@ -329,13 +330,13 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
               tabs={TABS.map((t) => ({ ...t, href: href(t.key, q), active: statusFilter === t.key }))}
               extra={
                 <>
-                <a
+                {can.exportMoney(user) ? <a
                   href={`/api/lists/export?${new URLSearchParams({ type: "quotations", ...(q ? { q } : {}), ...(statusFilter !== "ALL" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
                   className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   title="Download the quotations in this list as a spreadsheet file"
                 >
                   Export
-                </a>
+                </a> : null}
                 {listMenu}
                 </>
               }

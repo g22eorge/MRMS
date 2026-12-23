@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 
+import { canOpenPage } from "@/lib/nav/page-access";
 import { can } from "@/lib/permissions";
 import { assertPlatformAdmin } from "@/lib/platform-admin";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,7 @@ function buildAccess(role: Role, isActive: boolean, permissions: string[]): Acce
     inventory: ["ADMIN", "OPS", "TECHNICIAN_INTERNAL"].includes(role),
     reports: can.viewAccountsSummary(user),
     invoices: can.viewFinancials(user),
-    payoutFollowups: can.reviewExternalBills(user) || can.approveInvoices(user),
+    payoutFollowups: canOpenPage("/payout-followups", user),
     userManagement: role === "ADMIN",
   };
 }

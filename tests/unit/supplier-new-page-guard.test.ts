@@ -17,7 +17,7 @@ describe("the New supplier page", () => {
 
   it("admits the same people as the suppliers list and the save action", () => {
     const src = readFileSync(layout, "utf8");
-    const rule = 'if (!can.manageInventory(user)) redirect("/inventory");';
+    const rule = 'if (!pageAdmits("/inventory/suppliers", user)) redirect("/inventory");';
     expect(src).toContain(rule);
     expect(readFileSync("app/(app)/inventory/suppliers/page.tsx", "utf8")).toContain(rule);
   });

@@ -49,6 +49,7 @@ describe("a menu link opens for the role it is shown to", () => {
       "/documents/delivery-notes",
       "/documents/quotations",
       "/documents/receipts",
+      "/finance/expenses",
       "/intake",
       "/payables",
       "/payout-followups",

@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { realSuppliers } from "@/lib/inventory/purchase-details";
 import { OWED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { shortId } from "@/lib/routing/short-ref";
@@ -12,7 +13,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
@@ -33,7 +34,7 @@ export default async function SuppliersPage({
 }) {
   const { user } = await getCurrentUserRole();
   const db = orgDb(user.orgId);
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/suppliers", user)) redirect("/inventory");
 
   const params = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
   const page = parsePage(params.page);
@@ -142,7 +143,7 @@ export default async function SuppliersPage({
 
   return (
     <section className="space-y-4 pb-24 lg:pb-8">
-      <HubTabs items={INVENTORY_TABS} />
+      <HubTabs items={inventoryTabs(user)} />
 
       <StatCards
         cards={[
@@ -181,13 +182,13 @@ export default async function SuppliersPage({
         })]}
         extra={
           <>
-          <a
+          {can.exportMoney(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "suppliers", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}) }).toString()}`}
             className="inline-flex h-9 items-center rounded-[10px] border border-[var(--line)] px-3 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download the suppliers in this list as a spreadsheet file"
           >
             Export
-          </a>
+          </a> : null}
           </>
         }
         primary={

@@ -1,3 +1,4 @@
+import { costsFor } from "@/lib/inventory/cost-privacy";
 import { canFollow } from "@/lib/nav/page-guards";
 import { loadScreenWords } from "@/lib/trades/screen-words";
 import { invoiceDueDate, paymentTermsDaysFor } from "@/lib/finance/invoice-due";
@@ -627,7 +628,7 @@ export default async function InvoicesPage({
       orderBy: { name: "asc" },
       // All of them: one left out could not be sold on an invoice.
       select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, trackSerials: true, saleUomFactor: true, taxable: true, taxRate: true, qtyOnHand: true },
-    }).catch(readFailed("(app)/documents/invoices/page.tsx", [])),
+    }).then(costsFor(user)).catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     prisma.taxRate.findMany({
       where: { orgId: user.orgId, isActive: true, appliesToSales: true },
       orderBy: [{ isDefault: "desc" }, { code: "asc" }],
@@ -843,7 +844,7 @@ export default async function InvoicesPage({
               count: tabCounts[t.key] ?? 0,
               danger: t.key === "OVERDUE",
             }))}
-            extra={can.approveInvoices(user) ? (
+            extra={can.approveInvoices(user) && can.exportMoney(user) ? (
               <a href={`/api/reports/export?type=invoices${branchQuery(branchView)}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's invoices as a spreadsheet file">Export</a>
             ) : undefined}
             primary={canCreateInvoice ? <InvoiceNewButton className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" /> : null}

@@ -45,6 +45,7 @@ import {
 } from "../payout-followups/actions";
 import { eatDateKey, formatEATDocDate } from "@/lib/date-eat";
 import { docNo } from "@/lib/document-number-display";
+import { expenseScope } from "@/lib/finance/expense-scope";
 type SearchParams = {
   q?: string;
   tech?: string;
@@ -148,7 +149,7 @@ export default async function PayablesPage({
 
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeBills = can.approveInvoices(user) || can.runFinancialReports(user);
-  const canSeeExpenses = can.viewFinancials(user);
+  const canSeeExpenses = can.viewAllExpenses(user) || can.viewBusinessMoney(user);
   // Paid here only by those the Expenses page lets in (owner, 2026-12-23).
   const canPayExpenses = pageAdmits("/finance/expenses", user);
   const canSeePayables = canSeeBills || canSeeRepairs || canSeeExpenses;
@@ -236,7 +237,7 @@ export default async function PayablesPage({
       select: { id: true, name: true, deletedAt: true },
     }).then((people) => peopleForFilter(people, filters.tech)),
 
-    loadPayables(orgId, org.baseCurrency, undefined, branch.branchId ?? null),
+    loadPayables(orgId, org.baseCurrency, undefined, branch.branchId ?? null, !can.viewSalaries(user)),
   ]);
 
   // Header figures, each shown only to those allowed to see that kind of debt.
@@ -260,7 +261,7 @@ export default async function PayablesPage({
   const toBase = (amount: number, curr: string | null | undefined, rate: number | null | undefined) =>
     rowToBase({ amount, currency: curr ?? baseCurrency, exchangeRateToBase: rate ?? null }, baseCurrency);
 
-  const expenseWhereBase = { orgId, ...branch, paidAt: null, voidedAt: null };
+  const expenseWhereBase = { orgId, ...branch, ...expenseScope(user), paidAt: null, voidedAt: null };
   const expenseSearch = filters.q
     ? { OR: [{ description: icontains(filters.q) }, { supplier: { name: icontains(filters.q) } }] }
     : {};
@@ -607,7 +608,7 @@ export default async function PayablesPage({
       </form>
     </FilterDisclosure>
   );
-  const exportLink = <a href={exportHref} className={quietButton} title="Download this list as a spreadsheet file">Export</a>;
+  const exportLink = can.exportMoney(user) ? <a href={exportHref} className={quietButton} title="Download this list as a spreadsheet file">Export</a> : null;
   // Entering a bill needs the same right as the page it opens.
   const canAddBill = canSeeBills && canBillPdf;
 

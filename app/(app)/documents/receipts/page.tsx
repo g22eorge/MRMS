@@ -718,13 +718,13 @@ export default async function ReceiptsPage({
           count: periodCounts[i],
         }))}
         extra={
-          <a
+          can.exportMoney(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "payments", ...(q ? { q } : {}), ...(period !== "all" ? { period } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             title="Download the payments in this list as a spreadsheet file"
           >
             Export
-          </a>
+          </a> : null
         }
         primary={primaryAction(false)}
         phonePrimary={primaryAction(true)}

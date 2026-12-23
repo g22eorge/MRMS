@@ -9,7 +9,7 @@ import { NewProductModal } from "@/components/inventory/NewProductModal";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { INVENTORY_TABS, inventoryTabs } from "@/lib/inventory/routes";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pageAdmits } from "@/lib/nav/page-guards";
@@ -77,8 +77,8 @@ export default async function InventoryPage({
   const cutoff = staleCutoff();
   // Costs and stock value are buying information. Technicians who only look
   // stock up see quantities; the procurement tabs redirect them anyway.
-  const canSeeCost = canManage || can.viewFinancials(user);
-  const tabs = canManage ? INVENTORY_TABS : INVENTORY_TABS.filter((t) => t.href === "/inventory");
+  const canSeeCost = can.viewCosts(user) && (canManage || can.viewFinancials(user));
+  const tabs = canManage ? inventoryTabs(user) : INVENTORY_TABS.filter((t) => t.href === "/inventory");
 
   // The stock filter (low = qtyOnHand <= reorderLevel) is a column-to-column
   // comparison Prisma's `where` can't express, and the KPI row previously loaded
@@ -258,8 +258,8 @@ export default async function InventoryPage({
         ]}
         extra={canManage ? (
           <>
-            <a href="/api/lists/export?type=stock-movements" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's stock movements as a spreadsheet file">Export movements</a>
-            <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button>
+            {canSeeCost && can.exportData(user) ? <a href="/api/lists/export?type=stock-movements" className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download this month's stock movements as a spreadsheet file">Export movements</a> : null}
+            {canSeeCost && can.exportData(user) ? <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button> : null}
           </>
         ) : null}
         primary={canManage ? <NewProductModal action={createPartAction} categories={categories} currency={homeCurrency} /> : null}

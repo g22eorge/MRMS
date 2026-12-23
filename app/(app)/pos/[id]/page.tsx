@@ -362,7 +362,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
     if (!(await saleInReach(user, orgId, saleId))) return;
     await changeLines(saleId, async (tx) => {
-      await changeSaleLine(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, { lineId: itemId, description, quantity, unitPrice });
+      await changeSaleLine(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency, ownPricesOnly: !can.changePrices(user), hidesCosts: !can.viewCosts(user) }, { lineId: itemId, description, quantity, unitPrice });
       await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "SaleItem", entityId: itemId, action: "POS_ITEM_UPDATED", summary: "POS sale item updated" });
@@ -419,7 +419,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
     if (!(await saleInReach(user, orgId, saleId))) return;
 
-    const who = { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency };
+    const who = { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency, ownPricesOnly: !can.changePrices(user), hidesCosts: !can.viewCosts(user) };
     await changeLines(saleId, (tx) =>
       partId
         ? addToSale(tx, who, {
@@ -1024,6 +1024,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   wholesaleClient={Boolean(sale.client?.wholesale)}
                   onSale={onSale}
                   locationId={sellingLocationId}
+                  ownPricesOnly={!can.changePrices(user)}
                 />
                 {/* Level with the boxes, which each have a name above them. An
                     empty sale has one thing to do, so the button is the filled one. */}
@@ -1069,7 +1070,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   className: "w-32 whitespace-nowrap tabular-nums",
                   cell: (it, _i, v) =>
                     isOpen ? (
-                      <input key={`${it.quantity}:${it.unitPrice}`} form={`edit-item-${v}-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={`${cellInput} text-right`} />
+                      <input key={`${it.quantity}:${it.unitPrice}`} form={`edit-item-${v}-${it.id}`} name="unitPrice" readOnly={Boolean(it.partId) && !can.changePrices(user)} defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={`${cellInput} text-right`} />
                     ) : formatMoney(it.unitPrice, saleCurrency),
                 },
                 {
@@ -1096,7 +1097,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                       </div>
                       <div>
                         <label htmlFor={`item-price-card-${it.id}`} className={labelClass}>Price each</label>
-                        <input key={`${it.quantity}:${it.unitPrice}`} id={`item-price-card-${it.id}`} form={`edit-item-card-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" className={cellInput} />
+                        <input key={`${it.quantity}:${it.unitPrice}`} id={`item-price-card-${it.id}`} form={`edit-item-card-${it.id}`} name="unitPrice" readOnly={Boolean(it.partId) && !can.changePrices(user)} defaultValue={it.unitPrice} inputMode="decimal" className={cellInput} />
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-3">

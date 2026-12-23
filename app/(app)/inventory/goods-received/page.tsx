@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,7 +12,7 @@ import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { RowActionsMenu, MenuActionLink } from "@/components/shared/RowActionsMenu";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { StatCards } from "@/components/ui/StatCards";
@@ -39,7 +40,7 @@ export default async function GoodsReceivedPage({
   const { user, orgId, org } = await requireOrgSession();
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/goods-received", user)) redirect("/inventory");
 
   const params = (((await searchParams?.catch(() => ({}))) ?? {}) as Record<string, string | string[] | undefined>);
   const page = parsePage(params.page);
@@ -112,7 +113,7 @@ export default async function GoodsReceivedPage({
 
   return (
     <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
+      topBar={<HubTabs items={inventoryTabs(user)} />}
       headerNode={
         <>
           {branchView.showPicker ? (
@@ -153,7 +154,7 @@ export default async function GoodsReceivedPage({
         })]}
         extra={
             <>
-              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
+              {can.exportMoney(user) ? <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "goods-received", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link> : null}
             </>
           }
           primary={<Link href="/inventory/purchase-orders" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">Receive stock</Link>}

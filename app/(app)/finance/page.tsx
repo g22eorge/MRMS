@@ -20,6 +20,7 @@ import { loadBooksCheck } from "@/lib/finance/books-check";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
 import { readFailed } from "@/lib/read-failed";
+import { can } from "@/lib/permissions";
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
@@ -66,13 +67,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
 
     // What is owed, in base currency: the same figures as the payables page.
-    loadPayables(orgId, currency, now, branchId),
+    loadPayables(orgId, currency, now, branchId, !can.viewSalaries(user)),
     loadOverdueInvoiceTotals({ orgId, baseCurrency: currency, now, branchId }).catch(() => ({ total: 0, count: 0 })),
     // This month's profit: the same figure as Reports and the P&L headline.
     loadPeriodFigures({ orgId, baseCurrency: currency, range: { start: monthStart }, branchId }),
     // Whole-org: the books are not split by branch. A failure hides the note
     // rather than the page.
-    canAccessAccountantFinance(user.role)
+    canAccessAccountantFinance(user)
       ? loadBooksCheck({ orgId, baseCurrency: currency, zone: tz, now, formatMoney: (n) => formatMoney(n, currency) }).catch(readFailed("(app)/finance/page.tsx", null))
       : Promise.resolve(null),
   ]);

@@ -89,7 +89,8 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
   const money = (n: number) => formatMoney(n, baseCurrency);
   const now = new Date();
   const zone = await loadOrgZone(orgId);
-  const seesHistory = can.processRefunds(user);
+  const maySetAside = can.processRefunds(user);
+  const seesHistory = maySetAside && can.viewTotals(user);
   const seesBranches = branchLimit(user) === null;
 
   const [branches, shift] = await Promise.all([
@@ -162,8 +163,8 @@ export default async function TillPage({ searchParams }: { searchParams: Promise
           </h2>
           {fromEarlierDay && (
             <div className="border-b border-[var(--line)] px-4 py-3 text-sm text-[var(--ink)]">
-              This till was never counted. Count it now{seesHistory ? ", or set it aside if nobody can say what was in it" : ", or ask a manager to set it aside"}.
-              {seesHistory && (
+              This till was never counted. Count it now{maySetAside ? ", or set it aside if nobody can say what was in it" : ", or ask a manager to set it aside"}.
+              {maySetAside && (
                 <form action={setAsideAction} className="mt-2">
                   <input type="hidden" name="branch" value={branchId} />
                   <SubmitButton size="sm" variant="secondary">Set it aside without a count</SubmitButton>

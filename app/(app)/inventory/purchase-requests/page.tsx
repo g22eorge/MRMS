@@ -12,7 +12,7 @@ import { DataTable, TablePagination } from "@/components/ui/DataTable";
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
 import { RowActionsMenu, MenuSection, MenuActionLink, MenuActionButton } from "@/components/shared/RowActionsMenu";
@@ -178,13 +178,13 @@ export default async function PurchaseRequestsPage({
   };
   const quietButton =
     "rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
-  const exportLink = (
+  const exportLink = can.exportMoney(user) ? (
     <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-requests", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
-  );
+  ) : null;
 
   return (
     <section className="space-y-4 pb-24 lg:pb-8">
-      <HubTabs items={INVENTORY_TABS} />
+      <HubTabs items={inventoryTabs(user)} />
 
       {branchView.showPicker ? (
         <div className="flex justify-end max-sm:justify-stretch">

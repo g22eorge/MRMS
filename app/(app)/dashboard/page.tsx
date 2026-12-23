@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 export const dynamic = "force-dynamic";
 
 
@@ -72,8 +73,12 @@ export default async function DashboardPage({
     "TECHNICIAN_EXTERNAL", "TECHNICIAN_INTERNAL", "TECH_MANAGER", "TECH_FIELD",
     "OPS", "FRONT_DESK", "INTAKE", "MANAGER",
   ]);
+  // These dashboards are nothing but totals, so a person whose financials are
+  // hidden (ADR-016) gets the neutral page; the others leave their totals out.
+  const MONEY_DASHBOARD_ROLES = new Set(["FINANCE", "SALES", "SALES_MANAGER"]);
+  const money = can.viewTotals(permissionUser);
   const content = (() => {
-    if (!enabledModules.has("JOBS") && REPAIR_DASHBOARD_ROLES.has(user.role)) {
+    if ((!enabledModules.has("JOBS") && REPAIR_DASHBOARD_ROLES.has(user.role)) || (!money && MONEY_DASHBOARD_ROLES.has(user.role))) {
       return (
         <WorkspaceDashboard
           userId={session.user.id}
@@ -94,20 +99,20 @@ export default async function DashboardPage({
         return <TechBenchDashboard userId={session.user.id} orgId={orgId} userName={user.name} permissionUser={permissionUser} branch={branch} />;
 
       case "TECH_MANAGER":
-        return <TechManagerDashboard orgId={orgId} branch={branch} />;
+        return <TechManagerDashboard orgId={orgId} branch={branch} money={money} />;
 
       case "ADMIN":
         return <AdminDashboard userName={user.name} orgId={orgId} permissionUser={permissionUser} branch={branch} />;
 
       case "OPS":
-        return <OpsDashboard orgId={orgId} period={period} filters={filters} branch={branch} pickedBranch={pickedBranch} />;
+        return <OpsDashboard money={money} orgId={orgId} period={period} filters={filters} branch={branch} pickedBranch={pickedBranch} />;
 
       case "FRONT_DESK":
       case "INTAKE":
         return <FrontDeskDashboard orgId={orgId} userName={user.name} permissionUser={permissionUser} branch={branch} />;
 
       case "MANAGER":
-        return <ManagerDashboard orgId={orgId} branch={branch} />;
+        return <ManagerDashboard orgId={orgId} branch={branch} money={money} />;
 
       case "FINANCE":
         return <FinanceDashboard orgId={orgId} branch={branch} />;

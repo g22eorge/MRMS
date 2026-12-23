@@ -25,12 +25,13 @@ import { AGE_BUCKETS, AGE_BUCKET_LABEL, loadAgedReceivables } from "@/lib/financ
 import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { expenseCategoryLabel, loadBalanceSheet, loadCashFlow, loadProfitAndLoss, loadTrialBalance } from "@/lib/finance/statement-figures";
 import { loadVatFigures } from "@/lib/finance/vat";
-import { can } from "@/lib/permissions";
+import { can, type PermissionUser } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { branchAbout, resolveBranchView, type BranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 import { WHOLE_BUSINESS_STATEMENTS, WHOLE_BUSINESS_BOOKS_CLOSED, wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
 import { zoneOrDefault } from "@/lib/zoned-time";
+import { joinSalaryAccounts, joinSalaryCategory } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ type Built = {
 };
 type Context = {
   orgId: string;
+  user: PermissionUser;
   currency: string;
   zone: string;
   year: number;
@@ -116,7 +118,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
           ? [
               ...s.revenues.map((r) => line("Ledger revenue", `${r.code} ${r.name}`, r.amount, r.priorAmount)),
               line("Ledger revenue", "Total revenue", s.totalRevenue, s.priorRevenue),
-              ...s.expenses.map((e) => line("Ledger expenses", `${e.code} ${e.name}`, e.amount, e.priorAmount)),
+              ...joinSalaryAccounts(ctx.user, s.expenses).map((e) => line("Ledger expenses", `${e.code} ${e.name}`, e.amount, e.priorAmount)),
               line("Ledger expenses", "Total expenses", s.totalExpense, s.priorExpense),
               line("Ledger result", s.netIncome >= 0 ? "Net income" : "Net loss", s.netIncome, s.priorNetIncome),
             ]
@@ -179,7 +181,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
       rows: [
         ...s.assets.map((a) => line("Assets", `${a.code} ${a.name}`, a.balance)),
         line("Assets", "Total assets", s.totalAssets),
-        ...s.liabilities.map((a) => line("Liabilities", `${a.code} ${a.name}`, a.balance)),
+        ...joinSalaryAccounts(ctx.user, s.liabilities).map((a) => line("Liabilities", `${a.code} ${a.name}`, a.balance)),
         line("Liabilities", "Total liabilities", s.totalLiabilities),
         ...s.equity.map((a) => line("Equity", `${a.code} ${a.name}`, a.balance)),
         line("Equity", "Retained earnings", s.retainedEarnings),
@@ -225,7 +227,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
               line("Bank accounts", "Net bank movement", s.netBank),
             ]
           : []),
-        ...s.topExpenseCategories.map(([category, amount]) =>
+        ...joinSalaryCategory(ctx.user, s.topExpenseCategories).map(([category, amount]) =>
           line("Expenses by type", expenseCategoryLabel(category), amount)),
       ],
     };
@@ -245,7 +247,7 @@ const STATEMENTS: Record<string, (ctx: Context) => Promise<Built>> = {
         { key: "debit", label: "Debit" },
         { key: "credit", label: "Credit" },
       ],
-      rows: s.rows.map((r) => ({
+      rows: joinSalaryAccounts(ctx.user, s.rows).map((r) => ({
         code: r.code,
         account: r.name,
         type: TYPE_WORDS[r.type] ?? r.type,
@@ -293,7 +295,7 @@ export async function GET(request: NextRequest) {
   const orgId = user.orgId;
   const moduleOff = await apiModuleDenied(orgId, OrgModule.INVOICING);
   if (moduleOff) return moduleOff;
-  if (!canAccessFinanceHub(user.role) || !can.viewFinancials(user)) {
+  if (!canAccessFinanceHub(user) || !can.exportData(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -323,7 +325,7 @@ export async function GET(request: NextRequest) {
   }
 
   const branch = await resolveBranchView(orgId, user, params.get("branch"));
-  const built = await build({ orgId, currency: org.baseCurrency, zone, year, month, mode, branch });
+  const built = await build({ orgId, user, currency: org.baseCurrency, zone, year, month, mode, branch });
   const csv = toCsv(built.rows, built.columns, {
     about: [
       ["Business", org.name],

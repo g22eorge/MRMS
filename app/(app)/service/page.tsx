@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 export const dynamic = "force-dynamic";
 
 import { canFollow } from "@/lib/nav/page-guards";
@@ -166,7 +167,7 @@ export default async function ServiceHubPage() {
       />
 
       {/* What outside technicians are still owed: a plain line, not a fifth card. */}
-      <Link
+      {can.viewTotals(user) ? <Link
         href="/jobs"
         className={`${cardClass} flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-[0.8125rem] transition hover:bg-[var(--panel-strong)]/50`}
       >
@@ -180,7 +181,7 @@ export default async function ServiceHubPage() {
         ) : (
           <span className="text-[var(--ink-muted)]">Nothing owed</span>
         )}
-      </Link>
+      </Link> : null}
 
       {/* At a glance: today's field visits and open complaints. */}
       <div className="grid gap-4 lg:grid-cols-2">

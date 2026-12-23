@@ -10,6 +10,8 @@ export type JournalListFilter = {
   status?: JournalEntryStatus;
   /** Matched, case ignored, against the description, reference and entry number. */
   search?: string;
+  /** Entries this person may not see (lib/finance/salary-privacy.ts). */
+  excludeIds?: string[];
 };
 
 /** A LIKE pattern that matches the text literally. */
@@ -45,6 +47,8 @@ export async function journalPageIds(
       Prisma.sql`("description" ILIKE ${pattern} OR "reference" ILIKE ${pattern} OR "entryNumber" ILIKE ${pattern})`,
     );
   }
+
+  if (filter.excludeIds?.length) conditions.push(Prisma.sql`NOT ("id" = ANY(${filter.excludeIds}))`);
 
   const rows = await db.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "JournalEntry"

@@ -8,6 +8,7 @@ import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { formatEATDocDate } from "@/lib/date-eat";
 import { AGE_BUCKETS, AGE_BUCKET_LABEL, loadAgedReceivables } from "@/lib/finance/aged-receivables";
 import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { shortId } from "@/lib/routing/short-ref";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function AgedReceivablesPage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   // ADR-012: that branch's invoices and sales for someone limited to one;
   // anyone else every branch, or the one picked with ?branch=<id> (checked).
@@ -62,13 +63,13 @@ export default async function AgedReceivablesPage({ searchParams }: { searchPara
           <BranchNote name={branchView.branchName} />
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          <a
+          {can.exportData(user) ? <a
             href={`/api/finance/statements/export?type=aged-receivables${branchQuery(branchView)}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
             Download
-          </a>
+          </a> : null}
           <PrintReportButton label="Print" />
         </div>
       </div>

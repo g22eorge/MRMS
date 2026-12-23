@@ -128,12 +128,12 @@ test("an entry written by a payment shows no system reference", async () => {
 test("the page uses the list's access checks and scopes by organisation", () => {
   const page = readFileSync(PAGE, "utf8");
   const list = readFileSync(LIST, "utf8");
-  for (const check of ["can.viewFinancials(user)", "canAccessAccountantFinance(user.role)", "if (!user.orgId)"]) {
+  for (const check of ["canAccessFinanceHub(user)", "canAccessAccountantFinance(user)", "if (!user.orgId)"]) {
     expect(list).toContain(check);
     expect(page).toContain(check);
   }
   expect(page).toMatch(/loadJournalEntry\(orgId, id, user\)/);
-  expect(page).toMatch(/if \(!entry\) notFound\(\)/);
+  expect(page).toMatch(/if \(!entry \|\| \(await hiddenSalaryEntryIds\(user, orgId\)\)\.includes\(entry\.id\)\) notFound\(\)/);
   const loader = readFileSync("lib/accounting/journal-entry.ts", "utf8");
   // Every lookup: the entry, its void, what it voids, and each record a reference names.
   const queries = loader.match(/\.findFirst\(\{\s*where: \{[^}]*\}/g) ?? [];
@@ -152,7 +152,7 @@ test("the list rows link to the entry's page, and both void through the same act
   // Offered only when the list offers it: a posted entry the system did not write.
   expect(page).toMatch(/entry\.status === "POSTED" && !entry\.isSystemEntry/);
   const actions = readFileSync(ACTIONS, "utf8");
-  expect(actions).toContain("canAccessAccountantFinance(_u.role)");
+  expect(actions).toContain("canAccessAccountantFinance(_u)");
   expect(actions).toContain("voidManualEntry(tx, { orgId: _u.orgId");
 });
 
@@ -243,11 +243,13 @@ test("a draft offers Post entry and Delete draft through the list's actions, and
   expect(page).toContain('<input type="hidden" name="back" value="list" />');
   expect(actions).toMatch(/if \(fd\.get\("back"\) === "list"\) redirect\("\/finance\/journal"\)/);
   // Both draft actions keep the journal's own role check.
-  expect(actions.match(/canAccessAccountantFinance\(_u\.role\)/g)?.length).toBe(3);
+  expect(actions.match(/canAccessAccountantFinance\(_u\)/g)?.length).toBe(3);
 });
 
 test("the account ledger links each entry number to the entry's page", () => {
   const ledger = readFileSync("app/(app)/finance/accounts/[id]/page.tsx", "utf8");
   expect(ledger).toContain("`/finance/journal/${entryId}`");
-  expect(ledger.match(/<Link href=\{entryHref\(row\.journalEntry\.id\)\}/g)?.length).toBe(3);
+  // A salary's entry has no id for someone who may not see it, so no link.
+  expect(ledger).toContain("entry.id ? <Link href={entryHref(entry.id)}");
+  expect(ledger.match(/entryLink\(row\.journalEntry, /g)?.length).toBe(3);
 });

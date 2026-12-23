@@ -28,7 +28,7 @@ import { itemForPurchase, newItemNames } from "@/lib/inventory/new-item";
 async function requireAdmin() {
   const ctx = await requireOrgSession();
   await assertModule(ctx.orgId, "PURCHASE_ORDERS");
-  if (!can.manageInventory(ctx.user)) redirect("/inventory");
+  if (!can.manageBuying(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;
 }

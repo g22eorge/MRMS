@@ -5,11 +5,11 @@ export const dynamic = "force-dynamic";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
-import { can } from "@/lib/permissions";
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { getCurrentUserRole } from "@/lib/session";
 
 export default async function NewSupplierGate({ children }: { children: ReactNode }) {
   const { user } = await getCurrentUserRole();
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/suppliers", user)) redirect("/inventory");
   return <>{children}</>;
 }

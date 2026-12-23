@@ -542,12 +542,12 @@ export default async function DeliveryNotesPage({
         }))}
         filters={[periodFilter("/documents/delivery-notes", listQuery, periodFilter_, DOCUMENT_PERIOD_OPTIONS)]}
         extra={
-          <a
+          can.exportData(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "delivery-notes", method: methodFilter, ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             Export
-          </a>
+          </a> : null
         }
       />
 

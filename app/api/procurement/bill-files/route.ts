@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   const { session, user, orgId, org } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "PURCHASE_ORDERS");
   if (moduleDenied) return moduleDenied;
-  if (!can.manageInventory(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can.manageBuying(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   } catch (error) {

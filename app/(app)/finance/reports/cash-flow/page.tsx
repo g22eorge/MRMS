@@ -1,4 +1,5 @@
 
+import { can } from "@/lib/permissions";
 import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { StatusSelect } from "@/components/shared/StatusFilter";
 import Link from "next/link";
@@ -8,12 +9,13 @@ import { redirect } from "next/navigation";
 import { requireOrgSession } from "@/lib/org-context";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { expenseCategoryLabel, loadCashFlow } from "@/lib/finance/statement-figures";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { statementPeriod } from "@/lib/date-ranges";
 import { BranchNote, BranchPicker } from "@/components/shared/BranchPicker";
 import { branchQuery, resolveBranchView } from "@/lib/reports/branch-view";
+import { joinSalaryCategory } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +33,7 @@ export default async function CashFlowPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   // The org's own base currency: every line is converted into it.
@@ -57,8 +59,9 @@ export default async function CashFlowPage({
     bankAccountsCount, bankCreditTotal, bankDebitTotal, netBank, bankIsWholeBusiness,
     priorInvoiceTotal, priorSaleTotal, priorExpensesTotal, priorSupplierTotal,
     priorTechnicianTotal, priorRefundsTotal, priorInflow, priorOutflow, priorNet,
-    topExpenseCategories,
+    topExpenseCategories: categoryTotals,
   } = await loadCashFlow({ orgId, baseCurrency: currency, period, branchId: branchView.where.branchId });
+  const topExpenseCategories = joinSalaryCategory(user, categoryTotals);
   const wholeBusinessWords = bankIsWholeBusiness ? ", whole business" : "";
 
   // ── Period label ────────────────────────────────────────────────────────────
@@ -261,13 +264,13 @@ export default async function CashFlowPage({
           <BranchNote name={branchView.branchName} />
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          <a
+          {can.exportData(user) ? <a
             href={`/api/finance/statements/export?type=cash-flow&year=${year}&month=${month}&mode=${mode}${branchQuery(branchView)}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
             Download
-          </a>
+          </a> : null}
           <PrintReportButton label="Print" />
         </div>
       </div>

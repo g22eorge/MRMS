@@ -9,6 +9,7 @@
  * Messages to clients are lib/notifications/client-messages.ts.
  */
 import { branchLimit } from "@/lib/branches/scope";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { NotificationChannel, type NotificationType, type Prisma, type Role } from "@prisma/client";
 
@@ -43,18 +44,28 @@ export type StaffAlertPreference = {
 export async function alertStaff(
   orgId: string,
   alert: StaffAlert,
-  opts: { preference?: StaffAlertPreference; branchId?: string | null; roles?: readonly Role[] } = {},
+  opts: {
+    preference?: StaffAlertPreference;
+    branchId?: string | null;
+    roles?: readonly Role[];
+    /** What someone who may not see costs (ADR-016) is told instead; null tells them nothing. */
+    withoutCosts?: string | null;
+  } = {},
 ): Promise<number> {
   const users = await prisma.user.findMany({
     where: { orgId, role: { in: [...(opts.roles ?? ALERT_STAFF_ROLES)] }, isActive: true },
-    select: { id: true, role: true, branchId: true, notificationPreferences: true },
+    select: { id: true, role: true, branchId: true, notificationPreferences: true, permissionGrants: { select: { permission: true } } },
   });
   const branchId = opts.branchId !== undefined ? opts.branchId : await jobBranch(orgId, alert.jobId);
   const preference = opts.preference;
   const eligible = users
     .filter((u) => !branchId || !branchLimit(u) || branchLimit(u) === branchId)
     .filter((u) => !preference || (u.notificationPreferences as Record<string, unknown> | null)?.[preference] !== false);
-  return writeAlerts(orgId, eligible.map((u) => u.id), alert);
+  if (opts.withoutCosts === undefined) return writeAlerts(orgId, eligible.map((u) => u.id), alert);
+  const seesCosts = (u: (typeof eligible)[number]) => can.viewCosts({ role: u.role, permissions: u.permissionGrants.map((g) => g.permission) });
+  const told = await writeAlerts(orgId, eligible.filter(seesCosts).map((u) => u.id), alert);
+  if (opts.withoutCosts === null) return told;
+  return told + await writeAlerts(orgId, eligible.filter((u) => !seesCosts(u)).map((u) => u.id), { ...alert, message: opts.withoutCosts });
 }
 
 async function jobBranch(orgId: string, jobId: string | undefined): Promise<string | null> {
@@ -87,12 +98,17 @@ async function writeAlerts(orgId: string, userIds: string[], alert: StaffAlert):
   return result.count;
 }
 
-export async function getUnreadNotifications(userId: string, limit = 20, opts?: { includeClient?: boolean }) {
+/** Alerts that carry what the business pays, left out for someone who may not see costs (ADR-016). */
+const costAlerts = (hide?: boolean) =>
+  hide ? { type: { notIn: ["PAYOUT_GENERATED", "PAYABLE_DUE"] satisfies NotificationType[] } } : {};
+
+export async function getUnreadNotifications(userId: string, limit = 20, opts?: { includeClient?: boolean; hideCosts?: boolean }) {
   const includeClient = opts?.includeClient ?? false;
   return prisma.notification.findMany({
     where: {
       userId,
       isRead: false,
+      ...costAlerts(opts?.hideCosts),
     },
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -110,10 +126,10 @@ export async function getUnreadNotifications(userId: string, limit = 20, opts?: 
   });
 }
 
-export async function getAllNotifications(userId: string, limit = 50, opts?: { includeClient?: boolean }) {
+export async function getAllNotifications(userId: string, limit = 50, opts?: { includeClient?: boolean; hideCosts?: boolean }) {
   const includeClient = opts?.includeClient ?? false;
   return prisma.notification.findMany({
-    where: { userId },
+    where: { userId, ...costAlerts(opts?.hideCosts) },
     orderBy: { createdAt: "desc" },
     take: limit,
     include: {
@@ -153,11 +169,12 @@ export async function markAllNotificationsAsRead(userId: string) {
   });
 }
 
-export async function getUnreadCount(userId: string) {
+export async function getUnreadCount(userId: string, opts?: { hideCosts?: boolean }) {
   return prisma.notification.count({
     where: {
       userId,
       isRead: false,
+      ...costAlerts(opts?.hideCosts),
     },
   });
 }

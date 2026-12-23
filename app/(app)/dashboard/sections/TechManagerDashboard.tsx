@@ -16,7 +16,7 @@ import { loadOrgBaseCurrency, loadRepairRevenueTrend, trendMonthsSinceStartOfYea
 import { DashboardHero, RevenueMarginTrendSection } from "./shared";
 import { docNo } from "@/lib/document-number-display";
 
-export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
+export async function TechManagerDashboard({ orgId, branch = {}, money = true }: { orgId: string | null; branch?: BranchScope; money?: boolean }) {
   // A trade (lib/trades) speaks of its jobs, not of repairs.
   const tradeJobs = orgId ? (await loadOrgTrade(orgId)).stages !== null : false;
   const today = new Date();
@@ -114,7 +114,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
 
   const trendMonths = trendMonthsSinceStartOfYear(today);
   const currency = await loadOrgBaseCurrency(orgId);
-  const repairTrend = await loadRepairRevenueTrend(trendMonths, orgId, branch);
+  const repairTrend = money ? await loadRepairRevenueTrend(trendMonths, orgId, branch) : [];
 
   return (
     <div className="space-y-4">
@@ -222,7 +222,7 @@ export async function TechManagerDashboard({ orgId, branch = {} }: { orgId: stri
         </section>
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} />
+      {money ? <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={repairTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} /> : null}
     </div>
   );
 }

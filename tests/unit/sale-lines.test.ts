@@ -195,3 +195,18 @@ test("a sale let go on credit is a debt: it cannot be deleted", async () => {
   expect(list).toContain("!s.creditAt &&");
   expect(list).toContain("|| sale.creditAt ||");
 });
+
+test("someone who may not change prices, or see costs, is held to both", async () => {
+  const id = await item(5);
+  const unpriced = await item(5, { sellingPrice: null, wholesalePrice: null, wholesaleMinQty: null, unitCost: 700 });
+  const { saleId } = await newSale();
+  const who = { orgId, userId, saleId, baseCurrency: "UGX", ownPricesOnly: true, hidesCosts: true };
+  const add = (line: AddToSale) => db.$transaction((tx) => addToSale(tx, who, line));
+  const change = (lineId: string, unitPrice: number) => db.$transaction((tx) => changeSaleLine(tx, who, { lineId, description: "Fitting", quantity: 1, unitPrice }));
+  expect(await said(add({ partId: id, quantity: 1, unitPrice: 1200 }))).toContain("not allowed to change prices");
+  // The cost is never put on the line for want of a price.
+  expect(await said(add({ partId: unpriced, quantity: 1 }))).toBe("Soda has no price. Type one.");
+  const { lineId } = await add({ partId: null, description: "Fitting", quantity: 1, unitPrice: 5000 });
+  expect(await said(change(lineId, 4000))).toBe("You are not allowed to lower a price.");
+  expect(await said(change(lineId, 6000))).toBeNull();
+});

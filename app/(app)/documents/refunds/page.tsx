@@ -83,7 +83,7 @@ export default async function RefundsPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role)) return;
+    if (!can.giveRefunds(user)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
     const sourceKey = String(formData.get("sourceKey") ?? "").trim();
@@ -546,7 +546,7 @@ export default async function RefundsPage({
       {/* Header + KPIs */}
       <PageHeader
         actions={
-          ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role) ? (
+          can.giveRefunds(user) ? (
             <DisclosureButton
               label="New refund"
               className="btn-premium rounded-lg px-3 py-1.5 text-[0.75rem] font-semibold"
@@ -555,9 +555,11 @@ export default async function RefundsPage({
         }
         kpis={[
           { label: "Total Refunds", value: totalRefunds, sub: "all time" },
-          { label: "Total Refunded", value: formatMoney(totalAmount, currency), sub: "amount returned" },
-          { label: "Invoice Refunds", value: formatMoney(invoiceAmount, currency), sub: "from invoices" },
-          { label: "Sale Refunds", value: formatMoney(saleAmount, currency), sub: "from sales" },
+          ...(can.viewTotals(user) ? [
+            { label: "Total Refunded", value: formatMoney(totalAmount, currency), sub: "amount returned" },
+            { label: "Invoice Refunds", value: formatMoney(invoiceAmount, currency), sub: "from invoices" },
+            { label: "Sale Refunds", value: formatMoney(saleAmount, currency), sub: "from sales" },
+          ] : []),
         ]}
       />
 
@@ -569,7 +571,7 @@ export default async function RefundsPage({
         <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
-      {["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(user.role) && (
+      {can.giveRefunds(user) && (
         <DisclosureDialog title="New refund">
           {hasRefundSources ? (
           <form action={createRefundAction} className="flex flex-col gap-3 p-4">
@@ -633,12 +635,12 @@ export default async function RefundsPage({
           periodFilter("/documents/refunds", listQuery, periodFilter_),
         ]}
         extra={
-          <a
+          can.exportMoney(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "refunds", method: methodFilter, ...(typeFilter !== "all" ? { refundType: typeFilter } : {}), ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             Export
-          </a>
+          </a> : null
         }
       />
 

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { OWED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { linkRef } from "@/lib/routing/short-ref";
@@ -13,7 +14,7 @@ import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { RowActionsMenu, MenuActionLink, MenuSection } from "@/components/shared/RowActionsMenu";
 import { StatCards } from "@/components/ui/StatCards";
 import { formatMoney } from "@/lib/currency";
@@ -220,7 +221,7 @@ export default async function SupplierBillsPage({
     <ListPageLayout
       topBar={
         <>
-          <HubTabs items={INVENTORY_TABS} />
+          <HubTabs items={inventoryTabs(user)} />
           <FormErrorBanner message={params.error} />
         </>
       }
@@ -262,7 +263,7 @@ export default async function SupplierBillsPage({
         })]}
         extra={
             <>
-              <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
+              {can.exportMoney(user) ? <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "supplier-bills", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link> : null}
             </>
           }
           primary={<Link href="/inventory/supplier-bills/new" className="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold">New bill</Link>}

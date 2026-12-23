@@ -43,7 +43,7 @@ async function saveStartingPosition(formData: FormData) {
   const { user, org } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const orgId = user.orgId;
 
@@ -104,7 +104,7 @@ async function saveBooksLock(formData: FormData) {
   const { user, org } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const orgId = user.orgId;
   const zone = await loadOrgZone(orgId);
@@ -140,7 +140,7 @@ async function saveStockBooksStart(formData: FormData) {
   const { user, org } = await requireOrgSession();
   await assertModule(user.orgId, "INVOICING");
   if (!user.orgId) redirect("/dashboard");
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
   const orgId = user.orgId;
   const zone = await loadOrgZone(orgId);

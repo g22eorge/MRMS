@@ -325,7 +325,7 @@ export default async function PayoutFollowupsPage({
       </form>
     </FilterDisclosure>
   );
-  const exportLink = <a href={exportHref} className={quietButton} title="Download this list as a spreadsheet file">Export</a>;
+  const exportLink = can.exportMoney(user) ? <a href={exportHref} className={quietButton} title="Download this list as a spreadsheet file">Export</a> : null;
 
   return (
     <section className="space-y-4 pb-24 lg:pb-8">

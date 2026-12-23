@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { redirect } from "next/navigation";
@@ -8,7 +9,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { requireOrgSession } from "@/lib/org-context";
 import { loadVatFigures } from "@/lib/finance/vat";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { BranchNote } from "@/components/shared/BranchPicker";
@@ -36,7 +37,7 @@ export default async function VatReportPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   const currency = org.baseCurrency;
@@ -116,13 +117,13 @@ export default async function VatReportPage({
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          <a
+          {can.exportData(user) ? <a
             href={`/api/finance/statements/export?type=vat&year=${year}&month=${month}&mode=${mode}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
             Download
-          </a>
+          </a> : null}
           <PrintReportButton label="Print" />
         </div>
       </div>

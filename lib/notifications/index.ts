@@ -190,9 +190,10 @@ export async function notifyEstimateSubmitted(
   estimatedCost: number
 ) {
   const title = "Estimate Submitted";
-  const message = `External tech submitted estimate for job ${jobNumber} (${deviceInfo}) - ${formatMoney(estimatedCost, await orgHomeCurrency(orgId))}`;
+  const withoutCosts = `External tech submitted estimate for job ${jobNumber} (${deviceInfo})`;
+  const message = `${withoutCosts} - ${formatMoney(estimatedCost, await orgHomeCurrency(orgId))}`;
 
-  await alertStaff(orgId, { type: NotificationType.ESTIMATE_SUBMITTED, title, message, jobId }, { preference: "notifyEstimateSubmitted" });
+  await alertStaff(orgId, { type: NotificationType.ESTIMATE_SUBMITTED, title, message, jobId }, { preference: "notifyEstimateSubmitted", withoutCosts });
 }
 
 export async function notifyTimelineUpdate(
@@ -308,7 +309,7 @@ export async function notifyPayoutGenerated({
   await alertStaff(
     orgId,
     { type: NotificationType.PAYOUT_GENERATED, title: `Payout recorded — ${jobNumber}`, message: `Payout of ${amount.toLocaleString()} for ${techName} on job ${jobNumber} recorded by ${actorName}.`, jobId },
-    { preference: "notifyPayoutGenerated" },
+    { preference: "notifyPayoutGenerated", withoutCosts: null },
   );
 }
 

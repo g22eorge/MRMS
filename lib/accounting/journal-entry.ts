@@ -240,7 +240,7 @@ export async function resolveEntrySource(
     const refund = await db.refund.findFirst({ where: { id, orgId }, select: { branchId: true, refundNumber: true } });
     if (!refund) return none;
     const allowed =
-      (can.viewFinancials(viewer) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(viewer.role)) &&
+      (can.viewBusinessMoney(viewer) || ["ADMIN", "OPS", "MANAGER", "FINANCE"].includes(viewer.role)) &&
       canSeeBranch(viewer, refund.branchId);
     return { label, record: refund.refundNumber ? `Refund ${refund.refundNumber}` : "Refund", href: allowed ? `/documents/refunds/${id}` : null };
   }
@@ -257,7 +257,7 @@ export async function resolveEntrySource(
           )?.expense ?? null;
     if (!expense || expense.orgId !== orgId) return none;
     // An expense has no page of its own: the expenses list opens on it by its number.
-    const allowed = can.viewFinancials(viewer) && canSeeBranch(viewer, expense.branchId);
+    const allowed = can.viewBusinessMoney(viewer) && canSeeBranch(viewer, expense.branchId);
     return {
       label,
       record: `Expense ${expense.expenseNumber}`,
@@ -275,7 +275,7 @@ export async function resolveEntrySource(
     const record = `Supplier bill ${bill.billNumber}`;
     if (!canSeeBranch(viewer, bill.branchId)) return { label, record, href: null };
     // The bill's page is for those who manage stock; payables lists the bill for the rest.
-    if (can.manageInventory(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
+    if (can.manageBuying(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
     if (canOpenPage("/payables", viewer)) return { label, record, href: "/payables" };
     return { label, record, href: null };
   }
@@ -285,7 +285,7 @@ export async function resolveEntrySource(
     if (!bill || bill.orgId !== orgId) return none;
     const record = `Supplier bill ${bill.billNumber}`;
     if (!canSeeBranch(viewer, bill.branchId)) return { label, record, href: null };
-    if (can.manageInventory(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
+    if (can.manageBuying(viewer)) return { label, record, href: `/inventory/supplier-bills/${bill.id}` };
     if (canOpenPage("/payables", viewer)) return { label, record, href: "/payables" };
     return { label, record, href: null };
   }
@@ -294,7 +294,7 @@ export async function resolveEntrySource(
     const credit = await db.supplierCredit.findFirst({ where: { id, orgId }, select: { id: true, orgId: true, branchId: true, creditNumber: true } });
     if (!credit || credit.orgId !== orgId) return none;
     const record = `Supplier credit ${credit.creditNumber}`;
-    if (!canSeeBranch(viewer, credit.branchId) || !can.manageInventory(viewer)) return { label, record, href: null };
+    if (!canSeeBranch(viewer, credit.branchId) || !can.manageBuying(viewer)) return { label, record, href: null };
     return { label, record, href: `/inventory/supplier-credits/${credit.id}` };
   }
 
@@ -306,7 +306,7 @@ export async function resolveEntrySource(
     const credit = use?.credit;
     if (!credit || credit.orgId !== orgId) return none;
     const record = `Supplier credit ${credit.creditNumber}`;
-    if (!canSeeBranch(viewer, credit.branchId) || !can.manageInventory(viewer)) return { label, record, href: null };
+    if (!canSeeBranch(viewer, credit.branchId) || !can.manageBuying(viewer)) return { label, record, href: null };
     return { label, record, href: `/inventory/supplier-credits/${credit.id}` };
   }
 

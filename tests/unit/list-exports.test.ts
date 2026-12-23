@@ -102,7 +102,7 @@ describe("the statement downloads, as written", () => {
     const get = STATEMENTS_SOURCE.slice(STATEMENTS_SOURCE.indexOf("export async function GET"));
     expect(get.indexOf("getCurrentUserRoleOptional()")).toBeGreaterThan(-1);
     expect(get.indexOf("status: 401")).toBeGreaterThan(get.indexOf("if (!user?.orgId)"));
-    const guard = get.indexOf("if (!canAccessFinanceHub(user.role) || !can.viewFinancials(user))");
+    const guard = get.indexOf("if (!canAccessFinanceHub(user) || !can.exportData(user))");
     expect(guard).toBeGreaterThan(-1);
     expect(get.indexOf("await build(")).toBeGreaterThan(guard);
     expect(get).toContain("const orgId = user.orgId;");

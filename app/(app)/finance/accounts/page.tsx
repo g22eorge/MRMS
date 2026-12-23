@@ -11,11 +11,10 @@ import { getCurrentUserRole } from "@/lib/session";
 
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
-import { canAccessAccountantFinance } from "@/lib/finance/routes";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 import { formatMoneyCompact } from "@/lib/currency";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
-import { can } from "@/lib/permissions";
 import { DEFAULT_COA } from "@/lib/default-coa";
 import { checkNewAccountCode, ensureCoreAccounts, JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
 import { DataTable } from "@/components/ui/DataTable";
@@ -30,6 +29,8 @@ import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { readFailed } from "@/lib/read-failed";
+import { can } from "@/lib/permissions";
+import { isSalaryAccount } from "@/lib/finance/salary-privacy";
 const ACCOUNT_TYPES: AccountType[] = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"];
 
 // Plain-English names so a non-accountant can pick the right type.
@@ -70,7 +71,7 @@ export default async function ChartOfAccountsPage({
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
   const db = orgDb(orgId);
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   // Accountant-only surface — keep non-accountant finance roles (e.g. OPS) out,
   // matching the hidden nav tab.
   if (!pageAdmits("/finance/accounts", user)) redirect("/finance");
@@ -82,7 +83,7 @@ export default async function ChartOfAccountsPage({
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
-    if (!can.viewFinancials(actor) || !canAccessAccountantFinance(actor.role)) redirect("/finance");
+    if (!canAccessFinanceHub(actor) || !canAccessAccountantFinance(actor)) redirect("/finance");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const code = fd.get("code") as string;
@@ -111,7 +112,7 @@ export default async function ChartOfAccountsPage({
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
-    if (!can.viewFinancials(actor) || !canAccessAccountantFinance(actor.role)) redirect("/finance");
+    if (!canAccessFinanceHub(actor) || !canAccessAccountantFinance(actor)) redirect("/finance");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const id = fd.get("id") as string;
@@ -128,7 +129,7 @@ export default async function ChartOfAccountsPage({
     // Both gates the page applies, repeated where the write happens: a server
     // action runs without the render guard that redirected the user away, and
     // the chart of accounts is the shape every report is built on.
-    if (!can.viewFinancials(actor) || !canAccessAccountantFinance(actor.role)) redirect("/finance");
+    if (!canAccessFinanceHub(actor) || !canAccessAccountantFinance(actor)) redirect("/finance");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const id = fd.get("id") as string;
@@ -181,7 +182,7 @@ export default async function ChartOfAccountsPage({
   const thisMonthStart = startOfMonthIn(now, tz);
   const thisMonthEnd = endOfMonthIn(now, tz);
 
-  const [accounts, allTimeLines, thisMonthLines] = await Promise.all([
+  const [allAccounts, allTimeLines, thisMonthLines] = await Promise.all([
     db.chartOfAccount.findMany({
       where: {},
       orderBy: [{ type: "asc" }, { code: "asc" }],
@@ -207,6 +208,9 @@ export default async function ChartOfAccountsPage({
       _sum: { debit: true, credit: true },
     }),
   ]);
+
+  // Salary accounts, and what is in them, are for those who may see salaries.
+  const accounts = can.viewSalaries(user) ? allAccounts : allAccounts.filter((a) => !isSalaryAccount(a));
 
   // Aggregate balance per account (all time)
   const balanceMap = new Map<string, number>();

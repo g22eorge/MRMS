@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { can } from "@/lib/permissions";
 import { canOpenPage } from "@/lib/nav/page-access";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 import { hrefModuleAllowed } from "@/lib/nav/href-module";
 import { routeShortLabel as sl } from "@/lib/nav/registry";
 import type { Role } from "@prisma/client";
@@ -121,7 +122,7 @@ function getPrimaryItems(role: Role, permissions: string[], mods?: Set<string>):
   const work = !ok(ITEMS.jobs.href) && canOpenPage(ITEMS.pos.href, perm) ? ITEMS.pos : ITEMS.jobs;
   // ADMIN / OPS / MANAGER get a 4-tab premium bar: Home | Jobs | Invoices | Reports
   if (["ADMIN", "OPS", "MANAGER"].includes(role)) {
-    return [ITEMS.dashboard, work, ITEMS.invoiceDocs, ITEMS.reports].filter((i) => ok(i.href));
+    return [ITEMS.dashboard, work, ITEMS.invoiceDocs, ...(can.viewAccountsSummary(perm) ? [ITEMS.reports] : [])].filter((i) => ok(i.href));
   }
   return [ITEMS.dashboard, ITEMS.intake, work].filter((i) => ok(i.href));
 }
@@ -144,24 +145,24 @@ function getMoreGroups(role: Role, permissions: string[], mods?: Set<string>): N
       case ITEMS.invoiceDocs.href:
       case ITEMS.receipts.href:
       case ITEMS.creditNotes.href:
-      case ITEMS.refunds.href:
-      case ITEMS.expenses.href:
-      case ITEMS.recurring.href:
-      case ITEMS.recurringExpenses.href: return can.viewFinancials(perm);
+      case ITEMS.refunds.href:        return can.viewFinancials(perm);
+      case ITEMS.expenses.href:       return can.recordExpenses(perm);
       case ITEMS.quotations.href:     return can.viewFinancials(perm) || role === "TECHNICIAN_INTERNAL";
       case ITEMS.jobCards.href:       return can.generateJobCards(perm);
       case ITEMS.deliveryNotes.href:  return can.viewFinancials(perm) || ["OPS","FRONT_DESK","ADMIN"].includes(role);
-      case ITEMS.taxRates.href:       return ["ADMIN","MANAGER"].includes(role);
+      case ITEMS.taxRates.href:       return ["ADMIN","MANAGER"].includes(role) && canAccessFinanceHub(perm);
+      case ITEMS.recurring.href:
+      case ITEMS.recurringExpenses.href:
       case ITEMS.financeHome.href:
       case ITEMS.bank.href:
-      case ITEMS.finReports.href:      return can.viewFinancials(perm);
+      case ITEMS.finReports.href:      return canAccessFinanceHub(perm);
       case ITEMS.accounts.href:
-      case ITEMS.journal.href:         return can.viewFinancials(perm) && ["ADMIN","MANAGER","FINANCE"].includes(role);
+      case ITEMS.journal.href:         return canAccessAccountantFinance(perm);
       case ITEMS.docTemplates.href:    return ["ADMIN","MANAGER","OPS"].includes(role);
       case ITEMS.service.href:         return ["ADMIN","MANAGER","TECH_MANAGER","OPS","FRONT_DESK"].includes(role);
       case ITEMS.warranty.href:        return can.approveWork(perm);
       case ITEMS.payoutFollowups.href:
-      case ITEMS.payables.href:         return can.reviewExternalBills(perm) || can.approveInvoices(perm);
+      case ITEMS.payables.href:         return canOpenPage(href, perm);
       // Inventory page guard: ADMIN, MANAGER, TECH_MANAGER, OPS, TECHNICIAN_INTERNAL
       case ITEMS.inventory.href:      return ["ADMIN","OPS","TECHNICIAN_INTERNAL","MANAGER","TECH_MANAGER"].includes(role);
       case ITEMS.sales.href:          return can.createLeads(perm);

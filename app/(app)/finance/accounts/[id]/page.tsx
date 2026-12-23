@@ -2,14 +2,13 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { docNo } from "@/lib/document-number-display";
 import { recordId } from "@/lib/routing/record-ref";
 import Link from "next/link";
-import { canAccessAccountantFinance } from "@/lib/finance/routes";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
 
 import { prisma } from "@/lib/prisma";
 import { orgDb } from "@/lib/db";
 import { formatMoney } from "@/lib/currency";
-import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
@@ -17,6 +16,8 @@ import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
 import { parsePeriodInt } from "@/lib/date-eat";
 import { isSystemEntryReference, JOURNAL_IN_BOOKS } from "@/lib/accounting/post";
 import { readFailed } from "@/lib/read-failed";
+import { can } from "@/lib/permissions";
+import { HIDDEN_COST, hiddenSalaryEntryIds, isSalaryAccount } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -57,9 +58,9 @@ export default async function AccountLedgerPage({
 }) {
   const { user } = await getCurrentUserRole();
   const db = orgDb(user.orgId);
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   // Same rule as the accounts list this page is opened from.
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
 
   const { id: ref } = await params;
   const id = await recordId("account", ref, user.orgId);
@@ -73,7 +74,7 @@ export default async function AccountLedgerPage({
     where: { id },
     include: { parent: { select: { code: true, name: true } } },
   });
-  if (!account) notFound();
+  if (!account || (isSalaryAccount(account) && !can.viewSalaries(user))) notFound();
 
   // Date filter
   const dateFilter =
@@ -148,7 +149,14 @@ export default async function AccountLedgerPage({
     : 0;
 
   // Build rows with running balance
-  const rows = lines.reduce<Array<(typeof lines)[number] & { net: number; runningBalance: number }>>((acc, l) => {
+  const hiddenEntries = new Set(user.orgId ? await hiddenSalaryEntryIds(user, user.orgId) : []);
+  const shownLines = lines.map((l) =>
+    // The amount stays, so the balance still agrees; no entry number, so nothing to open.
+    hiddenEntries.has(l.journalEntry.id)
+      ? { ...l, description: null, journalEntry: { id: "", entryNumber: "", date: l.journalEntry.date, description: HIDDEN_COST, reference: null } }
+      : l,
+  );
+  const rows = shownLines.reduce<Array<(typeof shownLines)[number] & { net: number; runningBalance: number }>>((acc, l) => {
     const previous = acc.at(-1)?.runningBalance ?? openingBalance;
     const net = isDebitNormal ? l.debit - l.credit : l.credit - l.debit;
     acc.push({
@@ -215,7 +223,7 @@ export default async function AccountLedgerPage({
     .slice(-6)
     .reverse()
     .map((r) => ({
-      label: `${docNo(r.journalEntry.entryNumber)}, ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
+      label: `${r.journalEntry.id ? docNo(r.journalEntry.entryNumber) : HIDDEN_COST}, ${r.net < 0 ? "−" : "+"}${formatMoney(Math.abs(r.net), currency)}`,
       at: new Date(r.journalEntry.date).toLocaleDateString("en-UG", {
         day: "numeric",
         month: "short",
@@ -233,6 +241,8 @@ export default async function AccountLedgerPage({
         });
   // Each entry number opens that journal entry's own page.
   const entryHref = (entryId: string) => `/finance/journal/${entryId}`;
+  const entryLink = (entry: { id: string; entryNumber: string }, className: string) =>
+    entry.id ? <Link href={entryHref(entry.id)} className={className}>{docNo(entry.entryNumber)}</Link> : null;
   const signed = (amount: number) => `${amount < 0 ? "−" : ""}${formatMoney(Math.abs(amount), currency)}`;
 
   return (
@@ -298,11 +308,7 @@ export default async function AccountLedgerPage({
                   headerClassName: "hidden 2xl:table-cell",
                   className: "hidden 2xl:table-cell",
                   cell: (row) =>
-                    !row.journalEntry ? null : (
-                      <Link href={entryHref(row.journalEntry.id)} className="mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline">
-                        {docNo(row.journalEntry.entryNumber)}
-                      </Link>
-                    ),
+                    !row.journalEntry ? null : entryLink(row.journalEntry, "mono font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline"),
                 },
                 {
                   key: "description",
@@ -314,10 +320,8 @@ export default async function AccountLedgerPage({
                       <>
                         <p className="font-medium text-[var(--ink)]">{row.journalEntry.description}</p>
                         <p className="text-[0.75rem] text-[var(--ink-muted)] 2xl:hidden">
-                          {rowDate(row)},{" "}
-                          <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)] hover:underline">
-                            {docNo(row.journalEntry.entryNumber)}
-                          </Link>
+                          {rowDate(row)}{row.journalEntry.id ? ", " : ""}
+                          {entryLink(row.journalEntry, "mono hover:text-[var(--accent)] hover:underline")}
                         </p>
                         {row.journalEntry.reference && !isSystemEntryReference(row.journalEntry.reference) && (
                           <p className="text-[0.75rem] text-[var(--ink-muted)]">{row.journalEntry.reference}</p>
@@ -414,10 +418,8 @@ export default async function AccountLedgerPage({
                     </div>
                     <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.75rem] text-[var(--ink-muted)]">
                       <p className="min-w-0 [overflow-wrap:anywhere]">
-                        {rowDate(row)},{" "}
-                        <Link href={entryHref(row.journalEntry.id)} className="mono hover:text-[var(--accent)]">
-                          {docNo(row.journalEntry.entryNumber)}
-                        </Link>
+                        {rowDate(row)}{row.journalEntry.id ? ", " : ""}
+                        {entryLink(row.journalEntry, "mono hover:text-[var(--accent)]")}
                       </p>
                       <p className={`shrink-0 tabular-nums ${row.runningBalance >= 0 ? "" : "text-red-600 dark:text-red-400"}`}>
                         Balance {signed(row.runningBalance)}

@@ -180,6 +180,8 @@ export async function deletePurchaseRequestAction(formData: FormData): Promise<v
 
 export async function convertPurchaseRequestToPoAction(formData: FormData): Promise<void> {
   const { orgId, org, user } = await requireInventoryManager();
+  // An order shows what things cost, so making one takes the right to see that.
+  if (!can.manageBuying(user)) redirect("/inventory/purchase-requests");
   const id = String(formData.get("id") ?? "").trim();
   const supplierId = String(formData.get("supplierId") ?? "").trim();
   const reference = String(formData.get("reference") ?? "").trim() || null;

@@ -1,4 +1,5 @@
 
+import { can } from "@/lib/permissions";
 import { canFollow } from "@/lib/nav/page-guards";
 import { loadOrgZone } from "@/lib/org-zone";
 import { endOfMonthIn, startOfMonthIn } from "@/lib/date-ranges";
@@ -12,7 +13,7 @@ import { orgDb } from "@/lib/db";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { RowActionsMenu, MenuActionLink, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { AddBankAccountDialog, AddBankTransactionDialog } from "./BankDialogs";
 import { StatCards } from "@/components/ui/StatCards";
@@ -30,6 +31,7 @@ export const dynamic = "force-dynamic";
 import { eatDateKey } from "@/lib/date-eat";
 import { loadCashLedgerBalances } from "@/lib/finance/statement-figures";
 import { readFailed } from "@/lib/read-failed";
+import { maskSalaryBankLines } from "@/lib/finance/salary-privacy";
 
 const AUTOMATIC_ACCOUNT_NOTE =
   "Updated automatically from payments, expenses and the journal.";
@@ -49,7 +51,7 @@ export default async function BankPage({
   if (!user.orgId) redirect("/dashboard");
   const orgId = user.orgId;
   const db = orgDb(orgId);
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   const selectedAccountId = sp.account ?? null;
@@ -79,7 +81,7 @@ export default async function BankPage({
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.
-    if (!can.viewFinancials(actor)) redirect("/dashboard");
+    if (!canAccessFinanceHub(actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const name = fd.get("name") as string;
@@ -102,7 +104,7 @@ export default async function BankPage({
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.
-    if (!can.viewFinancials(actor)) redirect("/dashboard");
+    if (!canAccessFinanceHub(actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const bankAccountId = fd.get("bankAccountId") as string;
@@ -140,7 +142,7 @@ export default async function BankPage({
     "use server";
     const { user, org } = await requireOrgSession();
     await assertModule(user.orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
     const id = fd.get("id") as string;
     if (!user.orgId) return;
@@ -162,7 +164,7 @@ export default async function BankPage({
     // The page redirects anyone without viewFinancials, but a server action is
     // invocable on its own and the render guard never runs for it. Bank
     // accounts, transactions and reconciliation are the ledger's cash side.
-    if (!can.viewFinancials(actor)) redirect("/dashboard");
+    if (!canAccessFinanceHub(actor)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     const db = orgDb(user.orgId);
     const id = fd.get("id") as string;
@@ -207,10 +209,10 @@ export default async function BankPage({
     : bankAccounts[0];
 
   const allTransactions = activeAccount
-    ? await prisma.bankTransaction.findMany({
+    ? await maskSalaryBankLines(user, orgId, await prisma.bankTransaction.findMany({
         where: { bankAccountId: activeAccount.id },
         orderBy: { date: "asc" },
-      })
+      }))
     : [];
 
   // Apply search + period filter
@@ -304,12 +306,12 @@ export default async function BankPage({
     <>
       <AddBankAccountDialog action={createBankAccount} currency={currency} triggerClassName={quietButton} />
       <RowActionsMenu label="Account actions">
-        <MenuActionLink
+        {can.exportData(user) ? <MenuActionLink
           href={`/api/lists/export?${new URLSearchParams({ type: "bank-transactions", account: activeAccount.id, ...(txperiod ? { txperiod } : {}), ...(q ? { q } : {}) }).toString()}`}
           icon="download"
         >
           Export these transactions
-        </MenuActionLink>
+        </MenuActionLink> : null}
         {canFollow("/finance/accounts", user) ? <MenuActionLink href="/finance/accounts" icon="open">Ledger accounts</MenuActionLink> : null}
         {activeAccount.ledgerCode ? null : (
           <MenuDestructiveRow>

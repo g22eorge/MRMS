@@ -271,7 +271,7 @@ const PAGES: PageCheck[] = [
     path: "app/(app)/finance/expenses/page.tsx",
     url: "/finance/expenses",
     exports: [/type=expenses&month=\$\{exportPeriod\.month\}\$\{branchQuery\(branchView\)\}/],
-    keepsOwnLimit: [/tx\.expense\.updateMany\(\{ where: \{ id: expenseId, orgId, \.\.\.branchWhere\(user\) \}/, /where: \{ id: editId, orgId: user\.orgId \?\? "", \.\.\.branchWhere\(user\) \}/],
+    keepsOwnLimit: [/tx\.expense\.updateMany\(\{ where: \{ id: expenseId, orgId, \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\) \}/, /where: \{ id: editId, orgId: user\.orgId \?\? "", \.\.\.branchWhere\(user\), \.\.\.expenseScope\(user\) \}/],
   },
   {
     path: "app/(app)/payables/page.tsx",
@@ -385,6 +385,6 @@ describe("the actions behind those lists keep the person's own limit", () => {
     expect(form.slice(0, 400)).toMatch(/name="branch" value=\{branchView\.picked\}/);
     const action = readFileSync("app/(app)/payout-followups/actions.ts", "utf8");
     expect(action).toMatch(/bulkPayBranch\(orgId, user, String\(formData\.get\("branch"\)/);
-    expect(action).toMatch(/bulkPayTargets\(orgId, branch, bucket\)/);
+    expect(action).toMatch(/bulkPayTargets\(orgId, branch, bucket, undefined, expenseScope\(user\)\)/);
   });
 });

@@ -66,9 +66,9 @@ const CATEGORY_ORDER = [
   "Adjustments",
 ];
 
-function groupedTemplates() {
+function groupedTemplates(offered: readonly JournalTemplate[]) {
   const map = new Map<string, JournalTemplate[]>();
-  for (const t of JOURNAL_TEMPLATES) {
+  for (const t of offered) {
     const arr = map.get(t.category) ?? [];
     arr.push(t);
     map.set(t.category, arr);
@@ -82,6 +82,8 @@ function groupedTemplates() {
 
 type Props = {
   accounts: Account[];
+  /** Whether to offer the ready-made salaries entry. */
+  salaries: boolean;
   /** Server action – returns { ok: true } on success or { error: string } on failure. */
   createEntry: (fd: FormData) => Promise<{ ok?: boolean; error?: string } | undefined | void>;
   /** Called after a confirmed save, so a dialog holding the form can close. */
@@ -97,7 +99,8 @@ const cellInputClass =
   "rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 const star = <span className="text-red-600 dark:text-red-400">*</span>;
 
-export function NewJournalEntryForm({ accounts, createEntry, onSaved, onCancel }: Props) {
+export function NewJournalEntryForm({ accounts, salaries, createEntry, onSaved, onCancel }: Props) {
+  const offered = salaries ? JOURNAL_TEMPLATES : JOURNAL_TEMPLATES.filter((t) => t.id !== "salaries");
   const [showPicker, setShowPicker]   = useState(false);
   const [activeId,   setActiveId]     = useState<string | null>(null);
   const [description, setDescription] = useState("");
@@ -171,7 +174,7 @@ export function NewJournalEntryForm({ accounts, createEntry, onSaved, onCancel }
   // ── Active template label ─────────────────────────────────────────────
 
   const activeTpl = activeId ? JOURNAL_TEMPLATES.find((t) => t.id === activeId) : null;
-  const groups = groupedTemplates();
+  const groups = groupedTemplates(offered);
 
   const accountPicker = (line: Line, i: number, className: string) => (
     <select
@@ -223,7 +226,7 @@ export function NewJournalEntryForm({ accounts, createEntry, onSaved, onCancel }
             onClick={() => setShowPicker((v) => !v)}
             className="rounded-[10px] border border-[var(--line)] px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
           >
-            {showPicker ? "Hide ready-made entries" : `Start from a ready-made entry (${JOURNAL_TEMPLATES.length})`}
+            {showPicker ? "Hide ready-made entries" : `Start from a ready-made entry (${offered.length})`}
           </button>
 
           {activeTpl && (

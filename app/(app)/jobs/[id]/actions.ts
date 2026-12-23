@@ -418,7 +418,9 @@ export async function updateJobAction(formData: FormData) {
       if (jobBillBelowCost({ clientBill: finalBill, externalTechFee: fee, externalTechBill: submitted })) {
         const cost = typeof fee === "number" && fee > 0 ? fee : submitted;
         return {
-          error: `Cannot complete job below cost. The bill of ${finalBill.toLocaleString()} is under the technician cost of ${Number(cost).toLocaleString()}.`,
+          error: can.viewCosts(permissionUser)
+            ? `Cannot complete job below cost. The bill of ${finalBill.toLocaleString()} is under the technician cost of ${Number(cost).toLocaleString()}.`
+            : `Cannot complete this job: the bill of ${finalBill.toLocaleString()} is below what the work cost.`,
         };
       }
     }
@@ -451,6 +453,9 @@ export async function updateJobAction(formData: FormData) {
 
   // Lock once invoiced (owner 2026-12-08): an issued invoice fixes the bill
   // and its VAT.
+  if (typeof payload.clientBill === "number" && payload.clientBill < Number(existing.clientBill ?? 0) - 0.005 && !can.changePrices(user)) {
+    return { error: "You are not allowed to lower a price." };
+  }
   const billChanging =
     (typeof payload.clientBill === "number" && payload.clientBill !== existing.clientBill) ||
     (user.role === "ADMIN" && payload.vatApplicable !== undefined && (payload.vatApplicable === "true") !== existing.vatApplicable);
@@ -850,6 +855,10 @@ export async function recordClientPaymentAction(formData: FormData) {
     return { error: "Set client bill before recording payment" };
   }
 
+  if (payload.kind === "REFUND" && !can.undoSales(user)) return { error: "You are not allowed to give refunds." };
+  // An adjustment settles the bill with no money in, which is a discount.
+  if (payload.kind === "ADJUSTMENT" && !can.changePrices(user)) return { error: "You are not allowed to give a discount." };
+
   const rawMethod = String(payload.method ?? "CASH").trim();
   const safeMethod: PaymentMethod = (Object.values(PaymentMethod) as string[]).includes(rawMethod)
     ? (rawMethod as PaymentMethod)
@@ -1114,7 +1123,9 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
 
   // The agreed cost is the job's technician cost (owner 2026-12-08): payouts,
   // the margin and Payables read it from the job. Locked once paid.
-  const agreedCost = typeof payload.agreedRepairCost === "number" ? payload.agreedRepairCost : undefined;
+  // Someone who may not see costs has no box for them, and must not clear them.
+  const seesCosts = can.viewCosts(permissionUser);
+  const agreedCost = seesCosts && typeof payload.agreedRepairCost === "number" ? payload.agreedRepairCost : undefined;
   const agreedCostChanging = agreedCost !== undefined && agreedCost !== existing.externalTechFee;
   if (agreedCostChanging && (await techCostLocked(prisma, orgId, existing.id))) {
     return { error: TECH_COST_LOCKED_MESSAGE };
@@ -1152,8 +1163,10 @@ export async function updateOneTimeExternalAssignmentAction(formData: FormData) 
     technicianName: payload.technicianName.trim(),
     phone: payload.phone.trim(),
     specialization: sanitizeOptionalText(payload.specialization) || null,
-    agreedRepairCost: typeof payload.agreedRepairCost === "number" ? payload.agreedRepairCost : null,
-    expectedPartsCost: typeof payload.expectedPartsCost === "number" ? payload.expectedPartsCost : null,
+    ...(seesCosts ? {
+      agreedRepairCost: typeof payload.agreedRepairCost === "number" ? payload.agreedRepairCost : null,
+      expectedPartsCost: typeof payload.expectedPartsCost === "number" ? payload.expectedPartsCost : null,
+    } : {}),
     partsNotes: sanitizeOptionalText(payload.partsNotes) || null,
     assignedAt,
     expectedReturnAt,

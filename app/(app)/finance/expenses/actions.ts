@@ -8,6 +8,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { withBranchParam } from "@/lib/branches/keep-branch";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { deleteUnpaidExpense, voidExpense } from "@/lib/finance/expense-books";
+import { expenseScope } from "@/lib/finance/expense-scope";
 import { assertModule } from "@/lib/module-access";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { requireOrgSession } from "@/lib/org-context";
@@ -100,7 +101,7 @@ export async function removeExpenseFileAction(formData: FormData) {
   const fileId = String(formData.get("fileId") ?? "").trim();
   if (!fileId) return;
   const file = await prisma.expenseFile.findFirst({
-    where: { id: fileId, orgId, expense: { orgId, ...branchWhere(user) } },
+    where: { id: fileId, orgId, expense: { orgId, ...branchWhere(user), ...expenseScope(user) } },
     select: { id: true, fileName: true, storageKey: true, url: true, expense: { select: { id: true, expenseNumber: true } } },
   });
   if (!file) return;

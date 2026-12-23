@@ -6,7 +6,7 @@ import type { ExpenseCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
@@ -25,6 +25,7 @@ import {
   type RecurringFrequency,
 } from "@/lib/commercial/recurring-schedule";
 import { readFailed } from "@/lib/read-failed";
+import { can, type PermissionUser } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,10 @@ const FREQ_LABELS: Record<RecurringFrequency, string> = {
 const fmt = (d: Date | null) =>
   d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
 
+const categoriesFor = (user: PermissionUser) => CATEGORIES.filter((c) => c !== "SALARIES" || can.viewSalaries(user));
+/** Repeating salaries are for those who may see salaries (ADR-016). */
+const salaryScope = (user: PermissionUser) => (can.viewSalaries(user) ? {} : { NOT: { category: "SALARIES" as const } });
+
 export default async function RecurringExpensesPage({
   searchParams,
 }: {
@@ -52,14 +57,14 @@ export default async function RecurringExpensesPage({
   const sp = await searchParams;
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "INVOICING");
-  if (!can.viewFinancials(user)) redirect("/dashboard");
-  const canWrite = can.viewFinancials(user);
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
+  const canWrite = canAccessFinanceHub(user);
   const currency = org.baseCurrency ?? "UGX";
 
   const [templates, suppliers] = await Promise.all([
     // Staff limited to a branch see and change only its schedules (finding 69).
     prisma.recurringExpense.findMany({
-      where: { orgId, ...branchWhere(user) },
+      where: { orgId, ...branchWhere(user), ...salaryScope(user) },
       include: { supplier: { select: { id: true, name: true } } },
       orderBy: [{ isActive: "desc" }, { nextDueAt: "asc" }],
     }).catch(readFailed("(app)/finance/recurring-expenses/page.tsx", [])),
@@ -70,7 +75,7 @@ export default async function RecurringExpensesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const fail = (message: string): never =>
@@ -85,6 +90,7 @@ export default async function RecurringExpensesPage({
     const autoIssue = formData.get("autoIssue") === "on";
     const notes = String(formData.get("notes") ?? "").trim() || null;
 
+    if (categoryRaw === "SALARIES" && !can.viewSalaries(user)) fail("Ask an administrator to let you record salaries.");
     if (!description) fail("Give the schedule a description (e.g. Shop rent).");
     if (!Number.isFinite(amount) || amount <= 0) fail("Enter an amount greater than zero.");
     const frequency = isRecurringFrequency(freqRaw) ? freqRaw : fail("Pick a valid frequency.");
@@ -100,7 +106,7 @@ export default async function RecurringExpensesPage({
         orgId,
         branchId: await branchForNewRecord(prisma, orgId, user),
         description,
-        category: (CATEGORIES as readonly string[]).includes(categoryRaw) ? (categoryRaw as ExpenseCategory) : "OTHER",
+        category: (categoriesFor(user) as readonly string[]).includes(categoryRaw) ? (categoryRaw as ExpenseCategory) : "OTHER",
         amount,
         currency: org.baseCurrency ?? "UGX",
         supplierId,
@@ -129,12 +135,12 @@ export default async function RecurringExpensesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
-    const template = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true, isActive: true } });
+    const template = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user), ...salaryScope(user) }, select: { id: true, isActive: true } });
     if (!template) return;
     await prisma.recurringExpense.updateMany({
       where: { id, orgId },
@@ -153,7 +159,7 @@ export default async function RecurringExpensesPage({
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
     // Issued expenses stay on the books — only the schedule goes away.
-    await prisma.recurringExpense.deleteMany({ where: { id, orgId, ...branchWhere(user) } });
+    await prisma.recurringExpense.deleteMany({ where: { id, orgId, ...branchWhere(user), ...salaryScope(user) } });
     revalidatePath("/finance/recurring-expenses");
   }
 
@@ -161,12 +167,12 @@ export default async function RecurringExpensesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const id = String(formData.get("id") ?? "").trim();
     if (!id) return;
-    const mine = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user) }, select: { id: true } });
+    const mine = await prisma.recurringExpense.findFirst({ where: { id, orgId, ...branchWhere(user), ...salaryScope(user) }, select: { id: true } });
     if (!mine) return;
     const result = await issueRecurringExpense(orgId, id, user.id, undefined, user);
     if (!result.issued && result.reason === "not-due") {
@@ -247,7 +253,7 @@ export default async function RecurringExpensesPage({
         action={createTemplateAction}
         currency={currency}
         frequencies={RECURRING_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
-        categories={CATEGORIES.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))}
+        categories={categoriesFor(user).map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))}
         suppliers={suppliers}
         error={sp.error}
         triggerClassName={triggerClassName}

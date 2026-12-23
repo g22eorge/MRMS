@@ -11,7 +11,7 @@ import { can } from "@/lib/permissions";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { StatCards } from "@/components/ui/StatCards";
 import { RowActionsMenu, MenuSection, MenuActionButton } from "@/components/shared/RowActionsMenu";
@@ -215,7 +215,7 @@ export default async function StockTransfersPage({
 
   return (
     <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
+      topBar={<HubTabs items={inventoryTabs(user)} />}
       filters={
         <>
           {created ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Transfer saved. It is waiting for approval.</div> : null}

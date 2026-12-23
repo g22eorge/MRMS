@@ -1,3 +1,4 @@
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { shortId } from "@/lib/routing/short-ref";
 import { loadOrgZone } from "@/lib/org-zone";
 import { startOfMonthIn } from "@/lib/date-ranges";
@@ -16,7 +17,7 @@ import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
 import { isUnknownSupplier, needsDetailsWhere } from "@/lib/inventory/purchase-details";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuSection, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import {PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder} from "@/lib/pagination";
@@ -58,7 +59,7 @@ export default async function PurchaseOrdersPage({
   const { user } = await getCurrentUserRole();
   const orgId = user.orgId;
   if (!orgId) redirect("/login");
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!pageAdmits("/inventory/purchase-orders", user)) redirect("/inventory");
 
   const params = await searchParams;
   const page = parsePage(params.page);
@@ -221,14 +222,14 @@ export default async function PurchaseOrdersPage({
   // The second way to start: goods bought and already in hand.
   const otherLinks = (
     <>
-      <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-orders", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link>
+      {can.exportMoney(user) ? <Link prefetch={false} href={`/api/procurement/export?${new URLSearchParams({ type: "purchase-orders", ...(q ? { q } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`} className={quietButton}>Export</Link> : null}
       <Link href="/inventory/purchase-orders/new?fast=1" className={quietButton}>Record a purchase already received</Link>
     </>
   );
 
   return (
     <section className="space-y-4 pb-24 lg:pb-8">
-      <HubTabs items={INVENTORY_TABS} />
+      <HubTabs items={inventoryTabs(user)} />
 
       {branchView.showPicker ? (
         <div className="flex justify-end max-sm:justify-stretch">

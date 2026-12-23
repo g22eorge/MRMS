@@ -1,6 +1,8 @@
 // Finance hub navigation — mirrors lib/documents/routes.ts so every finance page
 // shares one tabbed shell instead of feeling like separate modules.
 
+import { can } from "@/lib/permissions";
+
 export const FINANCE_ROUTES = {
   home: "/finance",
   reports: "/finance/reports",
@@ -45,16 +47,26 @@ export const FINANCE_NAV: Array<{ key: FinanceNavKey; href: string; label: strin
   { key: "check", href: FINANCE_ROUTES.check, label: "Books check", roles: ACCOUNTANT_ROLES },
 ];
 
-/** Tabs visible in the finance hub for a role (each page still enforces its own perms). */
-export function financeNavForRole(role: string) {
-  return FINANCE_NAV.filter((item) => item.roles.includes(role));
+type FinanceUser = Parameters<typeof can.viewFinancials>[0];
+
+/**
+ * Tabs visible in the finance hub for a person (each page still enforces its
+ * own rule). Someone whose financials are hidden, or who only enters their own
+ * expenses, has the Expenses tab and nothing else (ADR-016).
+ */
+export function financeNavFor(user: FinanceUser) {
+  return FINANCE_NAV.filter((item) =>
+    item.key === "expenses"
+      ? can.recordExpenses(user)
+      : can.viewBusinessMoney(user) && item.roles.includes(user.role));
 }
 
-export function canAccessFinanceHub(role: string) {
-  return financeNavForRole(role).length > 0;
+/** The finance pages other than Expenses, which has a rule of its own. */
+export function canAccessFinanceHub(user: FinanceUser) {
+  return can.viewBusinessMoney(user) && (EVERYDAY_FINANCE_ROLES as readonly string[]).includes(user.role);
 }
 
 /** Accountant-only finance surfaces (chart of accounts, raw journal). */
-export function canAccessAccountantFinance(role: string) {
-  return (ACCOUNTANT_ROLES as readonly string[]).includes(role);
+export function canAccessAccountantFinance(user: FinanceUser) {
+  return can.viewBusinessMoney(user) && (ACCOUNTANT_ROLES as readonly string[]).includes(user.role);
 }

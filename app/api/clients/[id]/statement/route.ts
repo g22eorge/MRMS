@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   const { user, orgId, org } = await requireOrgSession();
 
   // Statements are financial data: same gate as the client page's statement panel.
-  if (!can.viewFinancials(user)) {
+  if (!can.viewFinancials(user) || !can.exportMoney(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

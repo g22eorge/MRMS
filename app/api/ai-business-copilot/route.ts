@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
   const figures = await buildBusinessDataPack(user.orgId, now, branchWhere(user));
   const details = await loadBusinessDetail({
     orgId: user.orgId, baseCurrency: figures.currency, now, branchId: branchWhere(user).branchId, modules: await getOrgModules(user.orgId),
+    salaries: can.viewSalaries(user),
   });
   const dataPack = { ...figures, details };
   await ensureDefaultAiKnowledge();

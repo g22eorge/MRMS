@@ -108,7 +108,7 @@ export default async function WarrantyClaimsPage({
       : "90d";
 
   const [cost, claims, total, counts] = await Promise.all([
-    warrantyCostSummary(orgId, costPeriod, undefined, branchView.where.branchId),
+    can.viewTotals(user) ? warrantyCostSummary(orgId, costPeriod, undefined, branchView.where.branchId) : Promise.resolve(null),
     prisma.warrantyClaim.findMany({
       where,
       // Oldest first while open — the one waiting longest needs attention
@@ -187,7 +187,7 @@ export default async function WarrantyClaimsPage({
       ) : branchView.showLimitNote && branchView.branchName ? (
         <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
-      <section aria-label="Cost of honouring claims" className={cardClass}>
+      {cost ? <section aria-label="Cost of honouring claims" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[var(--line)] px-4">
           <p className="py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]">Cost of honouring claims</p>
           <nav aria-label="Period" className="flex items-center gap-x-0.5 overflow-x-auto [scrollbar-width:none]">
@@ -243,7 +243,7 @@ export default async function WarrantyClaimsPage({
             </p>
           </div>
         )}
-      </section>
+      </section> : null}
 
       {/* Claims are raised from a repair, so there is no New button here. */}
       <DocListToolbar

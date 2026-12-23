@@ -22,12 +22,14 @@ export async function OpsDashboard({
   filters,
   branch = {},
   pickedBranch = null,
+  money = true,
 }: {
   orgId: string;
   period: "month" | "year";
   filters: PeriodFilters;
   branch?: BranchScope;
   pickedBranch?: string | null;
+  money?: boolean;
 }) {
   // A trade (lib/trades) speaks of its jobs, not of repairs.
   const tradeJobs = (await loadOrgTrade(orgId)).stages !== null;
@@ -60,7 +62,7 @@ export async function OpsDashboard({
         status: { in: ["IN_REPAIR", "READY_FOR_PICKUP", "AWAITING_APPROVAL"] },
       },
     }),
-    prisma.job.findMany({
+    !money ? Promise.resolve([]) : prisma.job.findMany({
       where: {
         orgId,
         ...branch,
@@ -71,7 +73,7 @@ export async function OpsDashboard({
       select: { id: true, externalTechFee: true, externalTechBill: true },
       take: 200,
     }),
-    loadRepairRevenueTrend(trendMonths, orgId, branch),
+    money ? loadRepairRevenueTrend(trendMonths, orgId, branch) : Promise.resolve([]),
   ]);
 
   const monthRevenue = completedThisMonth._sum.clientBill ?? 0;
@@ -100,11 +102,11 @@ export async function OpsDashboard({
 
       <DashboardHero
         title="Operations Overview"
-        summary={`${completedThisMonth._count} completed · ${pendingBilling} pending billing · repair value ${formatMoneyCompact(monthRevenue, currency)} · payouts ${formatMoneyCompact(payoutOutstanding, currency)}`}
+        summary={`${completedThisMonth._count} completed · ${pendingBilling} pending billing${money ? ` · repair value ${formatMoneyCompact(monthRevenue, currency)} · payouts ${formatMoneyCompact(payoutOutstanding, currency)}` : ""}`}
         primaryHref={keepBranchLink("/jobs", branch)}
         primaryLabel={routeLabel("/jobs")}
-        secondaryHref={reportHref}
-        secondaryLabel="Reports"
+        secondaryHref={money ? reportHref : "/clients"}
+        secondaryLabel={money ? "Reports" : routeLabel("/clients")}
         icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>}
       />
 
@@ -122,7 +124,7 @@ export async function OpsDashboard({
             </Link>
           </div>
         </section>
-        <section className="dc-card px-3 py-2.5">
+        {money ? <section className="dc-card px-3 py-2.5">
           <p className="text-[0.8125rem] font-bold tracking-[-0.01em] text-[var(--dc-ink)]">Cash Exposure</p>
           <div className="mt-3 space-y-2">
             <div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm">
@@ -135,10 +137,10 @@ export async function OpsDashboard({
             </div>
             <Link href={reportHref} className="mt-1 inline-flex text-xs font-semibold text-[var(--accent)] hover:underline">Open detailed finance reports</Link>
           </div>
-        </section>
+        </section> : null}
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} />
+      {money ? <RevenueMarginTrendSection trendMonths={trendMonths} revenueTrend={revenueTrend} currency={currency} label={tradeJobs ? "Job value & margin (jobs finished)" : "Repair value & margin (repairs finished)"} emptyMessage={tradeJobs ? "No finished jobs yet for this period." : "No completed repair jobs yet for this period."} /> : null}
 
     </div>
   );

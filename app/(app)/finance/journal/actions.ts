@@ -13,6 +13,7 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
+import { hiddenSalaryEntryIds } from "@/lib/finance/salary-privacy";
 
 /** A closed month refuses the change: say so on the page instead of a crash. */
 function booksClosedToFlash(error: unknown): never {
@@ -28,9 +29,10 @@ export async function voidJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
   await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
-  if (!canAccessAccountantFinance(_u.role)) return;
+  if (!canAccessAccountantFinance(_u)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
   const id = fd.get("id") as string;
+  if ((await hiddenSalaryEntryIds(_u, _u.orgId)).includes(id)) return;
   // A posted entry is voided with a reversing entry, and an entry written
   // by a payment, refund, expense or payout is refused: voiding it would
   // leave that record with no ledger entry (lib/accounting/post.ts).
@@ -60,10 +62,11 @@ export async function postJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
   await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
-  if (!canAccessAccountantFinance(_u.role)) return;
+  if (!canAccessAccountantFinance(_u)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
   const _db = orgDb(_u.orgId);
   const id = fd.get("id") as string;
+  if ((await hiddenSalaryEntryIds(_u, _u.orgId)).includes(id)) return;
   const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
   if (!entry) return;
   await prisma.$transaction(async (tx) => {
@@ -93,10 +96,11 @@ export async function deleteJournalEntryAction(fd: FormData) {
   const { user: _u, org } = await requireOrgSession();
   await assertModule(_u.orgId, "INVOICING");
   if (!_u.orgId) return;
-  if (!canAccessAccountantFinance(_u.role)) return;
+  if (!canAccessAccountantFinance(_u)) return;
   assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
   const _db = orgDb(_u.orgId);
   const id = fd.get("id") as string;
+  if ((await hiddenSalaryEntryIds(_u, _u.orgId)).includes(id)) return;
   const entry = await _db.journalEntry.findFirst({ where: { id, status: "DRAFT" } });
   if (!entry) return;
   await _db.journalEntry.delete({ where: { id } });

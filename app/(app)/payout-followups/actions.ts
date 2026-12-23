@@ -23,6 +23,7 @@ import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { payRemainingTechnicianCost } from "@/lib/commercial/technician-payouts";
 import { flash, flashError } from "@/lib/flash";
 import { jobHistoryWrite } from "@/lib/audit/record";
+import { expenseScope } from "@/lib/finance/expense-scope";
 
 // ── Mark external tech payout as paid ───────────────────────────────────────
 
@@ -139,7 +140,7 @@ export async function receiveInvoicePaymentAction(formData: FormData) {
 export async function paySupplierBillAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
-  if (!(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
+  if (!can.viewCosts(user) || !(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
@@ -218,7 +219,7 @@ export async function payExpenseAction(formData: FormData) {
 
   await prisma.$transaction(async (tx) => {
     // An expense of another branch is treated as not there (ADR-012).
-    const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user) }, select: { id: true } });
+    const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user), ...expenseScope(user) }, select: { id: true } });
     if (!own) throw new Error("Expense not found.");
     await recordExpensePayment(tx, {
       orgId,
@@ -248,7 +249,7 @@ export async function payExpenseAction(formData: FormData) {
 export async function payBucketAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
-  if (!(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
+  if (!can.viewCosts(user) || !(can.approveInvoices(user) || can.runFinancialReports(user))) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
@@ -266,9 +267,9 @@ export async function payBucketAction(formData: FormData) {
   const back = `/payables?section=payables&bucket=${bucket}${keepBranch}`;
   const fail = (message: string): never => redirect(`${back}&error=${encodeURIComponent(message)}`);
 
-  // Expenses are paid only by those the Expenses page lets in.
-  const payExpenses = pageAdmits("/finance/expenses", user);
-  const targets = (await bulkPayTargets(orgId, branch, bucket)).filter((t) => t.kind !== "EXPENSE" || payExpenses);
+  // Expenses are paid only by those the Expenses page lets in and Payables shows them to.
+  const payExpenses = pageAdmits("/finance/expenses", user) && can.viewBusinessMoney(user);
+  const targets = (await bulkPayTargets(orgId, branch, bucket, undefined, expenseScope(user))).filter((t) => t.kind !== "EXPENSE" || payExpenses);
   if (targets.length === 0) fail("Nothing payable in that bucket right now.");
 
   let cleared = 0;

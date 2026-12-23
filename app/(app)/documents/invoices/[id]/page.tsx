@@ -1,3 +1,4 @@
+import { costsFor } from "@/lib/inventory/cost-privacy";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
 import { loadSalesPeople, resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { loadScreenWords } from "@/lib/trades/screen-words";
@@ -240,7 +241,7 @@ export default async function InvoiceDetailPage({
   const creditedOff = isPaid && tradeOrg && credited > 0 && owed.netPaid < total;
   const isOverdue = !isPaid && !isVoid && !!invoice.dueDate && new Date(invoice.dueDate) < new Date();
   const canSend = can.viewFinancials(user) || ["ADMIN", "OPS", "FRONT_DESK"].includes(user.role);
-  const canVoid = can.voidInvoices(user) || ["ADMIN", "OPS"].includes(user.role);
+  const canVoid = can.voidInvoices(user) || (can.undoSales(user) && ["ADMIN", "OPS"].includes(user.role));
 
   // ---- Send actions (WhatsApp / email) — work for standalone AND job-linked
   // invoices, log to the outbox, and give the user feedback via ?sent=. ----
@@ -302,7 +303,7 @@ export default async function InvoiceDetailPage({
         where: { orgId, isActive: true },
         select: { id: true, sku: true, name: true, unitCost: true, qtyOnHand: true, saleUomFactor: true, trackSerials: true },
         orderBy: { name: "asc" },
-      }))
+      }).then(costsFor(user)))
     : [];
   const takenPartIds = invoice.lines.flatMap((l) => (l.stockTakenQty > 0 && l.sourceId ? [l.sourceId] : []));
   const takenParts = new Map(
@@ -351,7 +352,7 @@ export default async function InvoiceDetailPage({
     where: { orgId: orgId },
     select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, trackSerials: true, saleUomFactor: true, qtyOnHand: true },
     orderBy: { name: "asc" },
-  }) : [];
+  }).then(costsFor(user)) : [];
   const taxRates = isEdit ? await db.taxRate.findMany({
     where: { orgId: orgId },
     select: { id: true, name: true, code: true, rate: true, isDefault: true },
@@ -434,7 +435,7 @@ export default async function InvoiceDetailPage({
   // action and the everyday ones (design review Z3c).
   const offersDeliveryNote = !isVoid && canSend;
   // Same roles as the Credit Notes screen.
-  const offersCreditNote = !isVoid && invoice.status !== "DRAFT" && ["ADMIN", "OPS", "MANAGER"].includes(user.role);
+  const offersCreditNote = !isVoid && invoice.status !== "DRAFT" && can.issueCreditNotes(user);
   const moreItems = offersDeliveryNote || offersCreditNote ? (
     <>
       {offersDeliveryNote ? (
@@ -1037,16 +1038,27 @@ export default async function InvoiceDetailPage({
               invoiceCurrency === baseCurrency ? 1 : target.exchangeRateToBase && target.exchangeRateToBase > 0 ? target.exchangeRateToBase : null;
             const billedClient = await prisma.client.findFirst({ where: { id: headerClientId ?? target.clientId ?? "", orgId }, select: { id: true, wholesale: true } });
             if (editRateToHome !== null) {
+              const billed = (lines: { id?: string | null; quantity: number }[], partId: string | null) =>
+                lines.reduce((sum, line) => (line.id === partId ? sum + line.quantity : sum), 0);
+              // A price given for 12 does not stand for 1 when the person may not change prices.
+              const stillStands = (partId: string | null) => can.changePrices(user)
+                || billed(items.map((item) => ({ id: item.partId, quantity: item.quantity })), partId)
+                  >= billed(savedLines.map((line) => ({ id: line.sourceId, quantity: line.quantity })), partId);
               const belowMinimum = findLineBelowMinimum(items, editTaxParts, {
                 rateToHome: editRateToHome,
                 wholesaleClient: billedClient?.wholesale,
                 alreadySaved: savedLines
-                  .filter((line) => line.sourceType === "Part" && line.sourceId)
+                  .filter((line) => line.sourceType === "Part" && line.sourceId && stillStands(line.sourceId))
                   .map((line) => ({ partId: line.sourceId, unitPrice: line.unitPrice })),
               });
               if (belowMinimum) {
                 redirect(flashError(`/documents/invoices/${fdId}`, `${belowMinimum.part.name} cannot be invoiced below its minimum of ${formatMoney(belowMinimum.part.sellingPrice, baseCurrency)}.`));
               }
+            }
+
+            if (!can.changePrices(user) && items.some((item) => savedLines.some((line) =>
+              (item.partId ? line.sourceId === item.partId : line.description === item.description) && item.unitPrice < line.unitPrice - 0.005))) {
+              redirect(flashError(`/documents/invoices/${fdId}`, "You are not allowed to lower a price."));
             }
 
             // A bigger bill, or another client's, must fit the credit limit (ADR-015).

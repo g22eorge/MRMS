@@ -61,11 +61,13 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
 
   const suppliers = await prisma.supplier.findMany({ where: { orgId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const fmt = (d: Date | null) => d ? d.toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  const showCosts = can.viewCosts(user);
+  const canBuy = can.manageBuying(user);
   const total = request.items.reduce((sum, item) => sum + item.quantity * (item.estimatedUnitCost ?? 0), 0);
   // Review is only actionable before a decision: once approved the path forward
   // is Convert to PO, and rejected/cancelled/converted requests are terminal.
   const canReview = ["DRAFT", "SUBMITTED"].includes(request.status);
-  const canConvert = request.status === "APPROVED";
+  const canConvert = canBuy && request.status === "APPROVED";
   // One-click convert when the request already names its supplier — the same
   // fast path the list page uses. Otherwise the convert card below collects it.
   const quickConvert = canConvert && !request.convertedPo && request.supplierId;
@@ -84,7 +86,7 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
     ...(request.reviewedBy ? [{ label: "Decided by", value: request.reviewedBy.name || request.reviewedBy.email }] : []),
   ];
   const related: RelatedDoc[] = [
-    ...(request.convertedPo
+    ...(canBuy && request.convertedPo
       ? [{ label: request.convertedPo.reference ?? "Order", sub: "order", href: `/inventory/purchase-orders/${shortId(request.convertedPo.id)}` }]
       : []),
   ];
@@ -154,26 +156,26 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
                   ),
                 },
                 { key: "qty", header: "How many", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => item.quantity },
-                { key: "estCost", header: "Cost each", align: "right", className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item) => (item.estimatedUnitCost ?? 0).toLocaleString() },
-                { key: "total", header: "Total", align: "right", className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]", cell: (item) => (item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString() },
+                ...(showCosts ? [{ key: "estCost", header: "Cost each", align: "right" as const, className: "whitespace-nowrap tabular-nums text-[var(--ink-muted)]", cell: (item: (typeof request.items)[number]) => (item.estimatedUnitCost ?? 0).toLocaleString() },
+                { key: "total", header: "Total", align: "right" as const, className: "whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]", cell: (item: (typeof request.items)[number]) => (item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString() }] : []),
               ]}
               renderMobileCard={(item) => (
                 <div className="px-4 py-3">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">{item.description}</p>
-                    <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{(item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString()}</p>
+                    {showCosts ? <p className="shrink-0 font-bold tabular-nums text-[var(--ink)]">{(item.quantity * (item.estimatedUnitCost ?? 0)).toLocaleString()}</p> : null}
                   </div>
                   <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
-                    {item.quantity} at {(item.estimatedUnitCost ?? 0).toLocaleString()} each
+                    {showCosts ? `${item.quantity} at ${(item.estimatedUnitCost ?? 0).toLocaleString()} each` : `${item.quantity} needed`}
                   </p>
                 </div>
               )}
-              tableFooter={
+              tableFooter={showCosts ? (
                 <tr>
                   <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-[var(--ink)]">{total.toLocaleString()}</td>
                 </tr>
-              }
+              ) : undefined}
             />
           </div>
 
@@ -242,9 +244,9 @@ export default async function PurchaseRequestDetailPage({ params }: { params: Pr
 
         <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
           <RecordSummaryRail
-            headline={{ label: "Estimated total", value: total.toLocaleString() }}
+            headline={showCosts ? { label: "Estimated total", value: total.toLocaleString() } : { label: "Items", value: String(request.items.length) }}
             rows={rows}
-            party={request.supplier ? { title: "Supplier", name: request.supplier.name, href: `/inventory/suppliers/${shortId(request.supplier.id)}` } : null}
+            party={request.supplier ? { title: "Supplier", name: request.supplier.name, href: canBuy ? `/inventory/suppliers/${shortId(request.supplier.id)}` : undefined } : null}
             related={related}
           />
         </div>

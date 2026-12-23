@@ -371,7 +371,7 @@ export default async function JobsPage({
       receivedAt: job.receivedAt,
       updatedAt: job.updatedAt,
       overdue: isJobOverdue(job),
-      externalTechBill: getExternalTechBill(job),
+      externalTechBill: externalTechRole || can.viewCosts(user) ? getExternalTechBill(job) : null,
       clientBill: externalTechRole ? null : getClientBill(job),
       clientPaid: (job as { clientPaid?: boolean | null }).clientPaid ?? null,
       clientOwed: externalTechRole ? null : owedByJob.get(job.id) ?? null,
@@ -620,7 +620,7 @@ export default async function JobsPage({
         extra={
           !isExternalTech ? (
             <>
-            <a href={`/api/lists/export?${exportQuery}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the jobs in this list as a spreadsheet file">Export</a>
+            {can.exportData(user) ? <a href={`/api/lists/export?${exportQuery}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the jobs in this list as a spreadsheet file">Export</a> : null}
             </>
           ) : undefined
         }

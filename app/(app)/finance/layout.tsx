@@ -7,20 +7,19 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { FinanceShell } from "@/components/finance/FinanceShell";
-import { canAccessFinanceHub, financeNavForRole } from "@/lib/finance/routes";
+import { financeNavFor } from "@/lib/finance/routes";
 import { OrgModule, requireModule } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
 
 export default async function FinanceLayout({ children }: { children: ReactNode }) {
   const { user } = await requireOrgSession();
-  if (!canAccessFinanceHub(user.role)) {
-    redirect("/dashboard");
-  }
+  // Someone who only enters their own expenses has the one tab. Every page
+  // under here checks for itself as well (tests/unit/person-limits.test.ts).
+  const items = financeNavFor(user);
+  if (items.length === 0) redirect("/dashboard");
   // The menus hide Finance when Invoicing is switched off; this stops the
   // address being typed.
   await requireModule(OrgModule.INVOICING);
-
-  const items = financeNavForRole(user.role);
 
   return <FinanceShell items={items}>{children}</FinanceShell>;
 }

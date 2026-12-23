@@ -23,7 +23,13 @@ export class SaleRefused extends Error {
   }
 }
 
-type Who = { orgId: string; userId: string; saleId: string; baseCurrency: string };
+type Who = {
+  orgId: string; userId: string; saleId: string; baseCurrency: string;
+  /** They may only sell an item at its own price (ADR-016). */
+  ownPricesOnly?: boolean;
+  /** They may not see what an item cost (ADR-016). */
+  hidesCosts?: boolean;
+};
 
 const PART = {
   id: true, name: true, sellingPrice: true, unitCost: true, saleUomFactor: true,
@@ -64,6 +70,9 @@ async function unitsOnSale(tx: TxClient, saleId: string, part: { id: string; sal
 }
 
 function refuseLowPrice(who: Who, part: { name: string; unitCost: number | null }, line: { unitPrice: number; lowest: number | null; factor: number }) {
+  if (who.ownPricesOnly && line.lowest != null && Math.abs(line.unitPrice - line.lowest) >= 0.005) {
+    throw new SaleRefused(`${part.name} sells at ${formatMoney(line.lowest, who.baseCurrency)}. You are not allowed to change prices.`);
+  }
   if (line.lowest != null && line.unitPrice < line.lowest - 0.005) {
     throw new SaleRefused(`${part.name} cannot be sold below its minimum of ${formatMoney(line.lowest, who.baseCurrency)}.`);
   }
@@ -110,6 +119,7 @@ export async function addToSale(tx: TxClient, who: Who, item: AddToSale): Promis
   const units = (await unitsOnSale(tx, sale.id, part)) + item.quantity * pack;
   const own = unitPriceFor(part, { wholesaleClient: sale.wholesaleClient, units });
   const lowest = own == null ? null : own * pack;
+  if (who.hidesCosts && item.unitPrice == null && lowest == null) throw new SaleRefused(`${part.name} has no price. Type one.`);
   const unitPrice = item.unitPrice ?? lowest ?? (part.unitCost ?? 0) * factor;
   refuseLowPrice(who, part, { unitPrice, lowest, factor });
 
@@ -161,6 +171,10 @@ export async function changeSaleLine(
     const units = (await unitsOnSale(tx, sale.id, part, line.id)) + input.quantity * pack;
     const own = unitPriceFor(part, { wholesaleClient: sale.wholesaleClient, units });
     refuseLowPrice(who, part, { unitPrice: input.unitPrice, lowest: own == null ? null : own * pack, factor: line.saleUomFactor ?? 1 });
+  }
+
+  if (!part && who.ownPricesOnly && input.unitPrice < line.unitPrice - 0.005) {
+    throw new SaleRefused("You are not allowed to lower a price.");
   }
 
   const more = input.quantity - line.quantity;

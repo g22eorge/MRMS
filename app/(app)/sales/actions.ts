@@ -1,5 +1,6 @@
 "use server";
 
+import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
 import { acceptQuotation } from "@/lib/sales/quotation-acceptance";
 
 import { revalidatePath } from "next/cache";
@@ -611,6 +612,17 @@ async function resolveOrgPartId(partId: string | null | undefined, orgId: string
   return part?.id ?? null;
 }
 
+/** Someone who may not change prices quotes an item at its own price or more. */
+async function refuseLowQuote(quotationId: string, orgId: string, line: { partId: string; quantity: number; unitPrice: number }) {
+  const [quotation, part] = await Promise.all([
+    prisma.quotation.findFirst({ where: { id: quotationId, orgId }, select: { exchangeRateToBase: true, client: { select: { wholesale: true } } } }),
+    prisma.part.findFirst({ where: { id: line.partId, orgId }, select: { id: true, name: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true } }),
+  ]);
+  if (!part) return;
+  const low = findLineBelowMinimum([line], [part], { rateToHome: quotation?.exchangeRateToBase || 1, wholesaleClient: quotation?.client?.wholesale });
+  if (low) throw new Error(`${part.name} cannot be quoted below its price of ${low.part.sellingPrice}. You are not allowed to change prices.`);
+}
+
 export async function addQuotationItem(
   quotationId: string,
   item: { description: string; quantity: number; unitPrice: number; discount: number; partId?: string | null },
@@ -621,6 +633,8 @@ export async function addQuotationItem(
   if (!can.createQuotations(user)) throw new Error("Unauthorized");
 
   await assertEditableQuotation(quotationId, orgId, user);
+  const partId = await resolveOrgPartId(item.partId, orgId);
+  if (partId && !can.changePrices(user)) await refuseLowQuote(quotationId, orgId, { partId, quantity: item.quantity, unitPrice: item.unitPrice });
   const discount = can.overrideDiscount(user) ? Math.max(0, Math.min(100, item.discount)) : 0;
   const lineTotal = quotationLineTotal({ ...item, discount });
 
@@ -629,7 +643,7 @@ export async function addQuotationItem(
       quotationId,
       // Scoped: a partId from a form is a caller-supplied id, so it is only
       // honoured when the part belongs to this org.
-      partId: await resolveOrgPartId(item.partId, orgId),
+      partId,
       description: sanitizeText(item.description),
       quantity: item.quantity,
       unitPrice: item.unitPrice,
@@ -678,10 +692,19 @@ export async function updateQuotationItem(
 
   const existing = await prisma.quotationItem.findFirst({
     where: { id: itemId, quotation: { orgId } },
-    select: { quotationId: true, quotation: { select: { createdById: true, status: true, convertedToInvoiceId: true } } },
+    select: { quotationId: true, partId: true, quantity: true, unitPrice: true, discount: true, quotation: { select: { createdById: true, status: true, convertedToInvoiceId: true } } },
   });
   if (!existing) throw new Error("Quotation item not found");
   await assertEditableQuotation(existing.quotationId, orgId, user);
+  const partId = await resolveOrgPartId(item.partId, orgId);
+  if (!can.changePrices(user)) {
+    // Another item, or fewer of it, is a new price; the one saved no longer answers for it.
+    const newPrice = partId !== existing.partId || item.quantity < existing.quantity;
+    if (partId && newPrice) await refuseLowQuote(existing.quotationId, orgId, { partId, quantity: item.quantity, unitPrice: item.unitPrice });
+    if (!(partId && partId !== existing.partId) && item.unitPrice < existing.unitPrice - 0.005) {
+      throw new Error("You are not allowed to lower a price.");
+    }
+  }
 
   const discount = can.overrideDiscount(user) ? Math.max(0, Math.min(100, item.discount)) : 0;
   const lineTotal = quotationLineTotal({ ...item, discount });
@@ -689,7 +712,7 @@ export async function updateQuotationItem(
   await prisma.quotationItem.update({
     where: { id: itemId },
     data: {
-      partId: await resolveOrgPartId(item.partId, orgId),
+      partId,
       description: sanitizeText(item.description),
       quantity: item.quantity,
       unitPrice: item.unitPrice,

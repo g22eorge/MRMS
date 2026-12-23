@@ -86,6 +86,8 @@ export const NAV: readonly NavItem[] = [
   // Guarded by reviewExternalBills|ADMIN on the page — ADMIN static here, the rest via ensureItem below.
   { href: "/payout-followups", label: routeLabel("/payout-followups"), group: "finance", roles: ["ADMIN"] },
   { href: "/payables", label: routeLabel("/payables"), group: "finance", roles: ["ADMIN"] },
+  // Only for someone who enters expenses and sees just their own (PAGE_GUARDS).
+  { href: "/finance/expenses", label: routeLabel("/finance/expenses"), group: "finance", roles: [] },
   { href: "/technicians/payouts", label: routeLabel("/technicians/payouts"), group: "finance", roles: ["TECHNICIAN_EXTERNAL"] },
 
   // Insights — analytics/targets, previously reachable only from dashboards or (mobile) /more.
@@ -225,13 +227,18 @@ export function activeHrefForPath(pathname: string, hrefs: readonly string[]) {
 
 type PermissionUser = Parameters<typeof can.viewClientInfo>[0];
 
+/** Menu pages that are nothing but the business's money. */
+const MONEY_PAGES: ReadonlySet<string> = new Set(["/finance", "/payables", "/payout-followups", "/reports", "/ai-insights", "/targets"]);
+
 export function orderedNavForRole(role: Role, permissions: string[], enabledModules?: Set<string>): NavItem[] {
   const moduleAllowed = (href: string) => hrefModuleAllowed(href, enabledModules);
 
-  const visible = NAV.filter(
-    (item) => isVisible(role, item.roles) && moduleAllowed(item.href),
-  );
   const permissionUser = { role, permissions } as PermissionUser;
+  // Hidden financials (ADR-016) close these whatever the role lists.
+  const totalsHidden = !can.viewTotals(permissionUser);
+  const visible = NAV.filter(
+    (item) => isVisible(role, item.roles) && moduleAllowed(item.href) && !(totalsHidden && MONEY_PAGES.has(item.href)),
+  );
 
   function ensureItem(href: string) {
     if (!moduleAllowed(href)) return;

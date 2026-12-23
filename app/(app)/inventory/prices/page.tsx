@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { formatMoney } from "@/lib/currency";
 import { realSuppliers } from "@/lib/inventory/purchase-details";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import {
   CONDITION_LABELS,
   SOURCE_LABELS,
@@ -172,7 +172,7 @@ export default async function PriceFinderPage({
 
   return (
     <section className="space-y-4 pb-24 lg:pb-8">
-      <HubTabs items={INVENTORY_TABS} />
+      <HubTabs items={inventoryTabs(user)} />
 
       <DocListToolbar
         action="/inventory/prices"

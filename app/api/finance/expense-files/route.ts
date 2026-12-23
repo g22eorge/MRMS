@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { branchWhere } from "@/lib/branches/scope";
+import { expenseScope } from "@/lib/finance/expense-scope";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { apiModuleDenied } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
 
   // An expense of another business or branch is treated as not there (ADR-012).
   const expense = await prisma.expense.findFirst({
-    where: { id: expenseId, orgId, ...branchWhere(user) },
+    where: { id: expenseId, orgId, ...branchWhere(user), ...expenseScope(user) },
     select: { id: true, expenseNumber: true, _count: { select: { files: true } } },
   });
   if (!expense) return NextResponse.json({ error: "Expense not found" }, { status: 404 });

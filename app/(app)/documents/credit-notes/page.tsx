@@ -120,7 +120,7 @@ export default async function CreditNotesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
+    if (!can.issueCreditNotes(user)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
     const creditNoteId = String(formData.get("creditNoteId") ?? "").trim();
@@ -220,7 +220,7 @@ export default async function CreditNotesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
+    if (!can.issueCreditNotes(user)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     // The picker posts "sale:<id>" or "invoice:<id>". The bare saleId form is
@@ -289,7 +289,7 @@ export default async function CreditNotesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!["ADMIN", "OPS", "MANAGER"].includes(user.role)) return;
+    if (!can.issueCreditNotes(user)) return;
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
 
     const rawSource = String(formData.get("sourceKey") ?? "").trim() || `sale:${String(formData.get("saleId") ?? "").trim()}`;
@@ -719,7 +719,7 @@ export default async function CreditNotesPage({
             {pendingReturn > 0 && (
               <StatusBadge tone="warning">{pendingReturn} awaiting return</StatusBadge>
             )}
-            {["ADMIN", "OPS", "MANAGER"].includes(user.role) && (
+            {can.issueCreditNotes(user) && (
               <CreateCreditNoteDialog
                 // Opened from an invoice or sale: start on that document.
                 initialSourceKey={params.source ?? null}
@@ -757,7 +757,7 @@ export default async function CreditNotesPage({
         }
         kpis={[
           { label: "Total", value: creditNotesTotal, sub: "credit notes" },
-          { label: "Total Value", value: formatMoney(totalValue, currency), sub: "issued" },
+          ...(can.viewTotals(user) ? [{ label: "Total Value", value: formatMoney(totalValue, currency), sub: "issued" }] : []),
           { label: "Pending Return", value: pendingReturn, sub: "items not received back", valueClass: pendingReturn > 0 ? "text-amber-600" : undefined },
           { label: "Settled", value: creditNotesTotal - pendingReturn, sub: "items returned", valueClass: "text-emerald-600" },
         ]}
@@ -788,12 +788,12 @@ export default async function CreditNotesPage({
         ].map((t) => ({ ...t, href: listHref("/documents/credit-notes", listQuery, { filter: t.key }), active: filter === t.key }))}
         filters={[periodFilter("/documents/credit-notes", listQuery, periodFilter_)]}
         extra={
-          <a
+          can.exportMoney(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "credit-notes", filter, ...(q ? { q } : {}), ...(periodFilter_ !== "all" ? { period: periodFilter_ } : {}), ...(branchView.picked ? { branch: branchView.picked } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             Export
-          </a>
+          </a> : null
         }
       />
 

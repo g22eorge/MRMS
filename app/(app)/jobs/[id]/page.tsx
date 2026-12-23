@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { historyWithoutCosts } from "@/lib/jobs/history-costs";
 import { JobClientVoice } from "@/components/jobs/JobClientVoice";
 import { jobVatDefault } from "@/lib/commercial/vat";
 import { notFound } from "next/navigation";
@@ -261,10 +262,17 @@ export default async function JobDetailPage({
   const jobWithBilling = {
     ...job,
     photos: maySeePhotos(user, job) ? job.photos : undefined,
-    externalTechBill: getExternalTechBill(job),
+    // What the repair cost the business goes to the browser only for those who may see it.
+    externalTechBill: can.viewCosts(user) ? getExternalTechBill(job) : null,
+    ...(can.viewCosts(user) ? {} : {
+      externalTechFee: null,
+      oneTimeExternalAssignment: job.oneTimeExternalAssignment
+        ? { ...job.oneTimeExternalAssignment, agreedRepairCost: null, expectedPartsCost: null }
+        : job.oneTimeExternalAssignment,
+    }),
     clientBill: getClientBill(job),
     // The name kept on the entry when the account has since been removed.
-    auditLogs: job.auditLogs.map((log) => ({ ...log, user: { name: log.user?.name ?? log.userName ?? "Removed account" } })),
+    auditLogs: (can.viewCosts(user) ? job.auditLogs : historyWithoutCosts(job.auditLogs)).map((log) => ({ ...log, user: { name: log.user?.name ?? log.userName ?? "Removed account" } })),
   };
 
   // Device history: show other jobs for the same device when available.

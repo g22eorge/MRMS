@@ -5,7 +5,7 @@ import type { InvoiceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { readCurrencyAndRate } from "@/lib/currency";
@@ -59,7 +59,7 @@ export default async function RecurringInvoicesPage({
   const pageSize = parsePageSize(sp.size);
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "INVOICING");
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   const now = new Date();
   const statusFilter = ["active", "paused", "due"].includes(sp.status ?? "") ? (sp.status as string) : "all";
 
@@ -132,7 +132,7 @@ export default async function RecurringInvoicesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const clientId = String(formData.get("clientId") ?? "").trim();
@@ -214,7 +214,7 @@ export default async function RecurringInvoicesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const recurringId = String(formData.get("recurringId") ?? "").trim();
@@ -232,7 +232,7 @@ export default async function RecurringInvoicesPage({
     "use server";
     const { user, orgId, org } = await requireOrgSession();
     await assertModule(orgId, "INVOICING");
-    if (!can.viewFinancials(user)) redirect("/dashboard");
+    if (!canAccessFinanceHub(user)) redirect("/dashboard");
     assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
     const recurringId = String(formData.get("recurringId") ?? "").trim();

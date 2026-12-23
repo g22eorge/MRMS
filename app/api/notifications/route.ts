@@ -18,10 +18,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const includeClient = can.viewClientInfo(user);
+    const hideCosts = !can.viewCosts(user);
     const notifications = all
-      ? await getAllNotifications(user.id, limit, { includeClient })
-      : await getUnreadNotifications(user.id, limit, { includeClient });
-    const unreadCount = await getUnreadCount(user.id);
+      ? await getAllNotifications(user.id, limit, { includeClient, hideCosts })
+      : await getUnreadNotifications(user.id, limit, { includeClient, hideCosts });
+    const unreadCount = await getUnreadCount(user.id, { hideCosts });
     const modules = await getOrgModules(orgId);
 
     return NextResponse.json({

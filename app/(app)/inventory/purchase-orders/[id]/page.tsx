@@ -72,7 +72,7 @@ export default async function PurchaseOrderDetailPage({
   const { user, orgId } = await requireOrgSession();
   await assertModule(orgId, "PURCHASE_ORDERS");
   const id = await recordId("purchaseOrder", ref, orgId);
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
 
   const po = await prisma.purchaseOrder.findUnique({
     where: { id },
@@ -129,7 +129,7 @@ export default async function PurchaseOrderDetailPage({
     "use server";
     const ctx = await requireOrgSession();
     await assertModule(ctx.orgId, "PURCHASE_ORDERS");
-    if (!can.manageInventory(ctx.user)) redirect("/inventory");
+    if (!can.manageBuying(ctx.user)) redirect("/inventory");
     assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
     const name = String(formData.get("name") ?? "").trim();
     if (!name) return;

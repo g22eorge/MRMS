@@ -18,6 +18,8 @@ const LISTED = 12;
  */
 export async function loadBusinessDetail(params: {
   orgId: string; baseCurrency: string; now: Date; branchId?: string | null; modules: Set<string>;
+  /** Whether the person asking may see salaries; otherwise they count as other costs. */
+  salaries: boolean;
 }) {
   const { orgId, baseCurrency, now, branchId, modules } = params;
   const branch = branchId ? { branchId } : {};
@@ -65,7 +67,7 @@ export async function loadBusinessDetail(params: {
   const byCategory = new Map<string, { thisMonth: number; sameDaysLastMonth: number }>();
   const add = (events: typeof spent, field: "thisMonth" | "sameDaysLastMonth") => {
     for (const event of events) {
-      const name = enumLabel(event.category);
+      const name = enumLabel(event.category === "SALARIES" && !params.salaries ? "OTHER" : event.category);
       const row = byCategory.get(name) ?? { thisMonth: 0, sameDaysLastMonth: 0 };
       row[field] += event.amount;
       byCategory.set(name, row);

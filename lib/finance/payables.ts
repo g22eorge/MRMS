@@ -25,12 +25,22 @@ export type Payables = {
   total: number;
 };
 
-/** `branchId` limits every figure to one branch (ADR-012); leave it out for the whole business. */
-export async function loadPayables(orgId: string, baseCurrency: string, now: Date = new Date(), branchId?: string | null): Promise<Payables> {
+/**
+ * `branchId` limits every figure to one branch (ADR-012); leave it out for the
+ * whole business. `withoutSalaries` is for a reader who may not see them
+ * (ADR-016), so the total agrees with the rows they are shown.
+ */
+export async function loadPayables(
+  orgId: string,
+  baseCurrency: string,
+  now: Date = new Date(),
+  branchId?: string | null,
+  withoutSalaries = false,
+): Promise<Payables> {
   const weekOut = new Date(now.getTime() + 7 * 86_400_000);
   const [bills, expenses, technicians] = await Promise.all([
     loadBillBalances({ orgId, baseCurrency, now, weekOut, branchId }),
-    loadOpenExpenseTotals({ orgId, baseCurrency, branchId }),
+    loadOpenExpenseTotals({ orgId, baseCurrency, branchId, withoutSalaries }),
     loadTechnicianCostsDue(orgId, branchId),
   ]);
   return { bills, expenses, technicians, total: bills.total + expenses.total + technicians.total };

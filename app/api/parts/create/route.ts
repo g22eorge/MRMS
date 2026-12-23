@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     const select = { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true } as const;
     // Reactivating an item keeps the stock it has; a new one may open with some.
     const part = existing
-      ? await prisma.part.update({ where: { id: existing.id }, data: { name, unitCost, isActive: true }, select })
+      ? await prisma.part.update({ where: { id: existing.id }, data: { name, ...(unitCost !== null && can.viewCosts(user) ? { unitCost } : {}), isActive: true }, select })
       : await prisma.$transaction(async (tx) => {
           const created = await tx.part.create({ data: { orgId, sku, name, unitCost, isActive: true }, select: { id: true } });
           if (qtyOnHand > 0) {
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         });
     // The editor adds this straight to its options list, so the shape has to
     // match PartOption exactly — anything missing renders a blank row.
-    return NextResponse.json(part);
+    return NextResponse.json(can.viewCosts(user) ? part : { ...part, unitCost: null });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const isUnique = message.includes("P2002") || message.toLowerCase().includes("unique");

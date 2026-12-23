@@ -55,9 +55,9 @@ export default async function MorePage() {
   // Finance + collections visibility mirrors the page guards.
   // The finance layout turns away roles outside the finance hub, so offering
   // them these links only leads back to the dashboard.
-  const canFinance = can.viewFinancials(perm) && canAccessFinanceHub(user.role) && ok("INVOICING");
+  const canFinance = can.viewFinancials(perm) && canAccessFinanceHub(user) && ok("INVOICING");
   const canAccountantFinance = canFinance && role("ADMIN", "MANAGER", "FINANCE");
-  const canCollect = (can.reviewExternalBills(perm) || can.approveInvoices(perm)) && ok("JOBS");
+  const canCollect = canOpenPage("/payout-followups", perm) && ok("JOBS");
   const canDocs = can.viewFinancials(perm) && ok("INVOICING");
 
   const all: (Omit<MoreItem, "label"> & { label?: string; show: boolean })[] = [
@@ -89,12 +89,12 @@ export default async function MorePage() {
     { href: "/finance", section: "Finance", description: "Money in, money out, accounts", show: canFinance },
     { href: "/payout-followups", section: "Finance", description: "Collect client payments", show: canCollect },
     { href: "/payables", section: "Finance", description: "Supplier bills and tech payouts", show: canCollect },
-    { href: "/finance/expenses", section: "Finance", keywords: "spend cost", show: canFinance },
+    { href: "/finance/expenses", section: "Finance", keywords: "spend cost", show: can.recordExpenses(perm) && ok("INVOICING") },
     { href: "/finance/bank", section: "Finance", keywords: "cash accounts balance", show: canFinance },
     { href: "/finance/reports", section: "Finance", keywords: "profit loss balance sheet vat", show: canFinance },
     { href: "/finance/recurring", section: "Finance", show: canFinance },
     { href: "/finance/recurring-expenses", section: "Finance", show: canFinance },
-    { href: "/finance/tax-rates", section: "Finance", keywords: "vat", show: role("ADMIN", "MANAGER") && ok("INVOICING") },
+    { href: "/finance/tax-rates", section: "Finance", keywords: "vat", show: canFinance && role("ADMIN", "MANAGER") },
     { href: "/finance/accounts", section: "Finance", keywords: "ledger", show: canAccountantFinance },
     { href: "/finance/journal", section: "Finance", show: canAccountantFinance },
     // Business

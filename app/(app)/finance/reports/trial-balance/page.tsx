@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { canFollow } from "@/lib/nav/page-guards";
 import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { StatCards } from "@/components/ui/StatCards";
@@ -11,8 +12,9 @@ import { flashError } from "@/lib/flash";
 
 import { loadTrialBalance } from "@/lib/finance/statement-figures";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { parsePeriodInt } from "@/lib/date-eat";
+import { joinSalaryAccounts } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,7 @@ export default async function TrialBalancePage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   // The whole business's ledger: closed to someone limited to a branch (finding 98).
   if (wholeBusinessBooksClosed(user)) redirect(flashError("/finance/reports", WHOLE_BUSINESS_BOOKS_CLOSED));
 
@@ -50,7 +52,8 @@ export default async function TrialBalancePage({
   const asOf = new Date(year, month, 0, 23, 59, 59);
 
   // lib/finance/statement-figures, shared with the spreadsheet download.
-  const { rows, totalDebit, totalCredit, difference, balanced } = await loadTrialBalance({ orgId, asOf });
+  const { rows: accountRows, totalDebit, totalCredit, difference, balanced } = await loadTrialBalance({ orgId, asOf });
+  const rows = joinSalaryAccounts(user, accountRows);
   const hasData = rows.length > 0;
 
   const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
@@ -68,13 +71,13 @@ export default async function TrialBalancePage({
       <div className="no-print flex flex-wrap items-center gap-2">
         <ReportPeriodPicker path={"/finance/reports/trial-balance"} month={month} year={year} years={[year - 2, year - 1, year, year + 1]} keep={{ branch: sp.branch }} />
         <div className="ml-auto flex items-center gap-2">
-          <a
+          {can.exportData(user) ? <a
             href={`/api/finance/statements/export?type=trial-balance&year=${year}&month=${month}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
             Download
-          </a>
+          </a> : null}
           <PrintReportButton label="Print" />
         </div>
       </div>

@@ -35,6 +35,7 @@ import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { getCurrentUserRoleOptional } from "@/lib/session";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { shownDeviceName } from "@/lib/jobs/device-name";
+import { hiddenSalaryEntryIds, maskSalaryBankLines } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -131,7 +132,7 @@ const EXPORTS: Record<string, ListExport> = {
         ...(segment === "active" || segment === "high" ? { jobs: { some: {} } } : segment === "new" ? { jobs: { none: {} } } : {}),
       };
       // What a client owes is money: only for those who see the money.
-      const showOwed = can.viewFinancials(user);
+      const showOwed = can.viewFinancials(user) && can.viewTotals(user);
       const [found, owed] = await Promise.all([
         prisma.client.findMany({
           where,
@@ -234,7 +235,7 @@ const EXPORTS: Record<string, ListExport> = {
           (filters.from || filters.to)
             && `${filters.dateField === "completedAt" ? "Completed" : "Received"} ${filters.from ?? "the start"} to ${filters.to ?? "today"}`,
         ]),
-        about: [["Client bill is in", currency]],
+        about: can.viewTotals(user) ? [["Client bill is in", currency]] : [],
         columns: [
           { key: "jobNumber", label: "Job number" },
           { key: "received", label: "Received" },
@@ -244,7 +245,7 @@ const EXPORTS: Record<string, ListExport> = {
           { key: "phone", label: "Client phone" },
           { key: "assignedTo", label: "Assigned to" },
           { key: "branch", label: "Branch" },
-          { key: "bill", label: "Client bill" },
+          ...(can.viewTotals(user) ? [{ key: "bill", label: "Client bill" }] : []),
           { key: "paid", label: "Paid" },
           { key: "completed", label: "Completed" },
         ],
@@ -624,7 +625,7 @@ const EXPORTS: Record<string, ListExport> = {
   "stock-movements": {
     module: OrgModule.INVENTORY,
     // Unit cost is buying information: the same people as the procurement lists.
-    allowed: (user) => can.manageInventory(user),
+    allowed: (user) => can.manageBuying(user),
     async build({ orgId, params, zone, currency }) {
       const period = periodFromParam(params.get("month"), zone);
       const [movements, locations] = await Promise.all([
@@ -680,7 +681,7 @@ const EXPORTS: Record<string, ListExport> = {
   // ── Suppliers ──────────────────────────────────────────────────────────────
   suppliers: {
     module: OrgModule.INVENTORY,
-    allowed: (user) => can.manageInventory(user),
+    allowed: (user) => can.manageBuying(user),
     async build({ orgId, params, currency }) {
       const q = text(params, "q");
       const status = text(params, "status").toLowerCase() || "all";
@@ -787,8 +788,9 @@ const EXPORTS: Record<string, ListExport> = {
 
   // ── Journal entries: one row per line ──────────────────────────────────────
   journal: {
-    allowed: (user) => canAccessFinanceHub(user.role) && can.viewFinancials(user) && canAccessAccountantFinance(user.role),
-    async build({ orgId, params, zone, currency }) {
+    allowed: (user) => canAccessFinanceHub(user) && can.viewFinancials(user) && canAccessAccountantFinance(user),
+    async build({ orgId, user, params, zone, currency }) {
+      const hiddenIds = await hiddenSalaryEntryIds(user, orgId);
       const now = new Date();
       const year = Number.parseInt(text(params, "year"), 10) || now.getFullYear();
       const monthRaw = Number.parseInt(text(params, "month"), 10);
@@ -803,6 +805,7 @@ const EXPORTS: Record<string, ListExport> = {
       const entries = await prisma.journalEntry.findMany({
         where: {
           orgId,
+          ...(hiddenIds.length ? { id: { notIn: hiddenIds } } : {}),
           ...(["DRAFT", "POSTED", "VOID"].includes(status) ? { status: status as "DRAFT" | "POSTED" | "VOID" } : {}),
           date,
           ...(q ? { OR: [{ description: icontains(q) }, { reference: icontains(q) }, { entryNumber: icontains(q) }] } : {}),
@@ -856,8 +859,8 @@ const EXPORTS: Record<string, ListExport> = {
 
   // ── Bank transactions ──────────────────────────────────────────────────────
   "bank-transactions": {
-    allowed: (user) => canAccessFinanceHub(user.role) && can.viewFinancials(user),
-    async build({ orgId, params, zone }) {
+    allowed: (user) => canAccessFinanceHub(user) && can.viewFinancials(user),
+    async build({ orgId, user, params, zone }) {
       const accountId = text(params, "account");
       const q = text(params, "q");
       const txperiod = text(params, "txperiod");
@@ -865,7 +868,7 @@ const EXPORTS: Record<string, ListExport> = {
         txperiod === "month" ? dateFilterForDocumentPeriod("this_month", new Date(), zone)
         : txperiod === "last" ? dateFilterForDocumentPeriod("last_month", new Date(), zone)
         : undefined;
-      const transactions = await prisma.bankTransaction.findMany({
+      const found = await prisma.bankTransaction.findMany({
         where: {
           orgId,
           ...(accountId ? { bankAccountId: accountId } : {}),
@@ -879,6 +882,10 @@ const EXPORTS: Record<string, ListExport> = {
           bankAccount: { select: { name: true, bankName: true } },
         },
       });
+      // Masked, and a search that only matched the hidden words finds nothing.
+      const transactions = (await maskSalaryBankLines(user, orgId, found)).filter(
+        (t) => !q || `${t.description} ${t.reference ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+      );
       return {
         name: "Bank transactions",
         filter: words([
@@ -911,6 +918,9 @@ const EXPORTS: Record<string, ListExport> = {
   },
 };
 
+/** Lists whose rows carry amounts, so the file could be added up. */
+const MONEY_LISTS = new Set(["payments", "quotations", "credit-notes", "refunds", "stock-movements", "suppliers", "technician-payouts", "journal", "bank-transactions"]);
+
 export async function GET(request: NextRequest) {
   // The same read of the signed-in user as every other route: active, own
   // password chosen, right deployment, and permissions including groups.
@@ -929,7 +939,7 @@ export async function GET(request: NextRequest) {
     const moduleDenied = await apiModuleDenied(orgId, list.module);
     if (moduleDenied) return moduleDenied;
   }
-  if (!list.allowed(user)) {
+  if (!can.exportData(user) || (MONEY_LISTS.has(type) && !can.exportMoney(user)) || !list.allowed(user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -15,7 +15,8 @@ import { z } from "zod";
 import { UserAccessControlPanel } from "@/components/settings/UserAccessControlPanel";
 import { UserDetailsForm } from "@/components/settings/UserDetailsForm";
 import { UserPasswordResetForm } from "@/components/settings/UserPasswordResetForm";
-import { EXTRA_PERMISSIONS } from "@/lib/permissions";
+import { EXTRA_PERMISSIONS, PERSON_LIMITS } from "@/lib/permissions";
+import { PersonLimitsForm } from "@/components/settings/PersonLimitsForm";
 import { isPlatformAdminEmail } from "@/lib/platform-admin";
 import { randomBytes } from "node:crypto";
 import { disconnectGoogle } from "@/lib/auth/google";
@@ -474,6 +475,8 @@ function formatDateTime(value?: Date | null) {
   return formatEATDateTime(value);
 }
 
+const isLimit = (value: string) => (PERSON_LIMITS as readonly string[]).includes(value);
+
 function allowedExtraPermissionsForRole(role: Role, values: Array<(typeof EXTRA_PERMISSIONS)[number]>) {
   if (role === "TECHNICIAN_EXTERNAL") return [];
   return Array.from(new Set(values));
@@ -767,7 +770,8 @@ export default async function UsersPage({
       const rows = await prisma.$queryRaw<Array<{ permission: string }>>`
         SELECT "permission" FROM "UserPermission" WHERE "userId" = ${targetUserId}
       `;
-      currentPermissionValues = rows.map((row) => row.permission).filter(Boolean);
+      // The person's limits are set in their own card and are left as they are.
+      currentPermissionValues = rows.map((row) => row.permission).filter((value) => value && !isLimit(value));
     } catch {
       currentPermissionValues = [];
     }
@@ -786,7 +790,7 @@ export default async function UsersPage({
 
     await prisma.$transaction(async (tx) => {
       await tx.user.updateMany({ where: { id: targetUserId, orgId: actorOrgId, deletedAt: null }, data: { role: nextRole } });
-      await tx.userPermission.deleteMany({ where: { userId: targetUserId } });
+      await tx.userPermission.deleteMany({ where: { userId: targetUserId, permission: { notIn: [...PERSON_LIMITS] } } });
 
       if (permissionValues.length > 0) {
         await tx.userPermission.createMany({
@@ -853,6 +857,41 @@ export default async function UsersPage({
       summary: accessMode === "READ_ONLY" ? "Made read-only" : "Given full access", before: { accessMode: prev }, after: { accessMode },
     });
     revalidatePath("/settings/users");
+  }
+
+  async function savePersonLimits(formData: FormData) {
+    "use server";
+    const { session, user: actor, orgId: actorOrgId, org } = await requireOrgSession();
+    if (actor.role !== "ADMIN") return;
+    assertOrgCanMutate({ access: org.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
+    const targetUserId = String(formData.get("userId") ?? "").trim();
+    const target = await prisma.user.findFirst({
+      where: { id: targetUserId, orgId: actorOrgId, deletedAt: null },
+      select: { id: true, role: true, permissionGrants: { select: { permission: true } } },
+    });
+    // Limits never apply to an administrator; an outside technician sees no money at all.
+    if (!target || target.role === "ADMIN" || target.role === "TECHNICIAN_EXTERNAL") return;
+
+    const before = target.permissionGrants.map((grant) => grant.permission).filter(isLimit);
+    const after = PERSON_LIMITS.filter((limit) => formData.get(limit) === "on") as string[];
+    const added = after.filter((limit) => !before.includes(limit));
+    const removed = before.filter((limit) => !after.includes(limit));
+    const back = `/settings/users?${new URLSearchParams({ userId: targetUserId, tab: "access" }).toString()}`;
+    if (!added.length && !removed.length) redirect(back);
+
+    await prisma.$transaction([
+      prisma.userPermission.deleteMany({ where: { userId: targetUserId, permission: { in: removed } } }),
+      prisma.userPermission.createMany({ data: added.map((permission) => ({ userId: targetUserId, permission })), skipDuplicates: true }),
+    ]);
+    await prisma.userAccessAudit.create({
+      data: { actorUserId: session.user.id, targetUserId, action: "LIMITS_UPDATED", detail: JSON.stringify({ added, removed }) },
+    }).catch(() => {});
+    await writeSystemAuditEvent({
+      orgId: actorOrgId, actorUserId: session.user.id, entityType: "User", entityId: targetUserId, action: "USER_LIMITS_CHANGED",
+      summary: `Limits updated (+${added.length} / -${removed.length})`, before: { limits: before }, after: { limits: after },
+    });
+    revalidatePath("/settings/users");
+    redirect(flash(back, "Limits saved"));
   }
 
   async function toggleUserActive(formData: FormData) {
@@ -1465,7 +1504,7 @@ export default async function UsersPage({
                         userId={selectedUser.id}
                         queryText={q}
                         initialRole={selectedUser.role}
-                        initialPermissions={selectedUser.permissionGrants.map((g) => g.permission)}
+                        initialPermissions={selectedUser.permissionGrants.map((g) => g.permission).filter((value) => !isLimit(value))}
                         roleOptions={shownRoles}
                         roleDefaultPermissions={roleDefaults}
                         roleDefaultCapabilities={roleCapabilities}
@@ -1474,6 +1513,24 @@ export default async function UsersPage({
                       />
                     </div>
                   </div>
+                  {user.role === "ADMIN" && selectedUser.role !== "TECHNICIAN_EXTERNAL" ? (
+                    <div className={cardClass}>
+                      <p className={cardHead}>Limits</p>
+                      {selectedUser.role === "ADMIN" ? (
+                        <p className="px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">Administrators have no limits.</p>
+                      ) : (
+                        <PersonLimitsForm
+                          // A new key once the saved limits arrive shows what was saved.
+                          key={[selectedUser.id, ...selectedUser.permissionGrants.map((g) => g.permission).filter(isLimit).sort()].join("|")}
+                          userId={selectedUser.id}
+                          limits={selectedUser.permissionGrants.map((g) => g.permission).filter(isLimit)}
+                          action={savePersonLimits}
+                          fieldClass={field}
+                          labelClass={labelClass}
+                        />
+                      )}
+                    </div>
+                  ) : null}
                   {user.role === "ADMIN" ? (
                     <div className={cardClass}>
                       <p className={cardHead}>View only</p>

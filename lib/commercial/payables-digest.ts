@@ -74,7 +74,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
     }),
     prisma.expense.findMany({
       where: { orgId, paidAt: null, voidedAt: null, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
-      select: { branchId: true, amount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
+      select: { branchId: true, category: true, amount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
     }),
     prisma.job.findMany({
       where: { orgId, repairPath: "EXTERNAL", externalPaid: false, status: { in: [...TECH_COST_DUE_STATUSES] } },
@@ -87,7 +87,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
   // every technician cost as unpaid when the database only failed. The job
   // fails instead, and the scheduled job records it (owner, 2026-12-20).
   const payoutTotals = await getTechnicianPayoutTotalsByJobIds(techJobs.map((j) => j.id), orgId);
-  type Item = { kind: "bill" | "expense" | "tech"; branchId: string; amount: number; overdue: boolean };
+  type Item = { kind: "bill" | "expense" | "tech"; branchId: string; amount: number; overdue: boolean; salary?: boolean };
   const items: Item[] = [
     ...dueBills.map((b) => ({
       kind: "bill" as const,
@@ -100,6 +100,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
       branchId: e.branchId,
       amount: toBase(Math.max(0, e.amount - e.paidAmount), e.currency, e.exchangeRateToBase),
       overdue: false,
+      salary: e.category === "SALARIES",
     })),
     ...techJobs.map((j) => ({
       kind: "tech" as const,
@@ -132,9 +133,11 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
   });
   const startOfDay = startOfDayIn(now, await loadOrgZone(orgId));
   for (const u of recipients) {
-    if (!can.viewFinancials({ role: u.role, permissions: u.permissionGrants.map((g) => g.permission) })) continue;
+    const person = { role: u.role, permissions: u.permissionGrants.map((g) => g.permission) };
+    if (!can.viewBusinessMoney(person)) continue;
     const limit = branchLimit(u);
-    const mine = limit ? items.filter((i) => i.branchId === limit) : items;
+    const seen = can.viewSalaries(person) ? items : items.filter((i) => !i.salary);
+    const mine = limit ? seen.filter((i) => i.branchId === limit) : seen;
     if (mine.length === 0) continue;
     const already = await prisma.notification.findFirst({
       where: { orgId, userId: u.id, type: "PAYABLE_DUE", isRead: false, createdAt: { gte: startOfDay } },

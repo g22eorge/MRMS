@@ -7,6 +7,7 @@
  * Repair is untouched: its cancelled jobs keep their invoices as they always
  * have. Best effort: a refusal is logged and the job stays closed.
  */
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { documentOwed, CREDIT_NOTE_AMOUNT_SELECT } from "@/lib/commercial/amount-owed";
 import { issueCreditNote } from "@/lib/commercial/credit-notes";
@@ -24,8 +25,9 @@ export async function creditCancelledTradeJob(input: { orgId: string; jobId: str
   if (!org || org.tradeKey === "repair") return "REPAIR";
   // A technician may close a job, but only someone who issues credit notes
   // clears its bill. Otherwise the invoice stays for a manager to credit.
-  const actor = await prisma.user.findFirst({ where: { id: actorUserId, orgId }, select: { role: true } });
+  const actor = await prisma.user.findFirst({ where: { id: actorUserId, orgId }, select: { role: true, permissionGrants: { select: { permission: true } } } });
   if (!actor || !CREDIT_ROLES.includes(actor.role)) return "NOT_ALLOWED";
+  if (!can.undoSales({ role: actor.role, permissions: actor.permissionGrants.map((grant) => grant.permission) })) return "NOT_ALLOWED";
   const invoice = await prisma.invoice.findFirst({
     where: { orgId, jobId, status: "ISSUED" },
     orderBy: { createdAt: "desc" },

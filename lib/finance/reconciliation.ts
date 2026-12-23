@@ -155,13 +155,16 @@ export async function loadOpenExpenseTotals(params: {
   baseCurrency: string;
   /** Only this branch (ADR-012): set for a person limited to one. */
   branchId?: string | null;
+  /** Leave salaries out, for someone who may not see them (ADR-016). */
+  withoutSalaries?: boolean;
 }): Promise<{ total: number; count: number }> {
   const branch = params.branchId ? Prisma.sql` AND "branchId" = ${params.branchId}` : Prisma.empty;
+  const salaries = params.withoutSalaries ? Prisma.sql` AND category::text <> 'SALARIES'` : Prisma.empty;
   const rows = await prisma.$queryRaw<MoneyGroupRow[]>`
     SELECT currency, "exchangeRateToBase" AS rate,
       SUM(GREATEST(amount - "paidAmount", 0)) AS balance, COUNT(*) AS n
     FROM "Expense"
-    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL AND "voidedAt" IS NULL${branch}
+    WHERE "orgId" = ${params.orgId} AND "paidAt" IS NULL AND "voidedAt" IS NULL${branch}${salaries}
     GROUP BY currency, "exchangeRateToBase"`;
   return {
     total: toBaseGroups(rows, params.baseCurrency),

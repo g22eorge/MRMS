@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function EditSupplierBillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: ref } = await params;
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
   const id = await recordId("supplierBill", ref, orgId);
 
   const bill = await prisma.supplierBill.findUnique({

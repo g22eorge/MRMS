@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 // The one page for a quotation. Sales and Documents both open it; the old
 // Sales address (/sales/quotations/[id]) forwards here.
 
+import { costsFor } from "@/lib/inventory/cost-privacy";
 import { flash, flashError } from "@/lib/flash";
 import { StockRefused } from "@/lib/inventory/stock";
 import { linkRef, shortId } from "@/lib/routing/short-ref";
@@ -179,7 +180,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         orderBy: { name: "asc" },
         take: 500,
         select: { id: true, sku: true, name: true, sellingPrice: true, unitCost: true, qtyOnHand: true },
-      })
+      }).then(costsFor(user))
     : [];
 
   const canMarkSent = can.createQuotations(user) && quotation.status === "DRAFT" && !converted;

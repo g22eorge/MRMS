@@ -439,13 +439,13 @@ export default async function ClientsPage({
           active: segment === t.key,
         }))}
         extra={
-          <a
+          can.exportData(user) ? <a
             href={`/api/lists/export?${new URLSearchParams({ type: "clients", ...(filters.q ? { q: filters.q } : {}), ...(segment !== "all" ? { segment } : {}) }).toString()}`}
             className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
             title="Download the clients in this list as a spreadsheet file"
           >
             Export
-          </a>
+          </a> : null
         }
         primary={canAdd ? (
           <DisclosureTrigger

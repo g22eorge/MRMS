@@ -28,7 +28,7 @@ type PickerPart = {
  * it. The same rule is enforced in addToSale on the server, so this is for
  * immediate feedback, not the actual guard.
  */
-export function PosAddItemFields({ parts, currency, fieldClass, wholesaleClient, onSale, locationId }: {
+export function PosAddItemFields({ parts, currency, fieldClass, wholesaleClient, onSale, locationId, ownPricesOnly = false }: {
   parts: PickerPart[];
   currency: string;
   fieldClass: string;
@@ -36,6 +36,8 @@ export function PosAddItemFields({ parts, currency, fieldClass, wholesaleClient,
   /** Units of each item already on this sale, which count towards the wholesale quantity. */
   onSale: Record<string, number>;
   locationId: string | null;
+  /** They sell stock items at the item's own price. */
+  ownPricesOnly?: boolean;
 }) {
   const [partId, setPartId] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -104,6 +106,7 @@ export function PosAddItemFields({ parts, currency, fieldClass, wholesaleClient,
         <span className={name}>{pack ? `Price of one ${(part?.packName || "pack").toLowerCase()}` : "Price each"}</span>
         <input
           name="unitPrice"
+          readOnly={ownPricesOnly && floor != null}
           value={price}
           onChange={(e) => setTyped(e.target.value)}
           inputMode="decimal"

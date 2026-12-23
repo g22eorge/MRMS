@@ -95,7 +95,7 @@ export default async function ClientDetailPage({
   const id = await recordId("client", ref, orgId);
   const hasJobs = (await getOrgModules(orgId)).has("JOBS");
   const canEdit = user.role === "ADMIN" || user.role === "OPS";
-  const canSeeFinancials = can.viewFinancials(user);
+  const canSeeFinancials = can.viewFinancials(user) && can.viewTotals(user);
 
   if (!can.viewClientInfo(user)) {
     redirect("/dashboard");
@@ -570,9 +570,11 @@ export default async function ClientDetailPage({
             <p className="text-[0.8125rem] font-semibold text-[var(--ink)]">Statement of account</p>
             <div className="flex flex-wrap items-center gap-2">
               {/* Same document the customer downloads from the portal. */}
-              <a href={`/api/clients/${id}/statement?download=1`} className={quietButton}>
-                Download PDF
-              </a>
+              {can.exportData(user) ? (
+                <a href={`/api/clients/${id}/statement?download=1`} className={quietButton}>
+                  Download PDF
+                </a>
+              ) : null}
               {/* Sends a portal link, not an /api PDF path: those need a staff
                   session, so a customer clicking one only reaches a login page. */}
               {client.phone ? (

@@ -8,6 +8,8 @@
  * else the branch they picked (checked against the business's branches), else
  * every branch.
  */
+import type { Prisma } from "@prisma/client";
+
 import { resolveTechCost } from "@/lib/billing";
 import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
 import { getTechnicianPayoutTotalsByJobIds } from "@/lib/payouts";
@@ -45,6 +47,8 @@ export async function bulkPayTargets(
   branch: { branchId?: string },
   bucket: BulkBucket,
   now: number = Date.now(),
+  /** The expenses this person may see (lib/finance/expense-scope.ts). */
+  expenseWhere: Prisma.ExpenseWhereInput = {},
 ): Promise<BulkPayRow[]> {
   const ageOf = (d: Date | null | undefined) => (d ? Math.max(0, Math.floor((now - new Date(d).getTime()) / DAY)) : 0);
   const overdueOf = (d: Date | null | undefined) => {
@@ -62,7 +66,7 @@ export async function bulkPayTargets(
       select: { id: true, totalAmount: true, paidAmount: true, currency: true, dueAt: true },
     }),
     prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: null, voidedAt: null },
+      where: { ...expenseWhere, orgId, ...branch, paidAt: null, voidedAt: null },
       orderBy: { createdAt: "asc" },
       take: BULK_MAX_ROWS,
       select: { id: true, amount: true, paidAmount: true, dueAt: true, createdAt: true },

@@ -22,7 +22,7 @@ export default async function NewPurchaseRequestPage({ searchParams }: { searchP
     <div className="space-y-4">
       <RecordActionBar backHref="/inventory/purchase-requests" title="New purchase request" />
 
-      <NewPurchaseRequestForm suppliers={suppliers} parts={toClientSafe(parts)} startWithPartId={parts.some((p) => p.id === startWith) ? startWith : undefined} currency={org.baseCurrency} />
+      <NewPurchaseRequestForm suppliers={suppliers} showCosts={can.viewCosts(user)} parts={toClientSafe(can.viewCosts(user) ? parts : parts.map((p) => ({ ...p, unitCost: null })))} startWithPartId={parts.some((p) => p.id === startWith) ? startWith : undefined} currency={org.baseCurrency} />
     </div>
   );
 }

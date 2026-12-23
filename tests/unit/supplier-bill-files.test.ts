@@ -40,7 +40,7 @@ describe("who may add or read one", () => {
   test("the same people as the bill, in its business and branch", () => {
     for (const src of [upload, read]) {
       expect(src).toContain('apiModuleDenied(orgId, "PURCHASE_ORDERS")');
-      expect(src).toContain("can.manageInventory(user)");
+      expect(src).toContain("can.manageBuying(user)");
       expect(src).toContain("branchWhere(user)");
     }
     expect(read).toContain("where: { id, orgId, bill: { orgId, ...branchWhere(user) } }");

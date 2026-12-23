@@ -238,7 +238,7 @@ export async function FrontDeskDashboard({
           { label: "Ready to collect", value: readyCount, href: "/jobs?status=READY_FOR_PICKUP", sub: !showMoney ? "call to collect" : readyOwing > 0 ? `${readyOwing} still owe money` : "all paid up" },
           { label: "Awaiting approval", value: approvalCount, href: "/jobs?status=AWAITING_APPROVAL", sub: "call the client", tone: approvalRows.some((r) => r.tone === "crit") ? "warn" : null },
           { label: "Booked in today", value: bookedCount, href: "/jobs?status=RECEIVED" },
-          showMoney
+          showMoney && can.viewTotals(permissionUser)
             ? { label: "Taken today", value: formatMoney(takenToday, baseCurrency), href: "/documents/receipts", sub: `${payments.length} payment${payments.length === 1 ? "" : "s"}` }
             : { label: "Requests to book in", value: requestCount, href: "/intake", tone: requestCount > 0 ? "warn" as const : null },
         ]}

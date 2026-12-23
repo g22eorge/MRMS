@@ -2,7 +2,7 @@
 
 This file is the operating guide for AI agents and developers working in this repo. It describes the current system, the desired production behavior, and the checks to run when troubleshooting reliability, security, tenant isolation, and performance.
 
-Last updated: 2026-12-23 (barcodes, serial numbers, sizes, wholesale prices, credit limits, shop trades: ADR-015).
+Last updated: 2026-12-23 (limits for one person: ADR-016).
 
 ## Current System State
 
@@ -90,6 +90,13 @@ Always preserve these:
 - Server-side role checks before DB writes and sensitive reads.
 - External techs see only allowed job/device/diagnosis fields.
 - `orgId` isolation for commercial routes and APIs.
+- An administrator can limit one person below their role (ADR-016): hidden
+  financials, own expenses only, no discounts, refunds or downloads. Salaries
+  are hidden from everyone but administrators until given. The keys are
+  `PERSON_LIMITS` in `lib/permissions.ts`. A new screen, file or alert with a
+  total asks `can.viewTotals`, one with a cost `can.viewCosts`, a download
+  `can.exportData`, a refund or cancel `can.undoSales`. Never check a role list
+  alone for these, and strip the value on the server, not on the screen.
 - Append-only audit logs, kept forever: no scheduled job or cleanup deletes
   audit entries (`tests/unit/audit-append-only.test.ts`).
 - File uploads must validate file type and size.

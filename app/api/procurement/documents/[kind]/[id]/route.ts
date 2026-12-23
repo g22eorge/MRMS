@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { user, orgId, org } = await requireOrgSession();
   const moduleDenied = await apiModuleDenied(orgId, "PURCHASE_ORDERS");
   if (moduleDenied) return moduleDenied;
-  if (!can.manageInventory(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!can.manageBuying(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { kind, id } = await params;
   if (!isPurchasingKind(kind)) return NextResponse.json({ error: "Invalid document kind" }, { status: 400 });

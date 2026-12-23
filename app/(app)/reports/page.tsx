@@ -340,7 +340,7 @@ export default async function ReportsPage({
     }),
     prisma.lead
       .groupBy({ by: ["status"], where: { orgId, ...branch }, _count: { status: true } }),
-    loadPayables(orgId, currency, undefined, branch.branchId),
+    loadPayables(orgId, currency, undefined, branch.branchId, !can.viewSalaries(user)),
   ]);
 
   // The period's profit: one definition for every screen (lib/finance/period-figures.ts).
@@ -593,23 +593,23 @@ export default async function ReportsPage({
   const leadConversion = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : 0;
 
   // Export items per tab — permission-gated
-  const businessExports = [
+  const businessExports = !can.exportData(user) ? [] : [
     ...(can.runFinancialReports(user) ? [{ title: "Expenses", caption: "Expenses paid this period, and unpaid ones recorded in it", href: `/api/reports/export?type=expenses&month=${selectedMonthString}${keepBranch}` }] : []),
     ...(can.approveInvoices(user) ? [{ title: "Invoices", caption: "All invoices issued this period", href: `/api/reports/export?type=invoices&month=${selectedMonthString}${keepBranch}` }] : []),
   ];
-  const operationsExports = [
+  const operationsExports = !can.exportData(user) ? [] : [
     { title: "Open jobs by age", caption: "Open jobs by stage and how long they have been open", href: `/api/reports/export?type=pipeline-aging${keepBranch}` },
     ...(tradeJobs ? [] : [{ title: "Device types", caption: "Jobs finished, money and time taken for each device type", href: `/api/reports/export?type=device-performance&month=${selectedMonthString}${keepBranch}` }]),
     ...(can.runFinancialReports(user) ? [{ title: `Money left on ${sw.works}`, caption: `What each job was billed and what the ${sw.worker} cost`, href: `/api/reports/export?type=revenue-variance&month=${selectedMonthString}${keepBranch}` }] : []),
     ...(can.reviewExternalBills(user) ? [{ title: tradeJobs ? "Outside partner pay" : "Outside technician pay", caption: tradeJobs ? "What outside partners are owed and have been paid" : "What outside technicians are owed and have been paid", href: `/api/reports/export?type=external-payouts${keepBranch}` }] : []),
-    ...(can.manageInventory(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: `/api/reports/export?type=inventory-stock` }] : []),
+    ...(can.manageBuying(user) ? [{ title: "Stock levels", caption: "Every stock item with how many are left", href: `/api/reports/export?type=inventory-stock` }] : []),
   ];
-  const commercialExports = [
+  const commercialExports = !can.exportData(user) ? [] : [
     ...(can.viewAllSales(user) ? [{ title: "Shop sales", caption: "Paid shop sales this period", href: `/api/reports/export?type=pos-sales&month=${selectedMonthString}${keepBranch}` }] : []),
     ...(can.viewAllSales(user) ? [{ title: "Sales by person", caption: "Money brought in by each person, with targets", href: `/api/reports/export?type=staff-sales&month=${selectedMonthString}${keepBranch}` }] : []),
     ...(can.viewAllSales(user) || can.createLeads(user) ? [{ title: "Leads", caption: "All leads with their stage and expected value", href: `/api/reports/export?type=leads${keepBranch}` }] : []),
   ];
-  const teamExports = [
+  const teamExports = !can.exportData(user) ? [] : [
     { title: `Work by each ${sw.worker}`, caption: "Jobs given in this period and how many were finished", href: `/api/reports/export?type=technician-performance&month=${selectedMonthString}${keepBranch}` },
   ];
 

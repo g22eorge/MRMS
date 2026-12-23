@@ -32,6 +32,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
 import { recordExpense } from "@/lib/finance/record-expense";
+import { expenseScope } from "@/lib/finance/expense-scope";
 import { icontains } from "@/lib/db/search";
 import { CreateExpenseDialog, type ExpenseFormState } from "./CreateExpenseDialog";
 import { deleteExpenseAction, removeExpenseFileAction, voidExpenseAction } from "./actions";
@@ -68,6 +69,10 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   OTHER: "Other",
 };
 
+/** Salaries are offered only to someone who may see them (ADR-016). */
+const categoriesFor = (user: Parameters<typeof can.viewSalaries>[0]) =>
+  CATEGORIES.filter((c) => c !== "SALARIES" || can.viewSalaries(user));
+
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const fmt = (d: Date | null) =>
@@ -84,8 +89,12 @@ export default async function ExpensesPage({ searchParams }: Props) {
   if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
   const zone = await loadOrgZone(user.orgId);
 
+  // Someone who only enters expenses sees their own, with no totals (ADR-016).
+  const seesAll = can.viewAllExpenses(user);
+  const categories = categoriesFor(user);
+
   const sp = await searchParams;
-  const catFilter = CATEGORIES.includes(sp.category as ExpenseCategory)
+  const catFilter = categories.includes(sp.category as ExpenseCategory)
     ? (sp.category as ExpenseCategory)
     : undefined;
   const q = sp.q?.trim() ?? "";
@@ -123,6 +132,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     ...branchView.where,
     ...(catFilter ? { category: catFilter } : {}),
     AND: [
+      expenseScope(user),
       // paidAt where it exists, falling back to createdAt — the same pairing the
       // KPI tiles on this page already use, so the filter and the tiles agree.
       ...(periodRange
@@ -202,7 +212,10 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const ytdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1));
   const prevYtdStart = startOfMonthIn(now, zone, -(calendarDateIn(now, zone).month - 1) - 12);
   const prevYtdEnd = new Date(now.getTime() - 365 * 86_400_000);
-  const spent = await loadExpensePaymentEvents(orgId, currency, { start: prevYtdStart }, branchView.where.branchId);
+  const spent = seesAll
+    ? (await loadExpensePaymentEvents(orgId, currency, { start: prevYtdStart }, branchView.where.branchId))
+        .filter((e) => e.category !== "SALARIES" || can.viewSalaries(user))
+    : [];
   const spentIn = (start: Date, end?: Date) =>
     spent.filter((e) => e.at >= start && (!end || e.at <= end)).reduce((sum, e) => sum + e.amount, 0);
   // The currencies an expense can be recorded in, home first.
@@ -324,6 +337,9 @@ export default async function ExpensesPage({ searchParams }: Props) {
       return { error: "Enter an amount greater than zero." };
     }
 
+    if (categoryRaw === "SALARIES" && !can.viewSalaries(user)) {
+      return { error: "Ask an administrator to let you record salaries." };
+    }
     const category = CATEGORIES.includes(categoryRaw as ExpenseCategory)
       ? (categoryRaw as ExpenseCategory)
       : ("OTHER" as ExpenseCategory);
@@ -390,7 +406,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     // balance the first left and gets the balance message, not a double pay.
     await prisma.$transaction(async (tx) => {
       // An expense of another branch is treated as not there (ADR-012).
-      const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user) }, select: { id: true } });
+      const own = await tx.expense.findFirst({ where: { id: expenseId, orgId, ...branchWhere(user), ...expenseScope(user) }, select: { id: true } });
       if (!own) throw new Error("Expense not found.");
       await recordExpensePayment(tx, {
         orgId,
@@ -439,7 +455,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     if (!description) fail("Enter a description for this expense.");
     if (!Number.isFinite(amountRaw) || amountRaw <= 0) fail("Enter an amount greater than zero.");
     if (!Number.isFinite(taxRaw) || taxRaw < 0) fail("Enter the VAT as a number, or leave it empty.");
-    const category = (CATEGORIES as readonly string[]).includes(categoryRaw)
+    const category = (categoriesFor(user) as readonly string[]).includes(categoryRaw)
       ? (categoryRaw as ExpenseCategory)
       : fail("Pick a valid category.");
     const dueAt = dueAtRaw ? new Date(`${dueAtRaw}T12:00:00.000Z`) : null;
@@ -450,7 +466,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }
 
     const existing = await db.expense.findFirst({
-      where: { id: expenseId, ...branchWhere(user) },
+      where: { id: expenseId, ...branchWhere(user), ...expenseScope(user) },
       select: {
         id: true, expenseNumber: true, paidAt: true, paidAmount: true, amount: true, category: true,
         taxAmount: true, withholdingAmount: true, bookedAt: true, voidedAt: true,
@@ -490,7 +506,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         const last = await tx.expensePayment.findFirst({ where: { orgId, expenseId }, orderBy: { paidAt: "desc" }, select: { paidAt: true } });
         data.paidAt = last?.paidAt ?? new Date();
       }
-      const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId, ...branchWhere(user) }, data });
+      const updated = await tx.expense.updateMany({ where: { id: expenseId, orgId, ...branchWhere(user), ...expenseScope(user) }, data });
       if (!updated.count) throw new Error("Expense not found.");
       // The books follow: booked as owed again, and anything posted on cash
       // basis moved to the new category's account on its own date.
@@ -678,7 +694,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   // Edit-dialog target: loaded only when ?edit= is set, org-scoped.
   const editExpense = editId && canWrite
     ? await db.expense.findFirst({
-        where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user) },
+        where: { id: editId, orgId: user.orgId ?? "", ...branchWhere(user), ...expenseScope(user) },
         select: {
           id: true, expenseNumber: true, description: true, category: true,
           amount: true, paidAt: true, paidAmount: true, dueAt: true, reference: true,
@@ -774,7 +790,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
           Category
           <select name="category" defaultValue={catFilter ?? ""} className={`mt-1 ${filterCtrl}`}>
             <option value="">All categories</option>
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <option key={cat} value={cat}>{CATEGORY_LABELS[cat]}</option>
             ))}
           </select>
@@ -801,12 +817,12 @@ export default async function ExpensesPage({ searchParams }: Props) {
     periodFilter === "this_month" ? { month: `${thisYear}-${pad(thisMonth + 1)}`, words: "this month's" }
     : periodFilter === "last_month" ? { month: `${prevMonthStart.getFullYear()}-${pad(prevMonthStart.getMonth() + 1)}`, words: "last month's" }
     : { month: String(thisYear), words: "this year's" };
-  const otherLinks = (
+  const otherLinks = !seesAll ? null : (
     <RowActionsMenu label="More">
       <MenuActionLink href="/finance/recurring-expenses" icon="calendar">Repeating expenses</MenuActionLink>
       <MenuActionLink href="/finance/reports/pl" icon="open">Profit and loss</MenuActionLink>
       {/* Same rule as /api/reports/export for expenses: operations staff see the list but not the file. */}
-      {can.runFinancialReports(user) ? (
+      {can.runFinancialReports(user) && can.exportData(user) ? (
         <MenuActionLink href={`/api/reports/export?type=expenses&month=${exportPeriod.month}${branchQuery(branchView)}`} icon="download">
           Export {exportPeriod.words} expenses
         </MenuActionLink>
@@ -815,7 +831,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   );
   const dialogProps = {
     action: createExpenseAction,
-    categories: CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
+    categories: categories.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
     methods: METHODS.map((m) => ({ value: m, label: enumLabel(m, m) })),
     suppliers: suppliers.map((s) => ({ id: s.id, name: s.name })),
     currency,
@@ -843,7 +859,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
 
-      <StatCards
+      {seesAll ? <StatCards
         cards={[
           {
             label: "This month",
@@ -880,7 +896,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             sub: "Last 6 months",
           },
         ]}
-      />
+      /> : null}
 
       <DocListToolbar
         action="/finance/expenses"
@@ -1028,7 +1044,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       />
 
       {/* Voided money was never spent: no total under the Void tab. */}
-      {total > 0 && statusFilter !== "void" ? (
+      {seesAll && total > 0 && statusFilter !== "void" ? (
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1 text-[0.8125rem] text-[var(--ink-muted)]">
           <span>
             {total} expense{total !== 1 ? "s" : ""}
@@ -1036,7 +1052,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
             {topCategory ? `, most spent on ${CATEGORY_LABELS[topCategory.cat]}: ${formatMoneyCompact(topCategory.total, currency)}` : ""}
           </span>
           <span className="font-semibold tabular-nums text-[var(--ink)]">
-            Total: {currency} {totalAmount.toLocaleString()}
+            {can.viewSalaries(user) ? "Total" : "Total without salaries"}: {currency} {totalAmount.toLocaleString()}
           </span>
         </p>
       ) : null}
@@ -1075,7 +1091,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
                   defaultValue={editExpense.category}
                   className={editField}
                 >
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
                   ))}
                 </select>

@@ -15,7 +15,7 @@ type Supplier = { id: string; name: string };
 type Part = { id: string; sku: string; name: string; unitCost: number | null };
 type LineData = { partId: string; description: string; quantity: number; estimatedUnitCost: number };
 
-export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, currency }: { suppliers: Supplier[]; parts: Part[]; startWithPartId?: string; currency: string }) {
+export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, currency, showCosts }: { suppliers: Supplier[]; parts: Part[]; startWithPartId?: string; currency: string; showCosts: boolean }) {
   // "Order more" on an item opens this with that item already on the first line.
   const startWith = parts.find((item) => item.id === startWithPartId);
   const router = useRouter();
@@ -69,7 +69,7 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, curr
       {/* Step 1 — the actual job leads the page. */}
       <LineItemsPanel
         title="What do you need?"
-        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"}, about ${formatMoney(total, currency)}` : undefined}
+        subtitle={readyLines > 0 ? `${readyLines} item${readyLines === 1 ? "" : "s"}${showCosts ? `, about ${formatMoney(total, currency)}` : ""}` : undefined}
         addLabel="Add another item"
         onAddLine={addLine}
       >
@@ -101,22 +101,22 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, curr
               className: "w-24 align-top",
               cell: (line, index) => <input type="number" aria-label={`Quantity for line ${index + 1}`} min={1} value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: parseInt(e.target.value, 10) || 1 })} className={`${lineItemInputClass} text-right`} />,
             },
-            {
+            ...(showCosts ? [{
               key: "estCost",
               header: "Cost each",
-              align: "right",
+              align: "right" as const,
               headerClassName: "w-32",
               className: "w-32 align-top",
-              cell: (line) => <input type="number" aria-label="Estimated unit cost" min={0} step={0.01} value={line.estimatedUnitCost} onChange={(e) => updateLine(line.key, { estimatedUnitCost: parseFloat(e.target.value) || 0 })} placeholder="0" className={`${lineItemInputClass} text-right`} />,
+              cell: (line: (typeof lines)[number]) => <input type="number" aria-label="Estimated unit cost" min={0} step={0.01} value={line.estimatedUnitCost} onChange={(e) => updateLine(line.key, { estimatedUnitCost: parseFloat(e.target.value) || 0 })} placeholder="0" className={`${lineItemInputClass} text-right`} />,
             },
             {
               key: "total",
               header: "Total",
-              align: "right",
+              align: "right" as const,
               headerClassName: "w-32",
               className: "w-32 whitespace-nowrap text-[0.75rem] tabular-nums text-[var(--ink-muted)]",
-              cell: (line) => formatMoney(line.quantity * line.estimatedUnitCost, currency),
-            },
+              cell: (line: (typeof lines)[number]) => formatMoney(line.quantity * line.estimatedUnitCost, currency),
+            }] : []),
           ]}
           actions={(line) =>
             lines.length > 1 ? (
@@ -126,13 +126,13 @@ export function NewPurchaseRequestForm({ suppliers, parts, startWithPartId, curr
               </button>
             ) : null
           }
-          tableFooter={
+          tableFooter={showCosts ? (
             <tr className="bg-[var(--accent)]/5">
               <td colSpan={3} className="px-3 py-2 text-right text-[0.75rem] font-semibold text-[var(--ink-muted)]">Estimated total</td>
               <td className="whitespace-nowrap px-3 py-2 text-right font-bold text-[var(--ink)] tabular-nums">{formatMoney(total, currency)}</td>
               <td />
             </tr>
-          }
+          ) : undefined}
         />
       </LineItemsPanel>
 

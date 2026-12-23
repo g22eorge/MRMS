@@ -19,25 +19,28 @@ export function ItemSellingFields({
   labelClass,
   inputClass,
   defaults = {},
+  prices = true,
 }: {
   idPrefix: string;
   currency: string;
   labelClass: string;
   inputClass: string;
   defaults?: Defaults;
+  /** False for someone who may not change prices. */
+  prices?: boolean;
 }) {
   const id = (name: string) => `${idPrefix}-${name}`;
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
+        {prices ? <><div>
           <label htmlFor={id("wholesale")} className={labelClass}>Wholesale price ({currency})</label>
           <input id={id("wholesale")} name="wholesalePrice" inputMode="decimal" defaultValue={defaults.wholesalePrice ?? ""} className={inputClass} />
         </div>
         <div>
           <label htmlFor={id("wholesale-qty")} className={labelClass}>How many to get it</label>
           <input id={id("wholesale-qty")} name="wholesaleMinQty" inputMode="numeric" defaultValue={defaults.wholesaleMinQty ?? ""} className={inputClass} />
-        </div>
+        </div></> : null}
         <div>
           <label htmlFor={id("pack-name")} className={labelClass}>Pack name (carton, box)</label>
           <input id={id("pack-name")} name="packName" maxLength={40} defaultValue={defaults.packName ?? ""} className={inputClass} />

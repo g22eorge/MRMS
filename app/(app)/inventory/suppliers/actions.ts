@@ -31,7 +31,7 @@ import { parseCondition, parseSource } from "@/lib/inventory/supplier-price-fact
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   await assertModule(ctx.orgId, "PURCHASE_ORDERS");
-  if (!can.manageInventory(ctx.user)) redirect("/inventory");
+  if (!can.manageBuying(ctx.user)) redirect("/inventory");
   assertOrgCanMutate({ access: ctx.org.access, userRole: ctx.user.role, userAccessMode: ctx.user.accessMode, kind: "GENERAL" });
   return ctx;
 }

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUserRole } from "@/lib/session";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
 
 export const dynamic = "force-dynamic";
 
 export default async function FinanceReportsPage() {
   const { user } = await getCurrentUserRole();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   // One line each: the question the statement answers.
   const closed = wholeBusinessBooksClosed(user);

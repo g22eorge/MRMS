@@ -133,6 +133,7 @@ export async function setPassThroughCostsAction(jobId: string, rows: { label: st
   const after = readPassThrough(Array.isArray(rows) ? rows.slice(0, MAX_PASS_THROUGH) : []);
   const bill = Number((job as { clientBill?: number | null }).clientBill ?? 0);
   const nextBill = Math.round((bill - passThroughTotal(before) + passThroughTotal(after)) * 100) / 100;
+  if (nextBill < bill - 0.005 && !can.changePrices(user)) return { ok: false, error: "You are not allowed to lower a price." };
   if (nextBill < passThroughTotal(after)) return { ok: false, error: "The bill would be less than the costs passed on." };
 
   await prisma.job.update({

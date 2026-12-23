@@ -107,7 +107,7 @@ describe("the print route", () => {
 
   test("keeps its access checks and the branch limit", () => {
     expect(route).toContain('apiModuleDenied(orgId, "PURCHASE_ORDERS")');
-    expect(route).toContain("can.manageInventory(user)");
+    expect(route).toContain("can.manageBuying(user)");
     expect(route).toContain("const branch = branchWhere(user);");
     expect(route).toContain("renderPurchasingPdf({ kind, id, orgId, branch,");
     expect(readFileSync("lib/pdf/generate-purchasing.ts", "utf8")).toContain("const where = { id, orgId, ...branch };");

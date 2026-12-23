@@ -93,7 +93,13 @@ export async function createPartAction(formData: FormData) {
     if (existing) {
       await prisma.part.updateMany({
         where: { id: existing.id, orgId },
-        data: { ...productFields, isActive: true },
+        data: {
+          ...productFields,
+          // Someone limited brings the item back at the price and cost it had.
+          ...(can.changePrices(user) ? {} : { sellingPrice: undefined, wholesalePrice: undefined, wholesaleMinQty: undefined }),
+          ...(can.viewCosts(user) ? {} : { unitCost: undefined }),
+          isActive: true,
+        },
       });
     } else {
       await prisma.$transaction(async (tx) => {
@@ -451,8 +457,8 @@ export async function updatePartAction(formData: FormData) {
         ...(sku ? { sku } : {}),
         name,
         manufacturer: manufacturer || null,
-        unitCost: unitCost !== null && Number.isFinite(unitCost) ? unitCost : null,
-        sellingPrice: sellingPrice !== null && Number.isFinite(sellingPrice) ? sellingPrice : null,
+        // Someone who may not see the cost has no box for it, and must not clear it.
+        ...(can.viewCosts(user) ? { unitCost: unitCost !== null && Number.isFinite(unitCost) ? unitCost : null } : {}),
         category: category || null,
         description: description || null,
         shortDescription: shortDescription || null,
@@ -460,6 +466,10 @@ export async function updatePartAction(formData: FormData) {
         taxRate: taxRate !== null && Number.isFinite(taxRate) ? taxRate : null,
         reorderLevel,
         ...selling.fields,
+        // Someone who may not change prices leaves them as they are.
+        ...(can.changePrices(user)
+          ? { sellingPrice: sellingPrice !== null && Number.isFinite(sellingPrice) ? sellingPrice : null }
+          : { wholesalePrice: undefined, wholesaleMinQty: undefined }),
       },
     });
     if (updated.count !== 1) throw new Error("Inventory item not found");

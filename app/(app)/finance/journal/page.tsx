@@ -10,7 +10,7 @@ import type { JournalEntryStatus } from "@prisma/client";
 import { getCurrentUserRole } from "@/lib/session";
 
 import { orgDb } from "@/lib/db";
-import { canAccessAccountantFinance } from "@/lib/finance/routes";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 import { createManualEntry, isSystemEntryReference } from "@/lib/accounting/post";
 import { journalPageIds } from "@/lib/accounting/journal-list-order";
 import { deleteJournalEntryAction, postJournalEntryAction, voidJournalEntryAction } from "./actions";
@@ -18,7 +18,6 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
 import { RowActionsMenu, MenuActionButton, MenuDestructiveRow } from "@/components/shared/RowActionsMenu";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
-import { can } from "@/lib/permissions";
 import { NewJournalEntryModal } from "./NewJournalEntryModal";
 import { DocListToolbar } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { StatCards } from "@/components/ui/StatCards";
@@ -32,6 +31,8 @@ import { parsePeriodInt } from "@/lib/date-eat";
 
 import { icontains } from "@/lib/db/search";
 import { readFailed } from "@/lib/read-failed";
+import { can } from "@/lib/permissions";
+import { hiddenSalaryEntryIds, isSalaryAccount } from "@/lib/finance/salary-privacy";
 const MONTHS = [
   "January","February","March","April","May","June",
   "July","August","September","October","November","December",
@@ -59,10 +60,10 @@ export default async function JournalPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const { user } = await getCurrentUserRole();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
   // Accountant-only surface — matches the hidden nav tab.
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
   const db = orgDb(user.orgId);
 
   const sp = await searchParams;
@@ -103,7 +104,7 @@ export default async function JournalPage({
     // callable on its own — the render guard never runs for a direct
     // invocation, so raising a journal entry needs the same check here that
     // decides who may see the screen.
-    if (!canAccessAccountantFinance(_u.role)) return { error: "You do not have access to the journal." };
+    if (!canAccessAccountantFinance(_u)) return { error: "You do not have access to the journal." };
     assertOrgCanMutate({ access: org.access, userRole: _u.role, userAccessMode: _u.accessMode, kind: "GENERAL" });
 
     const description = (fd.get("description") as string)?.trim();
@@ -123,6 +124,10 @@ export default async function JournalPage({
       const credit = parseFloat((fd.get(`lines[${i}][credit]`) as string) || "0") || 0;
       const desc   = ((fd.get(`lines[${i}][description]`) as string) || "").trim();
       if (debit > 0 || credit > 0) lines.push({ accountId, debit, credit, description: desc });
+    }
+    if (!can.viewSalaries(_u)) {
+      const used = await prisma.chartOfAccount.findMany({ where: { orgId: _u.orgId, id: { in: lines.map((l) => l.accountId) } }, select: { code: true, name: true } });
+      if (used.some(isSalaryAccount)) return { error: "Ask an administrator to let you record salaries." };
     }
     const date = new Date(dateStr);
     if (Number.isNaN(date.getTime())) return { error: "Choose a date for this entry." };
@@ -172,7 +177,11 @@ export default async function JournalPage({
       }
     : {};
 
+  // Salary entries are for those who may see salaries (ADR-016).
+  const hiddenIds = await hiddenSalaryEntryIds(user, user.orgId);
+  const seen = hiddenIds.length ? { id: { notIn: hiddenIds } } : {};
   const entriesWhere = {
+    ...seen,
     ...(statusFilter !== "all" ? { status: statusFilter as JournalEntryStatus } : {}),
     date: periodFilter,
     ...searchWhere,
@@ -200,6 +209,7 @@ export default async function JournalPage({
         to: periodFilter.lte,
         status: statusFilter !== "all" ? (statusFilter as JournalEntryStatus) : undefined,
         search: searchQ || undefined,
+        excludeIds: hiddenIds,
       },
       { skip: (page - 1) * pageSize, take: pageSize },
     ).then(async (ids) => {
@@ -222,26 +232,27 @@ export default async function JournalPage({
       where: { AND: [entriesWhere, { status: "POSTED" }] },
       _sum: { totalAmount: true },
     }),
-    db.chartOfAccount.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+    db.chartOfAccount.findMany({ where: { isActive: true }, orderBy: { code: "asc" } })
+      .then((rows) => (can.viewSalaries(user) ? rows : rows.filter((a) => !isSalaryAccount(a)))),
     db.journalEntry.aggregate({
-      where: { status: "POSTED", date: { gte: thisMonthStart } },
+      where: { ...seen, status: "POSTED", date: { gte: thisMonthStart } },
       _sum: { totalAmount: true },
       _count: true,
     }),
     db.journalEntry.aggregate({
-      where: { status: "POSTED", date: { gte: lastMonthStart, lte: lastMonthEnd } },
+      where: { ...seen, status: "POSTED", date: { gte: lastMonthStart, lte: lastMonthEnd } },
       _sum: { totalAmount: true },
       _count: true,
     }),
     db.journalEntry.aggregate({
-      where: { status: "POSTED", date: { gte: ytdStart } },
+      where: { ...seen, status: "POSTED", date: { gte: ytdStart } },
       _sum: { totalAmount: true },
       _count: true,
     }),
-    db.journalEntry.count({ where: { status: "DRAFT" } }),
-    db.journalEntry.count({ where: { status: "VOID" } }),
+    db.journalEntry.count({ where: { ...seen, status: "DRAFT" } }),
+    db.journalEntry.count({ where: { ...seen, status: "VOID" } }),
     // For the counts on the status tabs: the same period and search as the list.
-    db.journalEntry.groupBy({ by: ["status"], where: { date: periodFilter, ...searchWhere }, _count: { _all: true } }),
+    db.journalEntry.groupBy({ by: ["status"], where: { ...seen, date: periodFilter, ...searchWhere }, _count: { _all: true } }),
   ]);
 
   // ── KPI computations ──────────────────────────────────────────────────────
@@ -493,20 +504,20 @@ export default async function JournalPage({
         extra={
           <>
             {periodForm}
-            <a
+            {can.exportData(user) ? <a
               href={`/api/lists/export?${new URLSearchParams({ type: "journal", year: String(year), ...(month > 0 ? { month: String(month) } : {}), ...(statusFilter !== "all" ? { status: statusFilter } : {}), ...(searchQ ? { q: searchQ } : {}) }).toString()}`}
               className={quietButton}
               title="Download the entries in this list as a spreadsheet file"
             >
               Export
-            </a>
+            </a> : null}
           </>
         }
         primary={accounts.length > 0 ? (
-          <NewJournalEntryModal accounts={accounts} createEntry={createEntry} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />
+          <NewJournalEntryModal accounts={accounts} salaries={can.viewSalaries(user)} createEntry={createEntry} triggerClassName="btn-premium rounded-[10px] px-3.5 py-2 text-[0.8125rem] font-semibold" />
         ) : undefined}
         phonePrimary={accounts.length > 0 ? (
-          <NewJournalEntryModal accounts={accounts} createEntry={createEntry} triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />
+          <NewJournalEntryModal accounts={accounts} salaries={can.viewSalaries(user)} createEntry={createEntry} triggerClassName="btn-premium shrink-0 rounded-xl px-3.5 py-2.5 text-[0.8125rem] font-semibold" />
         ) : undefined}
       />
       {/* The toolbar shows the period on a laptop only; a phone gets it here. */}

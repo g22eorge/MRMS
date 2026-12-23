@@ -1,4 +1,5 @@
 import type { HubTab } from "@/components/shared/HubTabs";
+import { canFollow, type AccessUser } from "@/lib/nav/page-guards";
 
 /**
  * The Inventory hub, arranged like Documents.
@@ -32,3 +33,6 @@ export const INVENTORY_TABS: HubTab[] = [
   { href: "/inventory/transfers", label: "Transfers" },
   { href: "/inventory/locations", label: "Locations" },
 ];
+
+/** The tabs that will open for this person. */
+export const inventoryTabs = (user: AccessUser): HubTab[] => INVENTORY_TABS.filter((tab) => canFollow(tab.href, user));

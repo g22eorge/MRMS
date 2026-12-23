@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import { costsFor } from "@/lib/inventory/cost-privacy";
 import { loadPriceList } from "@/lib/trades/price-list-server";
 import { canFollow } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
@@ -68,7 +69,7 @@ export default async function NewQuotationPage({
       orderBy: [{ name: "asc" }],
       take: 500,
       select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, taxable: true, taxRate: true, qtyOnHand: true },
-    }),
+    }).then(costsFor(user)),
     prisma.taxRate.findMany({
       where: { orgId, isActive: true, appliesToSales: true },
       orderBy: [{ isDefault: "desc" }, { code: "asc" }],

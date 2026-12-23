@@ -8,6 +8,8 @@ import { can } from "@/lib/permissions";
 export async function GET(req: NextRequest) {
   const { user, orgId, org } = await requireOrgSession();
   if (!can.createInvoices(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // What a client owes is a total; saving still refuses one over the limit.
+  if (!can.viewTotals(user)) return NextResponse.json({ standing: null });
   const standing = await creditStanding({
     orgId,
     baseCurrency: org.baseCurrency,

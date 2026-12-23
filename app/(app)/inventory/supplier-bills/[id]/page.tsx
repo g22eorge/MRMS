@@ -40,7 +40,7 @@ export default async function SupplierBillDetailPage({ params }: { params: Promi
   const { id: ref } = await params;
   const { user, orgId, org } = await requireOrgSession();
   const id = await recordId("supplierBill", ref, orgId);
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
 
   const bill = await prisma.supplierBill.findUnique({
     where: { id },

@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "@prisma/client";
 import { recordInvoicePayment } from "@/lib/commercial/invoice-payments";
+import { WITHHOLDING_RATE } from "@/lib/finance/expense-books";
 import { paidOnFromInput } from "@/lib/commercial/payment-date";
 import { overBalanceMessage } from "@/lib/commercial/payment-refusals";
 import { prisma } from "@/lib/prisma";
@@ -46,6 +47,15 @@ export async function POST(request: Request) {
   }
   const paidOn = paidOnFromInput(typeof body.paidOn === "string" ? body.paidOn : "");
   if (!paidOn.ok) return new Response(paidOn.error, { status: 400 });
+
+  // More than the tax rate is a discount under another name (ADR-016).
+  if (taxWithheld && !can.changePrices(user)) {
+    const invoice = await prisma.invoice.findFirst({ where: { id: String(invoiceId), orgId }, select: { totalAmount: true, payments: { where: { kind: "ADJUSTMENT" }, select: { amount: true } } } });
+    const already = invoice?.payments.reduce((sum, payment) => sum + payment.amount, 0) ?? 0;
+    if (invoice && already + amount > invoice.totalAmount * WITHHOLDING_RATE + 1) {
+      return new Response("Tax withheld cannot be more than 6% of the invoice.", { status: 403 });
+    }
+  }
 
   // Staff limited to a branch take payments on that branch's invoices only
   // (ADR-012); one of another branch is "not found", like one of another business.

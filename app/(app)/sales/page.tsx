@@ -637,6 +637,7 @@ export default async function SalesPage({
     </RowActionsMenu>
   );
 
+  const showTotals = can.viewTotals(user);
   return (
     <DisclosureProvider defaultOpen={Boolean(filters.createError)}>
     <section className="space-y-4 pb-24 lg:pb-8">
@@ -648,16 +649,16 @@ export default async function SalesPage({
         <BranchNote name={branchView.branchName} className="text-right max-sm:text-left" />
       ) : null}
       <StatCards
-        columns={4}
+        columns={showTotals ? 4 : 2}
         phone="compact"
         cards={[
-          {
+          ...(showTotals ? [{
             key: "pipeline",
             label: "Open leads are worth",
             value: formatMoneyCompact(pipelineValue, currency),
             sub: `${activePipeline} open lead${activePipeline !== 1 ? "s" : ""}`,
             muted: pipelineValue === 0,
-          },
+          }] : []),
           {
             key: "won",
             label: "Won this month",
@@ -665,12 +666,12 @@ export default async function SalesPage({
             sub: `${conversionRate}% of all leads are won`,
             muted: wonThisMonth === 0,
           },
-          {
+          ...(showTotals ? [{
             key: "forecast",
             label: "Likely to come in",
             value: formatMoneyCompact(forecastedRevenue, currency),
             muted: forecastedRevenue === 0,
-          },
+          }] : []),
           {
             key: "followups",
             label: "Follow-ups due",
@@ -701,13 +702,13 @@ export default async function SalesPage({
         tabs={activeTab === "leads" ? leadTabs : quotationTabs}
         extra={
           <>
-            {activeTab === "quotations" && quoteCount > 0 ? (
+            {activeTab === "quotations" && quoteCount > 0 && showTotals ? (
               <p className="mr-2 text-[0.75rem] text-[var(--ink-muted)]">
                 {formatMoneyCompact(quoteTotal, currency)} quoted, {formatMoneyCompact(acceptedTotal, currency)} accepted ({acceptanceRate}%)
               </p>
             ) : null}
             {activeTab === "leads" && can.viewAllSales(user) ? (
-              <a href={`/api/reports/export?type=leads${branchQuery(branchView)}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the leads as a spreadsheet file">Export</a>
+              can.exportData(user) ? <a href={`/api/reports/export?type=leads${branchQuery(branchView)}`} className="px-1.5 text-[0.8125rem] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]" title="Download the leads as a spreadsheet file">Export</a> : null
             ) : null}
             {sectionSwitch}
           </>
@@ -947,7 +948,7 @@ export default async function SalesPage({
             )}
             actions={renderLeadActions}
           />
-          {leadsShownValue > 0 ? (
+          {showTotals && leadsShownValue > 0 ? (
             <p className="px-1 text-right text-[0.75rem] text-[var(--ink-muted)]">
               The leads on this page are worth <span className="font-semibold tabular-nums text-[var(--ink)]">{formatMoney(leadsShownValue, currency)}</span>
             </p>

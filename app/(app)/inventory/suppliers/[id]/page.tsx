@@ -81,7 +81,7 @@ export default async function SupplierDetailPage({
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
   const id = await recordId("supplier", ref, orgId);
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
 
   // The supplier is one for the whole business; its orders, requests, bills
   // and receipts are branch records, so a staff member with a branch sees

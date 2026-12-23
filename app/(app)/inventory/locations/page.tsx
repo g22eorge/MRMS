@@ -10,7 +10,7 @@ import { RowActionsMenu, MenuActionLink, MenuActionButton } from "@/components/s
 import { StatCards } from "@/components/ui/StatCards";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -153,7 +153,7 @@ export default async function StockLocationsPage({
 
   return (
     <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
+      topBar={<HubTabs items={inventoryTabs(user)} />}
       filters={
         <>
           {created ? <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[0.8125rem] font-medium text-emerald-700 dark:text-emerald-400">Location added.</div> : null}

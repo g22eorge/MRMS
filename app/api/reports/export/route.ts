@@ -21,6 +21,7 @@ import { leadScore, leadTemperature } from "@/lib/leads/score";
 import { apiModuleDenied } from "@/lib/module-access";
 import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
 import { percentOfTarget, revenueTargetsForPeriod, targetPeriodKeys } from "@/lib/targets/target-math";
+import { expenseScope } from "@/lib/finance/expense-scope";
 
 type ExportType =
   | "pipeline-aging"
@@ -66,13 +67,16 @@ function mixedNote(single: string | null, count: number): Array<[string, string]
 }
 
 function allowedForType(user: { role: Role; permissions: string[] }, type: ExportType) {
+  if (!can.exportData(user)) return false;
+  // Every file here but the leads carries totals or costs.
+  if (type !== "leads" && !can.viewTotals(user)) return false;
   if (type === "revenue-variance")   return can.runFinancialReports(user);
   if (type === "external-payouts")   return can.reviewExternalBills(user) || can.approveInvoices(user);
   if (type === "invoices")           return can.approveInvoices(user);
   if (type === "expenses")           return can.runFinancialReports(user);
   if (type === "pos-sales")          return can.viewAllSales(user);
   if (type === "staff-sales")        return can.viewAllSales(user);
-  if (type === "inventory-stock")    return can.manageInventory(user);
+  if (type === "inventory-stock")    return can.manageBuying(user);
   if (type === "leads")              return can.viewAllSales(user) || can.createLeads(user);
   return can.viewAccountsSummary(user);
 }
@@ -637,7 +641,7 @@ export async function GET(req: NextRequest) {
   if (type === "expenses") {
     const month = parseMonth(req.nextUrl.searchParams.get("month"), zone);
     const expenses = await prisma.expense.findMany({
-      where: { ...expenseExportWhere(orgId, month), ...branch },
+      where: { AND: [expenseExportWhere(orgId, month), expenseScope(user)], ...branch },
       include: { createdBy: true, supplier: true, branch: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     });

@@ -15,7 +15,7 @@ import { icontains } from "@/lib/db/search";
 import { DataTable } from "@/components/ui/DataTable";
 import { ListPageLayout } from "@/components/ui/ListPageLayout";
 import { HubTabs } from "@/components/shared/HubTabs";
-import { INVENTORY_TABS } from "@/lib/inventory/routes";
+import { inventoryTabs } from "@/lib/inventory/routes";
 import { StatusBadge, toneFor, type BadgeTone } from "@/components/ui/StatusBadge";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { StatCards } from "@/components/ui/StatCards";
@@ -148,7 +148,7 @@ export default async function StockCountsPage({
 
   return (
     <ListPageLayout
-      topBar={<HubTabs items={INVENTORY_TABS} />}
+      topBar={<HubTabs items={inventoryTabs(user)} />}
       filters={
         <>
           {branchView.showPicker ? (

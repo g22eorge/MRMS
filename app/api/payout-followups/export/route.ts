@@ -15,6 +15,7 @@ import { normalizeCurrency } from "@/lib/currency";
 import { zoneOrDefault } from "@/lib/zoned-time";
 import { apiModuleDenied } from "@/lib/module-access";
 import { branchAbout, resolveBranchView } from "@/lib/reports/branch-view";
+import { expenseScope } from "@/lib/finance/expense-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -47,8 +48,8 @@ export async function GET(request: NextRequest) {
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeInvoices = can.approveInvoices(user);
   const canSeeBills = can.approveInvoices(user) || can.runFinancialReports(user);
-  const canSeeExpenses = can.viewFinancials(user);
-  if (!canSeeRepairs && !canSeeInvoices && !canSeeBills && !canSeeExpenses) {
+  const canSeeExpenses = can.viewBusinessMoney(user);
+  if (!can.exportMoney(user) || (!canSeeRepairs && !canSeeInvoices && !canSeeBills && !canSeeExpenses)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -292,7 +293,7 @@ export async function GET(request: NextRequest) {
       }) : Promise.resolve([]),
       canSeeExpenses ? prisma.expense.findMany({
         where: {
-          orgId, ...branch, paidAt: null, voidedAt: null,
+          orgId, ...branch, ...expenseScope(user), paidAt: null, voidedAt: null,
           ...(q ? { OR: [{ description: icontains(q) }, { expenseNumber: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
         },
         orderBy: { createdAt: "asc" },

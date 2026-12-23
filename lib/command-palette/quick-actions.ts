@@ -87,6 +87,9 @@ export function buildCommandPaletteQuickActions(user: CommandPaletteUser, trade:
       group: "Go to",
       keywords: ["billing", "invoice"],
     });
+  }
+
+  if (can.recordExpenses(user)) {
     actions.push({
       id: "expenses",
       label: "Add Expense",

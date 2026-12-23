@@ -758,6 +758,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
   }, [savedSection]);
   const permissionUser = { role, permissions };
   const canViewFinancials = can.viewFinancials(permissionUser);
+  const canViewCosts = can.viewCosts(permissionUser);
   const canManageFinancials = can.approveInvoices(permissionUser);
   const canStartRepair = can.createJob(permissionUser);
   const canGenerateJobCard = can.generateJobCards(permissionUser);
@@ -1962,10 +1963,12 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                   <label htmlFor="f-phone" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone *</label>
                   <input id="f-phone" name="phone" required defaultValue={oneTimeExternal?.phone ?? ""} className={fieldClass} />
                 </div>
-                <div>
-                  <label htmlFor="f-agreedRepairCost" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Agreed cost" : "Agreed repair cost"}</label>
-                  <input id="f-agreedRepairCost" name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
-                </div>
+                {canViewCosts ? (
+                  <div>
+                    <label htmlFor="f-agreedRepairCost" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{staged ? "Agreed cost" : "Agreed repair cost"}</label>
+                    <input id="f-agreedRepairCost" name="agreedRepairCost" inputMode="decimal" defaultValue={oneTimeExternal?.agreedRepairCost ?? ""} className={fieldClass} />
+                  </div>
+                ) : null}
                 <div>
                   <label htmlFor="f-assignedDate" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Date assigned *</label>
                   <input id="f-assignedDate" type="date" name="assignedDate" required defaultValue={dateInputValue(oneTimeExternal?.assignedAt ?? new Date())} className={fieldClass} />
@@ -1997,16 +2000,18 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                     <input id="f-progressNotes" name="progressNotes" defaultValue={oneTimeExternal?.progressNotes ?? ""} className={fieldClass} />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Parts involved / expected parts cost</label>
+                    <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{canViewCosts ? "Parts involved / expected parts cost" : "Parts involved"}</label>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input name="partsNotes" placeholder="Parts notes" defaultValue={oneTimeExternal?.partsNotes ?? ""} className={fieldClass} />
-                      <input
-                        name="expectedPartsCost"
-                        inputMode="decimal"
-                        placeholder="Expected parts cost"
-                        defaultValue={oneTimeExternal?.expectedPartsCost ?? ""}
-                        className={fieldClass}
-                      />
+                      {canViewCosts ? (
+                        <input
+                          name="expectedPartsCost"
+                          inputMode="decimal"
+                          placeholder="Expected parts cost"
+                          defaultValue={oneTimeExternal?.expectedPartsCost ?? ""}
+                          className={fieldClass}
+                        />
+                      ) : null}
                     </div>
                   </div>
                   <div className="sm:col-span-2">
@@ -2129,9 +2134,11 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               { label: "Client bill",  value: formatMoney(clientBillValue, orgBaseCurrency),  tone: "text-[var(--accent-fg)]" },
               { label: "Amount paid",  value: formatMoney(totalClientPaid, orgBaseCurrency),  tone: "text-emerald-600" },
               { label: balanceLabel,  value: balanceShown, tone: clientBalanceDue > 0 ? "text-red-500" : "text-emerald-600" },
+              ...(canViewCosts ? [
               { label: repairCostLabel, value: formatMoney(technicianCost, orgBaseCurrency),   tone: "text-[var(--ink)]" },
               { label: staged ? `${Worker} paid` : "Tech paid",    value: formatMoney(technicianPaid, orgBaseCurrency),   tone: "text-emerald-600" },
               { label: "Margin",       value: formatMoney(clientBillValue - technicianCost, orgBaseCurrency), tone: clientBillValue - technicianCost >= 0 ? "text-emerald-600" : "text-red-500" },
+              ] : []),
             ] as { label: string; value: string; tone: string }[]).map(({ label, value, tone }) => (
               <div key={label} className="bg-[var(--panel)] px-3 py-2.5">
                 <p className="text-[0.65625rem] font-semibold text-[var(--ink-muted)]">{label}</p>
@@ -2192,7 +2199,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
             </div>
             <div className="space-y-3 p-3">
               <div className="grid gap-2 sm:grid-cols-2">
-                <div>
+                {canViewCosts ? <div>
                   <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">{repairCostLabel}</label>
                   <input
                     name="externalTechBill"
@@ -2202,7 +2209,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                     placeholder="0.00"
                     className={fieldClass}
                   />
-                </div>
+                </div> : null}
                 {canManageFinancials ? (
                   <div>
                     <label htmlFor="f-clientBill" className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Client charge</label>
@@ -2295,8 +2302,8 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
                             <option value="DEPOSIT">Deposit</option>
                             <option value="PARTIAL">Partial payment</option>
                             <option value="BALANCE">Balance payment</option>
-                            <option value="REFUND">Refund</option>
-                            <option value="ADJUSTMENT">Adjustment</option>
+                            {can.undoSales(permissionUser) ? <option value="REFUND">Refund</option> : null}
+                            {can.changePrices(permissionUser) ? <option value="ADJUSTMENT">Adjustment</option> : null}
                           </select>
                         </div>
                         <div>
@@ -2578,7 +2585,7 @@ export function JobDetailTabs({ role, permissions = [], tradeStages = null, trad
               </div>
             </div>
           ) : null}
-          {!hasPayoutControls && job.repairPath === "EXTERNAL" ? (
+          {canViewCosts && !hasPayoutControls && job.repairPath === "EXTERNAL" ? (
             <div className={softSectionClass}>
               <p className="text-xs font-semibold text-[var(--ink-muted)]">Tech payout</p>
             </div>

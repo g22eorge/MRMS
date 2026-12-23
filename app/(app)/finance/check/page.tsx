@@ -36,7 +36,7 @@ function FindingRow({ finding }: { finding: BooksFinding }) {
 
 export default async function BooksCheckPage() {
   const { user, orgId, org } = await requireOrgSession();
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
 
   const currency = org.baseCurrency;
   const check = await loadBooksCheck({

@@ -5,8 +5,7 @@ import type { JournalEntryStatus } from "@prisma/client";
 
 import { getCurrentUserRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { can } from "@/lib/permissions";
-import { canAccessAccountantFinance } from "@/lib/finance/routes";
+import { canAccessAccountantFinance, canAccessFinanceHub } from "@/lib/finance/routes";
 import { loadJournalEntry } from "@/lib/accounting/journal-entry";
 import { formatMoney } from "@/lib/currency";
 import { formatEATDateTime } from "@/lib/date-eat";
@@ -18,6 +17,7 @@ import { RowActionsMenu, MenuDestructiveRow } from "@/components/shared/RowActio
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { deleteJournalEntryAction, postJournalEntryAction, voidJournalEntryAction } from "../actions";
 import { readFailed } from "@/lib/read-failed";
+import { hiddenSalaryEntryIds } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -39,14 +39,14 @@ const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[va
 export default async function JournalEntryPage({ params }: { params: Promise<{ id: string }> }) {
   // The same checks as the journal list this page is opened from.
   const { user } = await getCurrentUserRole();
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
   if (!user.orgId) redirect("/dashboard");
-  if (!canAccessAccountantFinance(user.role)) redirect("/finance");
+  if (!canAccessAccountantFinance(user)) redirect("/finance");
   const orgId = user.orgId;
 
   const { id } = await params;
   const entry = await loadJournalEntry(orgId, id, user);
-  if (!entry) notFound();
+  if (!entry || (await hiddenSalaryEntryIds(user, orgId)).includes(entry.id)) notFound();
 
   const currency =
     (await prisma.organization.findUnique({

@@ -232,7 +232,7 @@ export async function searchCommandPalette(params: {
         orderBy: { name: "asc" },
         take: RESULT_LIMIT,
       }),
-      prisma.supplier.findMany({
+      !can.manageBuying(params.user) ? Promise.resolve([]) : prisma.supplier.findMany({
         where: { orgId: params.orgId, ...realSuppliers, OR: [{ name: icontains(q) }, { phone: icontains(q) }, { email: icontains(q) }] },
         select: { id: true, name: true, phone: true },
         orderBy: { name: "asc" },

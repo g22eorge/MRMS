@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { canFollow } from "@/lib/nav/page-guards";
 import { ReportPeriodPicker } from "@/components/finance/ReportPeriodPicker";
 import { wholeBusinessBooksClosed } from "@/lib/finance/branch-books";
@@ -9,7 +10,7 @@ import { requireOrgSession } from "@/lib/org-context";
 
 import { prisma } from "@/lib/prisma";
 import { formatMoney, formatMoneyCompact } from "@/lib/currency";
-import { can } from "@/lib/permissions";
+import { canAccessFinanceHub } from "@/lib/finance/routes";
 import { PLTrendChart } from "@/components/reports/FinanceCharts";
 import { DataTable } from "@/components/ui/DataTable";
 import { parsePeriodInt } from "@/lib/date-eat";
@@ -17,6 +18,7 @@ import { monthRange, statementPeriod } from "@/lib/date-ranges";
 import { loadProfitAndLoss } from "@/lib/finance/statement-figures";
 import { resolveBranchView } from "@/lib/reports/branch-view";
 import { BranchNote } from "@/components/shared/BranchPicker";
+import { joinSalaryAccounts } from "@/lib/finance/salary-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +46,7 @@ export default async function PLPage({
 }) {
   const { user, orgId, org } = await requireOrgSession();
   const booksClosed = wholeBusinessBooksClosed(user);
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  if (!canAccessFinanceHub(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   const currency = org.baseCurrency;
@@ -88,9 +90,10 @@ export default async function PLPage({
     }),
   ]);
   const {
-    figures, fxDifference, revenues, expenses,
+    figures, fxDifference, revenues,
     totalRevenue, totalExpense, netIncome, priorRevenue, priorExpense, priorNetIncome,
   } = statement;
+  const expenses = joinSalaryAccounts(user, statement.expenses);
   const netMargin = totalRevenue > 0 ? (netIncome / totalRevenue) * 100 : 0;
   const priorNetMargin = priorRevenue > 0 ? (priorNetIncome / priorRevenue) * 100 : 0;
 
@@ -186,13 +189,13 @@ export default async function PLPage({
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          <a
+          {can.exportData(user) ? <a
             href={`/api/finance/statements/export?type=profit-and-loss&year=${year}&month=${month}&mode=${mode}`}
             className="inline-flex items-center rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
             title="Download these figures as a spreadsheet file"
           >
             Download
-          </a>
+          </a> : null}
           <PrintReportButton label="Print" />
         </div>
       </div>

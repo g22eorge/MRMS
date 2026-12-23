@@ -49,7 +49,7 @@ export default async function GoodsReceivedDetailPage({
   // The business's own currency, not a fixed one.
   const homeCurrency = org.baseCurrency;
   const id = await recordId("goodsReceived", ref, orgId);
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
 
   // A receipt of another branch is treated as not there (ADR-012).
   const grn = await prisma.goodsReceived.findFirst({

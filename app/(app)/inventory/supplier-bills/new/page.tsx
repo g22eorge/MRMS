@@ -16,7 +16,7 @@ export default async function NewSupplierBillPage({
   searchParams: Promise<{ supplierId?: string; poId?: string; grnId?: string }>;
 }) {
   const { user, orgId, org } = await requireOrgSession();
-  if (!can.manageInventory(user)) redirect("/inventory");
+  if (!can.manageBuying(user)) redirect("/inventory");
   const params = await searchParams;
 
   const [suppliers, purchaseOrders, goodsReceived] = await Promise.all([

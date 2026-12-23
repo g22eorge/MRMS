@@ -16,7 +16,7 @@ import { loadStatusWords } from "@/lib/trades/org-trade";
 import { keepBranchLink } from "@/lib/reports/branch-view";
 import { docNo } from "@/lib/document-number-display";
 
-export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string | null; branch?: BranchScope }) {
+export async function ManagerDashboard({ orgId, branch = {}, money = true }: { orgId: string | null; branch?: BranchScope; money?: boolean }) {
   const currency = await loadOrgBaseCurrency(orgId);
   const statusLabel = await loadStatusWords(orgId);
   const today = new Date();
@@ -72,7 +72,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
     prisma.job.count({ where: { orgId: org, ...branch, receivedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { orgId: org, ...branch, completedAt: { gte: todayStart } } }),
     prisma.job.count({ where: { orgId: org, ...branch, status: "AWAITING_APPROVAL" } }),
-    loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch),
+    money ? loadTotalRevenueTrend(trendMonthsSinceStartOfYear(today), orgId, currency, branch) : Promise.resolve([]),
   ]);
 
   // Revenue is money received (owner 2026-12-08): this month's point on the
@@ -98,11 +98,11 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
     <div className="space-y-4">
       <DashboardHero
         title="Manager Overview"
-        summary={`${receivedToday} in · ${completedToday} out today · ${overdueCount} overdue · revenue ${formatMoneyCompact(revenueMtd, currency)} MTD`}
-        primaryHref="/reports"
-        primaryLabel={routeLabel("/reports")}
-        secondaryHref="/jobs"
-        secondaryLabel={routeLabel("/jobs")}
+        summary={`${receivedToday} in · ${completedToday} out today · ${overdueCount} overdue${money ? ` · revenue ${formatMoneyCompact(revenueMtd, currency)} MTD` : ""}`}
+        primaryHref={money ? "/reports" : "/jobs"}
+        primaryLabel={routeLabel(money ? "/reports" : "/jobs")}
+        secondaryHref={money ? "/jobs" : "/clients"}
+        secondaryLabel={routeLabel(money ? "/jobs" : "/clients")}
         icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="black" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>}
       />
 
@@ -119,7 +119,9 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { label: "Revenue MTD", val: formatMoneyCompact(revenueMtd, currency), href: keepBranchLink(`/reports?period=month&month=${mtdLabel}`, branch), color: "text-[var(--accent)]" },
+          money
+            ? { label: "Revenue MTD", val: formatMoneyCompact(revenueMtd, currency), href: keepBranchLink(`/reports?period=month&month=${mtdLabel}`, branch), color: "text-[var(--accent)]" }
+            : { label: "Awaiting Approval", val: String(awaitingApprovalCount), href: keepBranchLink("/jobs?status=AWAITING_APPROVAL", branch), color: "text-[var(--accent)]" },
           { label: "Completed MTD", val: String(completedMtd._count ?? 0), href: keepBranchLink("/jobs?status=COMPLETED", branch), color: "text-emerald-600" },
           { label: "In Pipeline", val: String((statusCount.get("DIAGNOSING") ?? 0) + (statusCount.get("IN_REPAIR") ?? 0) + (statusCount.get("AWAITING_APPROVAL") ?? 0)), href: keepBranchLink("/jobs?status=DIAGNOSING,IN_REPAIR,AWAITING_APPROVAL", branch), color: "text-[var(--ink)]" },
           { label: "Ready Pickup", val: String(statusCount.get("READY_FOR_PICKUP") ?? 0), href: keepBranchLink("/jobs?status=READY_FOR_PICKUP", branch), color: "text-[var(--accent)]" },
@@ -131,7 +133,7 @@ export async function ManagerDashboard({ orgId, branch = {} }: { orgId: string |
         ))}
       </div>
 
-      <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label={`Money received & margin (${sw.works} + sales)`} emptyMessage="No revenue recorded yet for this period." />
+      {money ? <RevenueMarginTrendSection trendMonths={trendMonthsSinceStartOfYear(today)} revenueTrend={revenueTrend} currency={currency} label={`Money received & margin (${sw.works} + sales)`} emptyMessage="No revenue recorded yet for this period." /> : null}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="dc-card px-3 py-2.5">

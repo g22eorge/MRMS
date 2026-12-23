@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
 import { branchWhere } from "@/lib/branches/scope";
+import { expenseScope } from "@/lib/finance/expense-scope";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { apiModuleDenied } from "@/lib/module-access";
 import { requireOrgSession } from "@/lib/org-context";
@@ -18,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { id } = await params;
   const file = await prisma.expenseFile.findFirst({
-    where: { id, orgId, expense: { orgId, ...branchWhere(user) } },
+    where: { id, orgId, expense: { orgId, ...branchWhere(user), ...expenseScope(user) } },
     select: { url: true, storageKey: true, mimeType: true, fileName: true },
   });
   if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 });
