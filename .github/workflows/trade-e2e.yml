@@ -12,6 +12,8 @@ on:
       - .github/workflows/trade-e2e.yml
       - components/trades/**
       - lib/trades/**
+      - package.json
+      - bun.lock
 
 concurrency:
   group: trade-e2e
