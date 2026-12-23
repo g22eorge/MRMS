@@ -17,7 +17,8 @@ export function modulesGainedOnSwitch(tradeKey: string, plan: string): OrgModule
   return signUpModulesFor(tradeKey).filter((m) => tradeOffersModule(tradeKey, m) && planCoversModule(plan, m));
 }
 
-type PriceRow = { name: string; unit: string | null; kind: string; price: number | null; kitParts: unknown };
+// Price as stored (a Decimal or a number, depending on the reader); only whether it is set matters here.
+type PriceRow = { name: string; unit: string | null; kind: string; price: unknown; kitParts: unknown };
 
 /**
  * Whether the price list is still the old trade's starter list, untouched:
