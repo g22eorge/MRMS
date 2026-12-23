@@ -209,8 +209,21 @@ export type UploadedFile = { url: string; key: string; mimeType: string; sizeByt
  * /api/procurement/bill-files/[id].
  */
 export async function uploadBillFile(billId: string, file: File): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  return uploadPaper({ folder: "bills", noun: "bill", ownerId: billId }, file);
+}
+
+/** A receipt or invoice kept with an expense, on the same rules as a bill's papers. Read back through /api/finance/expense-files/[id]. */
+export async function uploadExpenseFile(expenseId: string, file: File): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  return uploadPaper({ folder: "expenses", noun: "expense", ownerId: expenseId }, file);
+}
+
+async function uploadPaper(
+  where: { folder: string; noun: string; ownerId: string },
+  file: File,
+): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
+  const { folder, noun, ownerId: billId } = where;
   if (!file || !file.size) return { ok: false, error: "Empty file." };
-  if (!BILL_FILE_TYPES.has(file.type)) return { ok: false, error: "Only a PDF or a JPG, PNG or WebP picture can be kept with a bill." };
+  if (!BILL_FILE_TYPES.has(file.type)) return { ok: false, error: `Only a PDF or a JPG, PNG or WebP picture can be kept with ${noun === "expense" ? "an expense" : "a bill"}.` };
   if (file.size > BILL_FILE_MAX_BYTES) return { ok: false, error: "A file must be 10 MB or smaller." };
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!hasValidBillFileSignature(file.type, bytes)) return { ok: false, error: "That file is not a valid PDF or picture." };
@@ -220,14 +233,14 @@ export async function uploadBillFile(billId: string, file: File): Promise<{ ok: 
 
   const mimeType = file.type;
   const ext = mimeType === "application/pdf" ? "pdf" : mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1] || "bin";
-  const fileName = (file.name || `bill.${ext}`).replace(/[^\w.\- ]+/g, "_").slice(0, 120);
-  const key = `bills/${billId}/${Date.now()}-${randomUUID()}.${ext}`;
+  const fileName = (file.name || `${noun}.${ext}`).replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+  const key = `${folder}/${billId}/${Date.now()}-${randomUUID()}.${ext}`;
 
   let utError = "";
   if (uploadthingConfigured()) {
     try {
       // public-read for the same reason as job photos: the URL is never sent to a browser.
-      const named = new File([bytes], `bill-${billId}-${Date.now()}-${randomUUID()}.${ext}`, { type: mimeType });
+      const named = new File([bytes], `${noun}-${billId}-${Date.now()}-${randomUUID()}.${ext}`, { type: mimeType });
       let res = await ut().uploadFiles(named, { acl: "public-read" });
       if (res.error && isTransientUploadError(res.error)) res = await ut().uploadFiles(named, { acl: "public-read" });
       if (res.error || !res.data) {
@@ -239,7 +252,7 @@ export async function uploadBillFile(billId: string, file: File): Promise<{ ok: 
       utError = e instanceof Error ? e.message : String(e);
     }
     if (!blobConfigured()) return { ok: false, error: `Upload failed: ${utError.slice(0, 140)}` };
-    console.error("[storage] UploadThing rejected the bill file, falling back to Vercel Blob:", utError);
+    console.error(`[storage] UploadThing rejected the ${noun} file, falling back to Vercel Blob:`, utError);
   }
 
   try {

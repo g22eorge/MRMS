@@ -1,5 +1,6 @@
 "use server";
 
+import { pageAdmits } from "@/lib/nav/page-guards";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -198,7 +199,8 @@ export async function paySupplierBillAction(formData: FormData) {
 export async function payExpenseAction(formData: FormData) {
   const { user, orgId, org } = await requireOrgSession();
   await assertModule(orgId, "JOBS");
-  if (!can.viewFinancials(user)) redirect("/dashboard");
+  // Paid only by those the Expenses page lets in (owner, 2026-12-23).
+  if (!pageAdmits("/finance/expenses", user)) redirect("/dashboard");
 
   const { assertOrgCanMutate } = await import("@/lib/org-write");
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "PAYMENT" });
@@ -264,7 +266,9 @@ export async function payBucketAction(formData: FormData) {
   const back = `/payables?section=payables&bucket=${bucket}${keepBranch}`;
   const fail = (message: string): never => redirect(`${back}&error=${encodeURIComponent(message)}`);
 
-  const targets = await bulkPayTargets(orgId, branch, bucket);
+  // Expenses are paid only by those the Expenses page lets in.
+  const payExpenses = pageAdmits("/finance/expenses", user);
+  const targets = (await bulkPayTargets(orgId, branch, bucket)).filter((t) => t.kind !== "EXPENSE" || payExpenses);
   if (targets.length === 0) fail("Nothing payable in that bucket right now.");
 
   let cleared = 0;

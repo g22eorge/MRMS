@@ -175,9 +175,29 @@ export function CreateExpenseDialog({ action, categories, methods, suppliers, cu
               "rent, 500k, cash" is a short job. */}
           <details className="rounded-lg border border-[var(--line)]">
             <summary className="cursor-pointer select-none px-3 py-2 text-[0.8125rem] font-medium text-[var(--ink)]">
-              More: due date, supplier, receipt number, notes
+              More: VAT, who was paid, due date, receipt number, notes
             </summary>
             <div className="space-y-3 px-3 pb-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="f-taxAmount" className={label}>VAT in the amount</label>
+                  <input id="f-taxAmount" name="taxAmount" type="number" min="0" step="0.01" className={field} />
+                </div>
+                <label className={`${label} flex items-end gap-2 pb-2`}>
+                  <input type="checkbox" name="withhold" className="h-4 w-4" />
+                  Withhold 6% for URA
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="f-payee" className={label}>Paid to</label>
+                  <input id="f-payee" name="payee" maxLength={120} className={field} />
+                </div>
+                <div>
+                  <label htmlFor="f-payeeTin" className={label}>TIN</label>
+                  <input id="f-payeeTin" name="payeeTin" maxLength={20} className={field} />
+                </div>
+              </div>
               <div>
                 <label htmlFor="f-dueAt" className={label}>Due date</label>
                 <input id="f-dueAt" name="dueAt" type="date" className={field} />

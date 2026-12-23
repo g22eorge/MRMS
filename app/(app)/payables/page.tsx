@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 import type { ReactNode } from "react";
 import { loadScreenWords } from "@/lib/trades/screen-words";
 import { TECH_COST_DUE_STATUSES } from "@/lib/finance/payables";
-import { canFollow } from "@/lib/nav/page-guards";
+import { canFollow, pageAdmits } from "@/lib/nav/page-guards";
 import { linkRef } from "@/lib/routing/short-ref";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -149,6 +149,8 @@ export default async function PayablesPage({
   const canSeeRepairs = can.approveInvoices(user) || can.reviewExternalBills(user);
   const canSeeBills = can.approveInvoices(user) || can.runFinancialReports(user);
   const canSeeExpenses = can.viewFinancials(user);
+  // Paid here only by those the Expenses page lets in (owner, 2026-12-23).
+  const canPayExpenses = pageAdmits("/finance/expenses", user);
   const canSeePayables = canSeeBills || canSeeRepairs || canSeeExpenses;
   const canBillPdf = can.manageInventory(user);
   const canJobCard = can.generateJobCards(user);
@@ -258,7 +260,7 @@ export default async function PayablesPage({
   const toBase = (amount: number, curr: string | null | undefined, rate: number | null | undefined) =>
     rowToBase({ amount, currency: curr ?? baseCurrency, exchangeRateToBase: rate ?? null }, baseCurrency);
 
-  const expenseWhereBase = { orgId, ...branch, paidAt: null };
+  const expenseWhereBase = { orgId, ...branch, paidAt: null, voidedAt: null };
   const expenseSearch = filters.q
     ? { OR: [{ description: icontains(filters.q) }, { supplier: { name: icontains(filters.q) } }] }
     : {};
@@ -483,7 +485,7 @@ export default async function PayablesPage({
   // One menu for a payables row: the pay form, then the links.
   const payablesMenu = (r: CreditorRow, withTechPay: boolean) => (
     <RowActionsMenu label={`Actions for ${docNo(r.ref)}`}>
-      {r.kind !== "TECH" || withTechPay ? (
+      {(r.kind === "EXPENSE" ? canPayExpenses : r.kind !== "TECH" || withTechPay) ? (
         <>
           <MenuSection label={r.kind === "BILL" ? "Pay this bill" : r.kind === "EXPENSE" ? "Pay this expense" : `Pay the ${sw.worker}`} />
           <div className="px-3 pb-2 [&_form]:flex-wrap">
