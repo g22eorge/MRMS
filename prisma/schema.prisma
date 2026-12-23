@@ -118,6 +118,10 @@ model Organization {
   /// written in the last 24 hours. Its body takes two values: name, message.
   campaignWhatsAppTemplate         String?
   campaignWhatsAppTemplateLanguage String?
+  /// The trade's WhatsApp templates (lib/notifications/trade-meta-templates)
+  /// are approved by Meta in this business's account, so its messages carry
+  /// them. Ticked in Settings > Notifications > WhatsApp.
+  tradeWhatsAppTemplates Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -10,8 +10,10 @@ import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
 import { CampaignTemplateForm } from "@/components/settings/CampaignTemplateForm";
 import { ClientWhatsAppSwitch } from "@/components/settings/ClientWhatsAppSwitch";
+import { TradeTemplatesCard } from "@/components/settings/TradeTemplatesCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,7 @@ export default async function WhatsAppSettingsPage() {
     getOrgWhatsAppConfig(orgId),
     whatsappConfigSummaryForOrg(orgId),
     assessWhatsAppRenewal(orgId),
-    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true } }),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true, tradeKey: true, tradeWhatsAppTemplates: true } }),
   ]);
   const health = summary.configured ? await whatsappHealthCheckForOrg(orgId) : null;
 
@@ -118,6 +120,9 @@ export default async function WhatsAppSettingsPage() {
       ) : configForm}
 
       <ClientWhatsAppSwitch enabled={orgFlags?.clientStatusWhatsApp ?? true} />
+
+      {/* A business in a trade (lib/trades) submits its own trade's templates. */}
+      {orgFlags?.tradeKey && orgFlags.tradeKey !== DEFAULT_TRADE_KEY ? <TradeTemplatesCard approved={orgFlags.tradeWhatsAppTemplates} /> : null}
 
       <CampaignTemplateForm name={orgFlags?.campaignWhatsAppTemplate ?? null} language={orgFlags?.campaignWhatsAppTemplateLanguage ?? null} />
 

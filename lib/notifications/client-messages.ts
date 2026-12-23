@@ -12,8 +12,10 @@
  * functions in lib/notifications/index.ts decide which of the two an event
  * needs.
  */
-import { loadJobClientView } from "@/lib/trades/org-trade";
-import { workspaceLine } from "@/lib/trades/workspace";
+import { loadJobClientView, loadOrgTrade } from "@/lib/trades/org-trade";
+import { approvalStepFor } from "@/lib/trades/approval-step";
+import { approvingStageKeys } from "@/lib/trades/stage-tools";
+import { tradeWorkspace, workspaceLine } from "@/lib/trades/workspace";
 import { jobRatingUrl } from "@/lib/feedback/job-rating";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { prisma } from "@/lib/prisma";
@@ -69,6 +71,23 @@ export async function trackingLinksEnabledForOrg(orgId: string): Promise<boolean
     return org?.trackingLinksEnabled ?? true;
   } catch {
     return true;
+  }
+}
+
+/**
+ * Whether the job, now at this status, waits on its client's approval from the
+ * status link (a trade stage the client approves, lib/trades).
+ */
+async function clientApprovesFromLink(orgId: string, jobId: string, status: JobStatus): Promise<boolean> {
+  if (status !== "AWAITING_APPROVAL") return false;
+  try {
+    const trade = await loadOrgTrade(orgId);
+    const workspace = trade.stages ? tradeWorkspace(trade.template.key) : null;
+    if (!trade.stages || !workspace) return false;
+    const job = await prisma.job.findFirst({ where: { id: jobId, orgId }, select: { stageKey: true } });
+    return approvalStepFor(trade.stages, approvingStageKeys(trade.stages, workspace), { status, stageKey: job?.stageKey ?? null }) !== null;
+  } catch {
+    return false;
   }
 }
 
@@ -214,7 +233,9 @@ export async function sendClientWhatsAppForStatusChange(input: {
   // SPEC-001: the tracking link rides with every client status message unless
   // the org opted out. Empty flows through the same skip-if-present paths as a
   // missing app URL — one mechanism, no branches downstream.
-  const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
+  // A client who approves from the status link gets it even where the business
+  // turned tracking links off: without it they have no way to approve.
+  const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) || (await clientApprovesFromLink(input.orgId, input.jobId, input.newStatus)) ? fullTrackingUrl : "";
 
   // On completion we ask for a rating and still offer the complaint form.
   // Mid-repair updates carry just the
@@ -239,6 +260,8 @@ export async function sendClientWhatsAppForStatusChange(input: {
     oldStatusLabel: portalStatusLabel(input.oldStatus),
     newStatusLabel,
     companyName,
+    // The trade's word for the work ("order", "repair"), for its WhatsApp template.
+    work,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
     ratingUrl,
@@ -319,7 +342,7 @@ export async function notifyClientJobCreated(input: {
     orgId: input.orgId,
     key: "JOB_CREATED",
     channel: "WHATSAPP",
-    variables: { customerName: input.customerName, jobNumber, trackingUrl, companyName },
+    variables: { customerName: input.customerName, jobNumber, trackingUrl, companyName, item: numbers.length > 1 ? items : item },
     fallback: { body: signedBy(fallbackBlocks.join("\n\n"), companyName) },
   });
 
@@ -444,9 +467,9 @@ export async function scheduleReadyForPickupNudges(input: {
   const key2 = input.templateKey ? nudge2KeyFrom(input.templateKey) : OutboundMessageType.READY_FOR_PICKUP_NUDGE_2;
 
   const companyName = await businessNameFor(input.orgId);
-  const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber, companyName };
   const readyView = await loadJobClientView(input.orgId, input.jobId, "READY_FOR_PICKUP");
   const { item } = readyView.words;
+  const nudgeVars = { customerName: client.fullName, jobNumber: input.jobNumber, companyName, item };
   // A trade reminds in its own words (ready for delivery, handed over).
   const readyLine = readyView.lines
     ? `Hi ${client.fullName}, a reminder: ${workspaceLine(readyView.lines.ready, item)} Your job number is ${input.jobNumber}.`
@@ -525,7 +548,7 @@ export async function sendClientEmailForStatusChange(input: {
     : OutboundMessageType.JOB_STATUS_UPDATE;
 
   const { complaintUrl, ratingUrl, trackingUrl: fullTrackingUrl } = statusMessageLinks(input.orgId, { id: input.jobId, jobNumber: input.jobNumber }, input.newStatus);
-  const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) ? fullTrackingUrl : "";
+  const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId)) || (await clientApprovesFromLink(input.orgId, input.jobId, input.newStatus)) ? fullTrackingUrl : "";
 
   const companyName = await businessNameFor(input.orgId);
   const view = await loadJobClientView(input.orgId, input.jobId, input.newStatus);

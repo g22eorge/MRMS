@@ -2,6 +2,7 @@ import type { CommunicationTemplate, OutboundMessageChannel } from "@prisma/clie
 
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
+import { TRADE_META_LANGUAGE, tradeMetaParams, tradeMetaTemplateFor } from "@/lib/notifications/trade-meta-templates";
 
 export function extractTemplateVariables(text: string): string[] {
   const set = new Set<string>();
@@ -19,6 +20,19 @@ export function renderTemplateText(text: string, variables: Record<string, strin
     if (raw === null || raw === undefined) return full;
     return String(raw);
   });
+}
+
+/**
+ * Whether a business in a trade has its trade's WhatsApp templates approved by
+ * Meta (lib/notifications/trade-meta-templates), so its messages can go
+ * outside WhatsApp's 24 hour window.
+ */
+async function tradeTemplatesApproved(orgId: string): Promise<boolean> {
+  if (!orgId) return false;
+  const org = await prisma.organization
+    .findUnique({ where: { id: orgId }, select: { tradeKey: true, tradeWhatsAppTemplates: true } })
+    .catch(() => null);
+  return Boolean(org?.tradeKey && org.tradeKey !== DEFAULT_TRADE_KEY && org.tradeWhatsAppTemplates);
 }
 
 /** Whether the business works in a trade other than repair (lib/trades). */
@@ -66,6 +80,20 @@ export async function renderCommunicationTemplate(input: {
 }> {
   const template = await getCommunicationTemplate(input.orgId, input.key, input.channel);
   if (!template || !template.isActive) {
+    // A business in a trade writes in its own words; once its trade templates
+    // are approved by Meta, the message also carries the matching one, so it
+    // goes outside the 24 hour window too.
+    const trade = input.channel === "WHATSAPP" ? tradeMetaTemplateFor(input.key) : null;
+    if (trade && (await tradeTemplatesApproved(input.orgId))) {
+      return {
+        subject: input.fallback?.subject,
+        body: input.fallback?.body ?? "",
+        usedTemplate: false,
+        metaTemplateName: trade.name,
+        metaLanguageCode: TRADE_META_LANGUAGE,
+        metaParamValues: tradeMetaParams(trade, input.variables),
+      };
+    }
     return {
       subject: input.fallback?.subject,
       body: input.fallback?.body ?? "",

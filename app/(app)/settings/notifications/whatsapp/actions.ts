@@ -1,5 +1,6 @@
 "use server";
 
+import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 import { revalidateCommunicationsWhatsapp } from "@/lib/communications/revalidate";
 import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
@@ -232,6 +233,38 @@ export async function setCampaignTemplateAction(
     summary: name ? `Campaign WhatsApp template set to ${name}` : "Campaign WhatsApp template removed",
     before: before ?? {},
     after,
+  }).catch(() => null);
+
+  revalidateCommunicationsWhatsapp();
+  return { ok: true };
+}
+
+/**
+ * Marks the trade's WhatsApp templates (lib/notifications/trade-meta-templates)
+ * as approved by Meta in this business's account, so its client messages
+ * carry them. ADMIN only, and only for a business in a trade.
+ */
+export async function setTradeTemplatesAction(
+  _prev: { ok: boolean; error?: string } | null,
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
+  const { user, orgId, org } = await requireOrgSession();
+  if (user.role !== "ADMIN") return { ok: false, error: "Forbidden" };
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+
+  const approved = formData.get("tradeWhatsAppTemplates") === "on";
+  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { tradeKey: true, tradeWhatsAppTemplates: true } });
+  if (!before?.tradeKey || before.tradeKey === DEFAULT_TRADE_KEY) return { ok: false, error: "Only a business in a trade uses these messages." };
+  await prisma.organization.update({ where: { id: orgId }, data: { tradeWhatsAppTemplates: approved } });
+  await writeSystemAuditEvent({
+    orgId,
+    actorUserId: user.id,
+    entityType: "Organization",
+    entityId: orgId,
+    action: "TRADE_WHATSAPP_TEMPLATES_SET",
+    summary: approved ? "Trade WhatsApp templates marked approved" : "Trade WhatsApp templates marked not approved",
+    before: { tradeWhatsAppTemplates: before.tradeWhatsAppTemplates },
+    after: { tradeWhatsAppTemplates: approved },
   }).catch(() => null);
 
   revalidateCommunicationsWhatsapp();

@@ -4,6 +4,7 @@ import { clientStatusWhatsAppEnabled } from "@/lib/notifications/client-messages
 import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { automaticSendAt } from "@/lib/notifications/client-send-window";
 import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { loadOrgZone } from "@/lib/org-zone";
 import { prisma } from "@/lib/prisma";
@@ -49,18 +50,33 @@ export async function scheduleServiceReminder(orgId: string, jobId: string, to: 
   const what = job.model ? `${item} (${job.model})` : item;
   const companyName = await businessNameFor(orgId);
   await cancelScheduledMessages({ orgId, jobId, types: ["SERVICE_REMINDER"], channels: ["WHATSAPP"] });
+  const dueDate = formatEATMediumDate(due);
+  // Months after handover the client has not written in 24 hours, so this
+  // needs the trade's approved WhatsApp template (trade-meta-templates).
+  const rendered = await renderCommunicationTemplate({
+    orgId,
+    key: "SERVICE_REMINDER",
+    channel: "WHATSAPP",
+    variables: { customerName: job.client.fullName, item: what, dueDate, companyName },
+    fallback: {
+      body: signedBy(
+        `Hi ${job.client.fullName}, your ${what} is due for its next service around ${dueDate}. Reply to this message and we will book a time that suits you.`,
+        companyName,
+      ),
+    },
+  });
   await sendMessage({
     channel: "WHATSAPP",
     orgId,
     to: job.client.phone,
-    body: signedBy(
-      `Hi ${job.client.fullName}, your ${what} is due for its next service around ${formatEATMediumDate(due)}. Reply to this message and we will book a time that suits you.`,
-      companyName,
-    ),
+    body: rendered.body,
     sendAt: (await automaticSendAt(orgId, at, now)) ?? at,
     type: "SERVICE_REMINDER",
     jobId,
     provider: "meta",
+    metaTemplateName: rendered.metaTemplateName,
+    metaTemplateLanguage: rendered.metaLanguageCode,
+    metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
   });
   return true;
 }
@@ -93,15 +109,25 @@ export async function notifyAppointmentBooked(orgId: string, jobId: string, at: 
   const zone = await loadOrgZone(orgId);
   const when = `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone })} at ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone })}`;
   await cancelScheduledMessages({ orgId, jobId, types: ["APPOINTMENT_BOOKED"], channels: ["WHATSAPP"] });
+  const rendered = await renderCommunicationTemplate({
+    orgId,
+    key: "APPOINTMENT_BOOKED",
+    channel: "WHATSAPP",
+    variables: { customerName: job.client.fullName, appointment: what, jobNumber: job.jobNumber, when, companyName },
+    fallback: { body: signedBy(`Hi ${job.client.fullName}, your ${what} for job ${job.jobNumber} is booked for ${when}. Reply if you need another time.`, companyName) },
+  });
   await sendMessage({
     channel: "WHATSAPP",
     orgId,
     to: job.client.phone,
-    body: signedBy(`Hi ${job.client.fullName}, your ${what} for job ${job.jobNumber} is booked for ${when}. Reply if you need another time.`, companyName),
+    body: rendered.body,
     sendAt: await automaticSendAt(orgId),
     type: "APPOINTMENT_BOOKED",
     jobId,
     provider: "meta",
+    metaTemplateName: rendered.metaTemplateName,
+    metaTemplateLanguage: rendered.metaLanguageCode,
+    metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
   });
   return true;
 }
