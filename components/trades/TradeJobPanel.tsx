@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useState } from "react";
@@ -90,8 +90,15 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
       } else toast.error(result.error ?? "Could not save.");
     });
 
+  // A tick shows at once and stays while it saves; a refused save takes it back.
+  const [ticked, showTick] = useOptimistic(
+    p.checklist?.items.filter((i) => i.done).map((i) => i.label) ?? [],
+    (now: string[], change: { item: string; checked: boolean }) =>
+      change.checked ? [...now.filter((l) => l !== change.item), change.item] : now.filter((l) => l !== change.item),
+  );
   const tick = (item: string, checked: boolean) =>
     start(async () => {
+      showTick({ item, checked });
       const result = await setStageCheckAction(p.jobId, p.checklist!.stageKey, item, checked).catch(() => ({ ok: false, error: "Could not save. Try again." }));
       if (result.ok) router.refresh();
       else toast.error(result.error ?? "Could not save.");
@@ -104,7 +111,7 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
       {p.checklist ? (
         <div className={card}>
           <p className="text-[0.75rem] font-bold text-[var(--ink-muted)]">
-            {p.stageLabel ? `${p.stageLabel} checklist` : "Checklist"} · {p.checklist.items.filter((i) => i.done).length} of {p.checklist.items.length}
+            {p.stageLabel ? `${p.stageLabel} checklist` : "Checklist"} · {p.checklist.items.filter((i) => ticked.includes(i.label)).length} of {p.checklist.items.length}
           </p>
           <ul className="mt-2 space-y-1.5">
             {p.checklist.items.map((item) => (
@@ -112,12 +119,12 @@ export function TradeJobPanel(p: TradeJobPanelProps) {
                 <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink)]">
                   <input
                     type="checkbox"
-                    checked={item.done}
+                    checked={ticked.includes(item.label)}
                     disabled={!p.canTick || pending}
                     onChange={(e) => tick(item.label, e.target.checked)}
                     className="h-4 w-4 accent-[var(--accent)]"
                   />
-                  <span className={item.done ? "text-[var(--ink-muted)] line-through" : ""}>{item.label}</span>
+                  <span className={ticked.includes(item.label) ? "text-[var(--ink-muted)] line-through" : ""}>{item.label}</span>
                 </label>
               </li>
             ))}

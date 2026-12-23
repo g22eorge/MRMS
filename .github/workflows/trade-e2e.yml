@@ -1,7 +1,8 @@
 name: Trade browser tests
 
 # The browser tests for trade jobs (tests/e2e/trade-jobs.spec.ts), on the
-# staging branch only, and only when the tests or this file change, so the
+# staging branch only, and only when the tests, the trade code or this file
+# change, so the
 # repository's Actions minutes go to deploys. CI's qa-e2e job runs all specs.
 on:
   push:
@@ -9,6 +10,8 @@ on:
     paths:
       - tests/e2e/trade-jobs.spec.ts
       - .github/workflows/trade-e2e.yml
+      - components/trades/**
+      - lib/trades/**
 
 concurrency:
   group: trade-e2e
