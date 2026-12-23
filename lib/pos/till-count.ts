@@ -36,9 +36,12 @@ export async function tillFigures(
     db.payment.findMany({ where: { orgId, branchId, method: "CASH", ...own, ...CASH_IN_PAYMENT, receivedAt: when }, select: { amount: true } }),
     db.payment.findMany({ where: { orgId, branchId, method: "CASH", ...own, kind: "REFUND", receivedAt: when }, select: { amount: true } }),
     db.refund.findMany({ where: { orgId, branchId, method: "CASH", ...own, refundedAt: when }, select: { amount: true } }),
-    db.expensePayment.findMany({ where: { orgId, branchId, method: "CASH", ...own, paidAt: when }, select: { amount: true } }),
+    // Less tax withheld for URA: that part never left the till. A voided expense was never paid.
+    db.expensePayment.findMany({ where: { orgId, branchId, method: "CASH", ...own, paidAt: when, expense: { voidedAt: null } }, select: { amount: true, withheld: true } })
+      .then((rows) => rows.map((r) => ({ amount: r.amount - r.withheld }))),
     // Recorded as paid when entered: no payment rows, the expense itself is the payment.
-    db.expense.findMany({ where: { orgId, branchId, method: "CASH", ...own, paidAt: when, payments: { none: {} } }, select: { amount: true } }),
+    db.expense.findMany({ where: { orgId, branchId, method: "CASH", ...own, paidAt: when, payments: { none: {} }, voidedAt: null }, select: { amount: true, withholdingAmount: true } })
+      .then((rows) => rows.map((r) => ({ amount: r.amount - r.withholdingAmount }))),
     // A payout has no branch of its own; it is paid at its job's.
     db.technicianPayout.findMany({ where: { orgId, method: "CASH", paidAt: when, job: { branchId } }, select: { amount: true } }),
     db.supplierPayment.findMany({ where: { orgId, branchId, method: "CASH", ...own, paidAt: when }, select: { amount: true, feeAmount: true } }),

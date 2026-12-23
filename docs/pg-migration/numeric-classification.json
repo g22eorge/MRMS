@@ -1093,6 +1093,42 @@
       "class": "money",
       "targetType": "Decimal",
       "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Expense",
+      "field": "taxAmount",
+      "column": "taxAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Expense",
+      "field": "withholdingAmount",
+      "column": "withholdingAmount",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "ExpensePayment",
+      "field": "taxShare",
+      "column": "taxShare",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "ExpensePayment",
+      "field": "withheld",
+      "column": "withheld",
+      "optional": false,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
     }
   ]
 }

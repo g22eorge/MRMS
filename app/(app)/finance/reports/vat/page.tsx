@@ -24,7 +24,7 @@ const MONTHS = [
  * VAT summary — document-computed (NOT journal-sourced), in base currency.
  * Output VAT is read from the tax already stored on paid sales/invoices
  * (Sale.vatAmount and InvoiceLine.taxAmount), less credit notes issued in the
- * period; input VAT from supplier bills. See lib/finance/vat.ts. This never touches the
+ * period; input VAT from supplier bills and expenses. See lib/finance/vat.ts. This never touches the
  * ledger, where sale payments post revenue gross of VAT and VAT Payable (2100)
  * is currently unposted — so this is the only place the VAT actually charged is
  * surfaced. Output side is cash-basis (documents paid in the period); the

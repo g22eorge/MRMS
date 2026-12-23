@@ -62,7 +62,7 @@ export async function bulkPayTargets(
       select: { id: true, totalAmount: true, paidAmount: true, currency: true, dueAt: true },
     }),
     prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: null },
+      where: { orgId, ...branch, paidAt: null, voidedAt: null },
       orderBy: { createdAt: "asc" },
       take: BULK_MAX_ROWS,
       select: { id: true, amount: true, paidAmount: true, dueAt: true, createdAt: true },

@@ -73,7 +73,7 @@ export async function runPayablesForOrg(orgId: string, now = new Date()): Promis
       select: { branchId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, dueAt: true },
     }),
     prisma.expense.findMany({
-      where: { orgId, paidAt: null, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
+      where: { orgId, paidAt: null, voidedAt: null, OR: [{ dueAt: null }, { dueAt: { lte: weekOut } }] },
       select: { branchId: true, amount: true, paidAmount: true, currency: true, exchangeRateToBase: true },
     }),
     prisma.job.findMany({

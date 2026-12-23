@@ -4,6 +4,7 @@ import { periodExchangeDifference } from "@/lib/currency/settings";
 import { CASH_IN_PAYMENT, OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { loadPeriodFigures, loadTechnicianCost } from "@/lib/finance/period-figures";
 import { prisma } from "@/lib/prisma";
+import { loadExpenseEvents } from "@/lib/finance/expense-events";
 
 /**
  * The figures behind the finance statements: profit and loss, trial balance,
@@ -256,27 +257,13 @@ async function loadRefundsOut(orgId: string, from: Date, to: Date, branch: { bra
 /**
  * Cash paid on expenses in a period, as it was paid: each part payment on its
  * own date, or the whole expense when it was recorded as paid with no payment
- * rows. Profit's rule (finding 97). Rows are already in base currency.
+ * rows, less tax withheld for URA (lib/finance/expense-events.ts).
  */
 async function expenseOutflows(orgId: string, baseCurrency: string, range: Range, branchId?: string | null) {
-  const branch = branchId ? { branchId } : {};
-  const when = { gte: range.start, lte: range.end };
-  const [payments, paidOnRecord] = await Promise.all([
-    prisma.expensePayment.findMany({
-      where: { orgId, ...branch, paidAt: when },
-      select: { amount: true, expense: { select: { currency: true, exchangeRateToBase: true, category: true } } },
-    }),
-    prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: when, payments: { none: {} } },
-      select: { ...MONEY, category: true },
-    }),
-  ]);
-  const base = (row: { amount: number; currency: string; exchangeRateToBase: number | null }) =>
-    toBaseAmount({ amount: row.amount, currency: normalizeCurrency(row.currency, baseCurrency), baseCurrency, exchangeRateToBase: row.exchangeRateToBase });
-  return [
-    ...payments.map((p) => ({ amount: base({ amount: p.amount, currency: p.expense.currency, exchangeRateToBase: p.expense.exchangeRateToBase }), currency: baseCurrency, exchangeRateToBase: null, category: p.expense.category })),
-    ...paidOnRecord.map((e) => ({ amount: base(e), currency: baseCurrency, exchangeRateToBase: null, category: e.category })),
-  ];
+  const events = await loadExpenseEvents(orgId, baseCurrency, { start: range.start, end: range.end }, branchId);
+  return events
+    .filter((e) => e.cash !== 0)
+    .map((e) => ({ amount: e.cash, currency: baseCurrency, exchangeRateToBase: null, category: e.category }));
 }
 
 export async function loadCashFlow(params: {

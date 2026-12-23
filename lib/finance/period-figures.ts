@@ -3,6 +3,7 @@ import { rowToBase } from "@/lib/currency";
 import { OUTGOING_PAYMENT } from "@/lib/finance/payment-kinds";
 import { loadCashCollectionsByChannel, type DateRange } from "@/lib/finance/reconciliation";
 import { prisma } from "@/lib/prisma";
+import { loadExpenseEvents } from "@/lib/finance/expense-events";
 import { loadVatInMoneyReceived } from "@/lib/finance/vat-share";
 
 /**
@@ -110,14 +111,9 @@ async function loadRefundsPaid(orgId: string, baseCurrency: string, range: DateR
 }
 
 /**
- * Expenses as they are paid (owner 2026-12-08, finding 29): each part payment
- * in the period it was paid, at its expense's rate; an expense recorded as
- * paid with no payments of its own counts whole on the day it was paid.
- */
-/**
- * Each payment on an expense, in base currency, dated when it was paid
- * (finding 29). An expense settled without payment rows of its own counts
- * once, on its paid date.
+ * Expenses as the books count them (lib/finance/expense-events.ts): on cash
+ * basis each payment when paid, less the VAT claimed back; once the stock
+ * books have started, when booked as owed. A void takes it back.
  */
 export async function loadExpensePaymentEvents(
   orgId: string,
@@ -125,26 +121,8 @@ export async function loadExpensePaymentEvents(
   range: DateRange,
   branchId?: string | null,
 ): Promise<{ at: Date; amount: number; category: string }[]> {
-  const branch = branchId ? { branchId } : {};
-  const when = dateWhere(range);
-  const [payments, paidOnRecord] = await Promise.all([
-    prisma.expensePayment.findMany({
-      where: { orgId, ...branch, paidAt: when },
-      select: { amount: true, paidAt: true, expense: { select: { currency: true, exchangeRateToBase: true, category: true } } },
-    }),
-    prisma.expense.findMany({
-      where: { orgId, ...branch, paidAt: when, payments: { none: {} } },
-      select: { ...MONEY, paidAt: true, category: true },
-    }),
-  ]);
-  return [
-    ...payments.map((p) => ({
-      at: p.paidAt,
-      category: p.expense.category,
-      amount: rowToBase({ amount: p.amount, currency: p.expense.currency, exchangeRateToBase: p.expense.exchangeRateToBase }, baseCurrency),
-    })),
-    ...paidOnRecord.map((row) => ({ at: row.paidAt as Date, category: row.category, amount: rowToBase(row, baseCurrency) })),
-  ];
+  const events = await loadExpenseEvents(orgId, baseCurrency, range, branchId);
+  return events.filter((e) => e.cost !== 0).map((e) => ({ at: e.at, amount: e.cost, category: e.category }));
 }
 
 export async function loadExpensesPaid(orgId: string, baseCurrency: string, range: DateRange, branchId?: string | null): Promise<number> {

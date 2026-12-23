@@ -292,7 +292,7 @@ export async function GET(request: NextRequest) {
       }) : Promise.resolve([]),
       canSeeExpenses ? prisma.expense.findMany({
         where: {
-          orgId, ...branch, paidAt: null,
+          orgId, ...branch, paidAt: null, voidedAt: null,
           ...(q ? { OR: [{ description: icontains(q) }, { expenseNumber: icontains(q) }, { supplier: { name: icontains(q) } }] } : {}),
         },
         orderBy: { createdAt: "asc" },

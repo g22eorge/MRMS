@@ -1,3 +1,4 @@
+import { bookExpense } from "@/lib/finance/expense-books";
 import { Prisma } from "@prisma/client";
 
 import type { TxClient } from "@/lib/prisma";
@@ -84,12 +85,14 @@ export async function issueRecurringExpense(
             supplierId: template.supplierId,
             reference,
             notes: template.notes,
-            paidAt: null, // Issued as owed — the ledger posts when it is marked paid.
+            paidAt: null, // Issued as owed.
             dueAt: template.nextDueAt,
             createdById: actorUserId,
           },
           select: { id: true },
         });
+        // Owed from the day it is issued, once the stock books have started.
+        await bookExpense(tx, { orgId, userId: actorUserId, expenseId: expense.id });
         await tx.recurringExpense.updateMany({
           where: { id: template.id, orgId },
           data: { nextDueAt, lastIssuedAt: now },

@@ -143,6 +143,7 @@ const SOURCE_WORDS: Record<string, string> = {
   wht: "Tax withheld by the client",
   refund: "Refund",
   expense: "Expense paid",
+  "expense-owed": "Expense owed",
   expensepay: "Expense payment",
   "supplier-pay": "Supplier payment",
   "supplier-fee": "Supplier payment transfer fee",
@@ -244,9 +245,9 @@ export async function resolveEntrySource(
     return { label, record: refund.refundNumber ? `Refund ${refund.refundNumber}` : "Refund", href: allowed ? `/documents/refunds/${id}` : null };
   }
 
-  if (key === "expense" || key === "expensepay") {
+  if (key === "expense" || key === "expense-owed" || key === "expensepay") {
     const expense =
-      key === "expense"
+      key !== "expensepay"
         ? await db.expense.findFirst({ where: { id, orgId }, select: { orgId: true, branchId: true, expenseNumber: true } })
         : (
             await db.expensePayment.findFirst({

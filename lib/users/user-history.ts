@@ -42,6 +42,8 @@ export const UNDECLARED_LINKS: readonly UserLink[] = [
   { model: "ClientMergeRecord", column: "mergedById" },
   { model: "Photo", column: "uploadedById" },
   { model: "SupplierBillFile", column: "uploadedById" },
+  { model: "ExpenseFile", column: "uploadedById" },
+  { model: "Expense", column: "voidedById" },
   { model: "SupplierCredit", column: "createdById" },
   { model: "SupplierCreditUse", column: "createdById" },
   { model: "PortalUser", column: "createdById" },
@@ -92,6 +94,7 @@ const PLAIN_NAMES: Record<string, string> = {
   SalesTarget: "sales targets",
   Photo: "photos",
   SupplierBillFile: "supplier bills",
+  ExpenseFile: "expense receipts",
   SupplierCredit: "supplier credit notes",
   SupplierCreditUse: "supplier credit notes",
 };

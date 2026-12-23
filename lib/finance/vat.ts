@@ -1,6 +1,7 @@
 import { rowToBase } from "@/lib/currency";
 import { BOOKED_BILL_STATUSES } from "@/lib/procurement/bill-status";
 import { prisma } from "@/lib/prisma";
+import { loadExpenseEvents } from "@/lib/finance/expense-events";
 
 /**
  * The VAT report's figures, in base currency (issue #29).
@@ -147,5 +148,11 @@ export async function loadVatFigures(params: { orgId: string; baseCurrency: stri
     ...bills,
     ...supplierCredits.map((credit) => ({ ...credit, subtotal: -credit.subtotal, taxAmount: -credit.taxAmount })),
   ];
+  // VAT on expenses, as the ledger claims it: when booked as owed, or with
+  // each payment before the stock books start. Already in base currency.
+  const expenseVat = await loadExpenseEvents(orgId, baseCurrency, { start: from, end: to }, params.branchId);
+  for (const e of expenseVat) {
+    if (e.tax !== 0) purchaseRows.push({ currency: baseCurrency, exchangeRateToBase: null, subtotal: e.cost, taxAmount: e.tax });
+  }
   return vatFigures({ sales, invoices, credits, bills: purchaseRows }, baseCurrency);
 }

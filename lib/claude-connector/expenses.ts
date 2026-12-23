@@ -204,6 +204,8 @@ export function expenseTools(connectorActor: (db: Db, orgId: string) => Promise<
       const rows = await db.expense.findMany({
         where: {
           orgId,
+          // A voided expense was never spent.
+          voidedAt: null,
           ...(from || to
             ? { createdAt: { ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(to ? { lt: new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000) } : {}) } }
             : {}),

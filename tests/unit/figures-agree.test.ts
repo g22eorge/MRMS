@@ -72,9 +72,10 @@ describe("the dashboard revenue parts add up to the total", () => {
 describe("the expenses export lists what the page counts", () => {
   const month = { start: new Date("2026-12-01T00:00:00Z"), end: new Date("2026-12-31T23:59:59Z") };
 
-  it("takes expenses paid in the month and unpaid ones recorded in it", () => {
+  it("takes expenses paid in the month and unpaid ones recorded in it, never a void", () => {
     expect(expenseExportWhere("org_1", month)).toEqual({
       orgId: "org_1",
+      voidedAt: null,
       OR: [
         { paidAt: { gte: month.start, lte: month.end } },
         { paidAt: null, createdAt: { gte: month.start, lte: month.end } },

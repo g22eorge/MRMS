@@ -2294,6 +2294,23 @@ model SupplierBill {
 /// The supplier's own invoice, or another paper for a bill (a delivery note),
 /// as a PDF or a picture. Stored privately; read only through
 /// /api/procurement/bill-files/[id], which checks the business and the branch.
+model ExpenseFile {
+  id           String   @id @default(cuid())
+  orgId        String
+  expenseId    String
+  expense      Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  url          String
+  storageKey   String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  @@index([expenseId])
+  @@index([orgId])
+}
+
 model SupplierBillFile {
   id           String       @id @default(cuid())
   orgId        String
@@ -2875,6 +2892,21 @@ model Expense {
   createdBy          User             @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt          DateTime         @default(now())
   payments           ExpensePayment[]
+  files              ExpenseFile[]
+  /// VAT included in amount, claimed back on the VAT return.
+  taxAmount          Decimal          @default(0) @db.Decimal(18, 2)
+  /// Tax held back from the payee for URA, out of amount.
+  withholdingAmount  Decimal          @default(0) @db.Decimal(18, 2)
+  /// Who was paid, when not a supplier on file (landlord, power company).
+  payee              String?
+  payeeTin           String?
+  /// When it was booked as owed (Dr expense, Cr 2000; ADR-014). Null: cash basis.
+  bookedAt           DateTime?
+  voidedAt           DateTime?
+  voidedById         String?
+  voidReason         String?
+  /// The books' lock when it was voided: entries on or before it were taken back the day after.
+  voidLockedThrough  DateTime?
 
   @@index([orgId, paidAt])
   @@index([orgId, dueAt])
@@ -3002,6 +3034,12 @@ model ExpensePayment {
   createdById String
   createdBy   User          @relation("ExpensePaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt   DateTime      @default(now())
+  /// VAT in the part of the expense this payment settles.
+  taxShare    Decimal       @default(0) @db.Decimal(18, 2)
+  /// Of amount, held back for URA: cash handed over is amount - withheld.
+  withheld    Decimal       @default(0) @db.Decimal(18, 2)
+  /// Cleared money owed (2000) rather than being the expense itself.
+  onAccount   Boolean       @default(false)
 
   @@index([orgId, paidAt])
   @@index([expenseId])

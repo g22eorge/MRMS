@@ -58,7 +58,7 @@ export async function openPostingDate(tx: TxClient, orgId: string, at: Date): Pr
   return locked && at.getTime() <= locked.getTime() ? new Date(locked.getTime() + 1) : at;
 }
 
-type Line = { code: string; debit?: number; credit?: number; memo?: string };
+export type Line = { code: string; debit?: number; credit?: number; memo?: string };
 
 /** A signed amount as a debit or a credit line; nothing for zero. */
 function signed(code: string, amount: number, memo: string): Line[] {
@@ -70,7 +70,7 @@ function signed(code: string, amount: number, memo: string): Line[] {
  * Post an event's entry, or replace it: when the reference already posted,
  * its live entries are reversed and the new one goes under `:amend:N`.
  */
-async function postOrReplace(
+export async function postOrReplace(
   tx: TxClient,
   input: { orgId: string; userId: string; reference: string; date: Date; description: string; lines: Line[] },
 ): Promise<void> {
@@ -225,7 +225,20 @@ export async function openingTargets(tx: TxClient, orgId: string, from: Date, ba
     }),
     suggestStockValue(tx, orgId),
   ]);
+  // Expenses still owed then, on cash basis until now (lib/finance/expense-books.ts).
+  const expenses = await tx.expense.findMany({
+    where: { orgId, voidedAt: null, bookedAt: null, createdAt: { lt: from } },
+    select: {
+      currency: true, exchangeRateToBase: true, amount: true, paidAt: true,
+      payments: { select: { amount: true, paidAt: true } },
+    },
+  });
   let owed = 0;
+  for (const e of expenses) {
+    const paidOnRecord = e.payments.length === 0 && e.paidAt !== null && e.paidAt.getTime() < from.getTime();
+    const settled = paidOnRecord ? e.amount : e.payments.filter((p) => p.paidAt.getTime() < from.getTime()).reduce((s, p) => s + p.amount, 0);
+    owed += toBase(Math.max(0, e.amount - settled), e, baseCurrency);
+  }
   for (const bill of bills) {
     const settled = bill.payments.reduce((s, p) => s + p.amount, 0) + bill.creditUses.reduce((s, u) => s + u.amount, 0);
     owed += toBase(Math.max(0, bill.totalAmount - settled), bill, baseCurrency);
