@@ -251,7 +251,7 @@ describe("a sale receipt", () => {
     expect(readFileSync("app/(app)/pos/page.tsx", "utf8")).toContain("{s._count.payments > 0 ? <MenuActionLink href={`/api/sales/${s.id}/receipt?download=1`}");
     const detail = readFileSync("app/(app)/pos/[id]/page.tsx", "utf8");
     expect(detail).toContain("const hasReceipt = sale.items.length > 0 && sale.payments.length > 0;");
-    expect(detail).toContain("!hasReceipt ? undefined : <>");
+    expect(detail).toContain("{hasReceipt ? <>");
   });
 
   it("says who received the money, and prints the method in words", () => {

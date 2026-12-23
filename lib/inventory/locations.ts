@@ -59,3 +59,29 @@ export async function setDefaultStockLocation(tx: TxClient, orgId: string, locat
   await tx.stockLocation.updateMany({ where: { id: locationId, orgId }, data: { isDefault: true } });
   return true;
 }
+
+/**
+ * Where a branch's till sells from (owner, 2026-12-23, ADR-015): the branch's
+ * own active location, or the business's default when the branch has none.
+ */
+export async function sellingLocationFor(tx: TxClient, orgId: string, branchId: string | null | undefined): Promise<string> {
+  if (branchId) {
+    const own = await tx.stockLocation.findFirst({
+      where: { orgId, branchId, isActive: true },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+    });
+    if (own) return own.id;
+  }
+  return ensureDefaultStockLocation(tx, orgId);
+}
+
+/** The same place, looked up without making one. Null: the business has no location yet. */
+export async function findSellingLocation(db: Db | TxClient, orgId: string, branchId: string | null | undefined): Promise<string | null> {
+  const active = await db.stockLocation.findMany({
+    where: { orgId, isActive: true },
+    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, branchId: true },
+  });
+  return (active.find((l) => branchId && l.branchId === branchId) ?? active[0])?.id ?? null;
+}

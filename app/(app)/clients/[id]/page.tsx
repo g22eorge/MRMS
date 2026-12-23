@@ -19,6 +19,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { UI_JOB_STATUSES, JobStatus, FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { can } from "@/lib/permissions";
 import { prisma, type Row } from "@/lib/prisma";
+import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { formatMoney } from "@/lib/currency";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { shareStatementDocument } from "@/lib/notifications/share-document";
@@ -254,6 +255,13 @@ export default async function ClientDetailPage({
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the details and try again." };
     }
 
+    // Prices and credit are an administrator's to give (ADR-015).
+    const typedLimit = String(formData.get("creditLimit") ?? "").replace(/[,\s]/g, "");
+    const creditLimit = typedLimit === "" ? null : Number(typedLimit);
+    if (creditLimit !== null && !(Number.isFinite(creditLimit) && creditLimit >= 0)) return { ok: false, error: "Enter the credit limit as an amount, or leave it blank for no limit." };
+    const terms = currentUser.role === "ADMIN" && formData.has("termsShown") ? { wholesale: formData.get("wholesale") === "1", creditLimit } : null;
+    const before = terms ? await prisma.client.findFirst({ where: { id, orgId: updateOrgId }, select: { wholesale: true, creditLimit: true } }) : null;
+
     try {
       const names = tidyClientNames({
         fullName: sanitizeText(parsed.data.fullName),
@@ -268,8 +276,15 @@ export default async function ClientDetailPage({
           organization: names.organization,
           address: sanitizeOptionalText(parsed.data.address),
           accountNumber: sanitizeOptionalText(parsed.data.accountNumber),
+          ...terms,
         },
       });
+      if (terms && before && (before.wholesale !== terms.wholesale || before.creditLimit !== terms.creditLimit)) {
+        await writeSystemAuditEvent({
+          orgId: updateOrgId, actorUserId: currentUser.id, entityType: "Client", entityId: id, action: "CLIENT_TERMS_CHANGED",
+          summary: `${names.organization || names.fullName}: ${terms.wholesale ? "wholesale prices" : "retail prices"}, ${terms.creditLimit == null ? "no credit limit" : `credit limit ${formatMoney(terms.creditLimit, org.baseCurrency)}`}`,
+        });
+      }
     } catch (err) {
       // phone is unique per org (phone_orgId) — surface a friendly conflict.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -433,6 +448,7 @@ export default async function ClientDetailPage({
             address: client.address,
             accountNumber: client.accountNumber,
           }}
+          terms={isAdmin ? { wholesale: client.wholesale, creditLimit: client.creditLimit, currency: org.baseCurrency } : null}
           cancelHref={recordHref}
           action={updateClient}
         />
@@ -897,6 +913,8 @@ export default async function ClientDetailPage({
                 ? { label: `${sw.Works} so far`, value: String(totalJobs) }
                 : { label: "Client since", value: plainDate(client.createdAt) }}
             rows={[
+              ...(client.wholesale ? [{ label: "Prices", value: "Wholesale" }] : []),
+              ...(client.creditLimit != null && canSeeFinancials ? [{ label: "Credit limit", value: formatMoney(client.creditLimit, org.baseCurrency) }] : []),
               ...(hasJobs
                 ? [
                     // Already the headline when there is no statement to lead with.

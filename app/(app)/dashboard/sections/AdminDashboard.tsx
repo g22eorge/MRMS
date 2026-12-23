@@ -4,6 +4,7 @@ import { tradeLook } from "@/lib/trades/look";
 import { loadScreenWords } from "@/lib/trades/screen-words";
 import { loadOrgTrade } from "@/lib/trades/org-trade";
 import { loadTodayCards } from "@/lib/trades/today";
+import { loadShopCards } from "@/lib/trades/shop-today";
 import { tradeWorkspace } from "@/lib/trades/workspace";
 import Link from "next/link";
 import { revenueBreakdown } from "@/lib/dashboard/revenue-breakdown";
@@ -181,18 +182,24 @@ export async function AdminDashboard({
   const orgTrade = orgId && staged ? await loadOrgTrade(orgId).catch(() => null) : null;
   const workspace = orgTrade ? tradeWorkspace(orgTrade.template.key) : null;
   // A failed read leaves the cards empty rather than taking the dashboard down.
-  const tradeCards = orgId && workspace && hasJobs
+  const isShop = Boolean(orgTrade?.template.shop);
+  const tradeCards = orgId && workspace && isShop
+    ? await loadShopCards({ orgId, baseCurrency: needsCurrency, zone, cards: workspace.today, modules: enabledModules, branch }).catch(readFailed("dashboard/AdminDashboard.tsx", []))
+    : orgId && workspace && hasJobs
     ? await loadTodayCards(orgId, workspace, orgTrade?.stages ?? null, branch).catch(readFailed("dashboard/AdminDashboard.tsx", []))
     : [];
   // A shortcut only to a module the business has: a hidden one sent people back here.
   const tradeActions = (workspace?.quickActions ?? []).filter((a) =>
     a.href.startsWith("/documents/quotations") ? enabledModules.has("INVOICING") || enabledModules.has("SALES")
+    : a.href.startsWith("/documents/invoices") ? enabledModules.has("INVOICING") && can.createInvoices(permissionUser)
+    : a.href.startsWith("/pos") ? enabledModules.has("POS")
+    : a.href.startsWith("/inventory/purchase-orders") ? enabledModules.has("PURCHASE_ORDERS")
     : a.href.startsWith("/inventory") ? enabledModules.has("INVENTORY")
     : a.href.startsWith("/field") ? enabledModules.has("FIELD")
     : true,
   );
   // New job first: on a phone these shortcuts sit above the tiles that hold it.
-  const tradeToday = workspace && hasJobs ? <TradeTodayCards cards={tradeCards} actions={[...(canCreateJob ? [{ label: "New job", href: "/jobs/new" }] : []), ...tradeActions]} /> : null;
+  const tradeToday = workspace && (hasJobs || isShop) ? <TradeTodayCards cards={tradeCards} actions={[...(canCreateJob ? [{ label: "New job", href: "/jobs/new" }] : []), ...tradeActions]} /> : null;
   // The trade's own look (lib/trades/look): its icon and its place by the greeting.
   const look = orgTrade ? tradeLook(orgTrade.template.key) : null;
   // "Something else" says nothing of itself; a trade typed at sign up says its own name.

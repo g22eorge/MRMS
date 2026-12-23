@@ -50,6 +50,22 @@ describe("deciding what a product file would do", () => {
     });
   });
 
+  it("keeps a barcode apart from the code, and refuses one the spreadsheet shortened", () => {
+    const withBarcode = { ...col, barcode: 6, wholesalePrice: 7 };
+    const plan = planProductImport({
+      col: withBarcode,
+      existing: [{ sku: "A", name: "Sugar", barcode: "111" }],
+      lines: [["Salt", "", "", "500", "", "", "600 123", "450"], ["Sugar 2kg", "", "", "", "", "", "111", ""]],
+    });
+    if (plan.status !== "READY") throw new Error("expected READY");
+    expect(plan.products).toHaveLength(1);
+    expect(plan.products[0]).toMatchObject({ sku: "SKU-0001", barcode: "600123", wholesalePrice: 450 });
+    expect(plan.skipped).toEqual([{ line: 3, reason: "Barcode 111 already exists" }]);
+    expect(planProductImport({ col: withBarcode, existing: [], lines: [["Salt", "", "", "", "", "", "6.00E+12", ""]] })).toMatchObject({
+      status: "INVALID", problems: [{ line: 2 }],
+    });
+  });
+
   it("never hands out a code the file itself uses later", () => {
     const plan = planProductImport({
       col,

@@ -1,13 +1,15 @@
+import { unitPriceFor, unitsOfItem } from "@/lib/inventory/item-price";
+
 /**
- * A product's selling price is its minimum: a line may be negotiated up,
- * never below. The minimum is kept in the home currency, so a line in another
+ * A product's price is its minimum: a line may be negotiated up, never below.
+ * It is the wholesale price where that applies (lib/inventory/item-price.ts). The minimum is kept in the home currency, so a line in another
  * currency is compared after converting it with the document's rate.
  *
  * This is the server's rule. A form may show it too, but what the form sent
  * is never trusted.
  */
-export type FloorLine = { partId?: string | null; unitPrice: number };
-export type FloorPart = { id: string; name: string; sellingPrice: number | null };
+export type FloorLine = { partId?: string | null; unitPrice: number; quantity?: number };
+export type FloorPart = { id: string; name: string; sellingPrice: number | null; wholesalePrice?: number | null; wholesaleMinQty?: number | null };
 
 // Half a cent of slack for the rounding of a converted price.
 const SLACK = 0.005;
@@ -18,6 +20,8 @@ export function findLineBelowMinimum<L extends FloorLine>(
   options: {
     /** Home currency units for 1 of the document's currency; 1 for a home-currency document. */
     rateToHome: number;
+    /** The client is marked wholesale. */
+    wholesaleClient?: boolean;
     /**
      * Lines already saved on the document being edited. A line whose price is
      * not lower than the one saved for the same product is let through: the
@@ -40,11 +44,13 @@ export function findLineBelowMinimum<L extends FloorLine>(
   for (const line of lines) {
     if (!line.partId) continue;
     const part = byId.get(line.partId);
-    if (!part || part.sellingPrice == null) continue;
-    if (line.unitPrice * options.rateToHome >= part.sellingPrice - SLACK) continue;
+    if (!part) continue;
+    const lowest = unitPriceFor(part, { wholesaleClient: options.wholesaleClient ?? false, units: unitsOfItem(lines, part.id) });
+    if (lowest == null) continue;
+    if (line.unitPrice * options.rateToHome >= lowest - SLACK) continue;
     const saved = savedLowest.get(line.partId);
     if (saved !== undefined && line.unitPrice >= saved - SLACK) continue;
-    return { line, part: part as FloorPart & { sellingPrice: number } };
+    return { line, part: { ...part, sellingPrice: lowest } };
   }
   return null;
 }

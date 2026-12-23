@@ -24,6 +24,8 @@ export type CreditLine = {
   unitCost: number;
   /** The received line these goods came in on, when they are going back. */
   grnItemId?: string | null;
+  /** Which units go back, for an item that keeps serial numbers. */
+  serials?: string[];
 };
 
 export const creditLeft = (credit: { totalAmount: number; usedAmount: number }) =>
@@ -149,12 +151,14 @@ export async function issueSupplierCredit(
       source: { type: "SUPPLIER_RETURN", id: credit.id },
       reason: `Returned to supplier on ${input.creditNumber}`,
       userId,
+      serials: line.serials,
       // The cost they came in at leaves the average cost with them.
       reversedReceiptCost: source.factor > 0 ? source.unitCost / source.factor : null,
     }).catch((err) => {
       if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
         throw new SupplierCreditRefused("Some of these goods are no longer in stock where they were received.");
       }
+      if (err instanceof StockRefused) throw new SupplierCreditRefused(err.message);
       throw err;
     });
   }

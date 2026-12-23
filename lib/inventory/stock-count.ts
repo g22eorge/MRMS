@@ -54,9 +54,14 @@ export async function approveStockCount(input: {
         source: { type: "STOCK_COUNT", id: count.id },
         reason: `STOCK_COUNT ${count.countNumber}: system=${item.systemQty} counted=${item.countedQty}`,
         userId,
-      }).catch((err) => {
+      }).catch(async (err) => {
         if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
           throw new StockCountRefused("Approving this count would create negative stock. Recount or adjust first.");
+        }
+        // The missing unit has a serial number, and a count does not say which it was.
+        if (err instanceof StockRefused && err.code === "SERIALS_NEEDED") {
+          const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { name: true } });
+          throw new StockCountRefused(`${part?.name ?? "An item"} keeps serial numbers. Write off the missing ones on its page, then count it again.`);
         }
         throw err;
       });

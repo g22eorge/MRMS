@@ -14,7 +14,11 @@ import {
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
-import { priceInDocCurrency, reconvertProductLines, type ProductPriceMarks } from "@/lib/forms/product-price-conversion";
+import { priceCameFromProduct, priceInDocCurrency, reconvertProductLines, type ProductPriceMarks } from "@/lib/forms/product-price-conversion";
+import { SerialsBox } from "@/components/inventory/SerialsBox";
+import { useCreditStanding } from "@/hooks/useCreditStanding";
+import { creditLimitMessage, positionAfter } from "@/lib/commercial/credit-words";
+import { unitPriceFor, unitsOfItem } from "@/lib/inventory/item-price";
 import { eatDateKey } from "@/lib/date-eat";
 import { findLineWithoutSource, lineWithoutSourceMessage } from "@/lib/commercial/invoice-type";
 
@@ -24,6 +28,11 @@ type PartOption = {
   name: string;
   unitCost?: number | null;
   sellingPrice?: number | null;
+  wholesalePrice?: number | null;
+  wholesaleMinQty?: number | null;
+  trackSerials?: boolean;
+  /** Stock units in one sold. */
+  saleUomFactor?: number | null;
   taxable?: boolean;
   taxRate?: number | null;
   qtyOnHand?: number;
@@ -46,6 +55,7 @@ type Props = {
     email: string | null;
     organization: string | null;
     address: string | null;
+    wholesale?: boolean;
   }>;
   parts: PartOption[];
   taxRates: TaxRateOption[];
@@ -84,6 +94,7 @@ type Props = {
       quantity?: number;
       unitPrice?: number;
       discount?: number;
+      serials?: string[];
     }>;
   };
   submitLabel?: string;
@@ -96,6 +107,8 @@ type Props = {
   tracksStock?: boolean;
   /** May add stock items. */
   canAddItems?: boolean;
+  /** May let a client go over their credit limit. */
+  canAllowCredit?: boolean;
   /** Why the customer cannot be changed; none when it can. */
   customerFixed?: string | null;
   customerNamePlaceholder?: string;
@@ -121,10 +134,12 @@ export function CreateStandaloneInvoiceForm({
   purchaseHref,
   tracksStock = false,
   canAddItems = false,
+  canAllowCredit = false,
   salesPeople,
   defaultSalesPersonId,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const [allowOver, setAllowOver] = useState(false);
   const customer = useCustomerPicker(clients);
   const { lines, setLines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
   // Which lines had their price filled in from a product, so those prices can
@@ -230,26 +245,64 @@ export function CreateStandaloneInvoiceForm({
     return priceInDocCurrency(homePrice, { homeCurrency, currency, rate: rateNumber });
   }
 
+  const wholesaleClient = customer.mode === "existing" && Boolean(clients.find((c) => c.id === customer.selectedClientId)?.wholesale);
+
+  // What one costs this client at this quantity (lib/inventory/item-price.ts).
+  function homePriceOf(part: PartOption | undefined, inLines: typeof lines, wholesale: boolean) {
+    if (!part) return 0;
+    return unitPriceFor({ ...part, sellingPrice: part.sellingPrice ?? null }, { wholesaleClient: wholesale, units: unitsOfItem(inLines, part.id) }) ?? part.unitCost ?? 0;
+  }
+
+  // The client or a quantity changed: prices that came from an item follow the rule.
+  function reprice(nextLines: typeof lines, wholesale: boolean) {
+    const nextMarks = { ...priceMarks };
+    setLines(nextLines.map((line) => {
+      const mark = priceMarks[line.key];
+      if (!priceCameFromProduct(line, mark)) return line;
+      const homePrice = homePriceOf(partsList.find((p) => p.id === line.partId), nextLines, wholesale);
+      const price = toDocPrice(homePrice);
+      nextMarks[line.key] = { ...mark, homePrice, price };
+      return price === line.unitPrice ? line : { ...line, unitPrice: price };
+    }));
+    setPriceMarks(nextMarks);
+  }
+
+  function changeLine(key: number, patch: Partial<(typeof lines)[number]>) {
+    if (patch.quantity === undefined && patch.partId === undefined) return updateLine(key, patch);
+    reprice(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)), wholesaleClient);
+  }
+
+  function chooseClient(clientId: string) {
+    customer.setSelectedClientId(clientId);
+    setAllowOver(false);
+    reprice(lines, Boolean(clients.find((c) => c.id === clientId)?.wholesale));
+  }
+
   function selectPart(key: number, partId: string, partObj?: PartOption) {
     const part = partObj ?? partsList.find((item) => item.id === partId);
-    const homePrice = part?.sellingPrice ?? part?.unitCost ?? 0;
+    const nextLines = lines.map((line) => (line.key === key ? { ...line, partId, description: part ? part.name : "", serials: [] } : line));
+    const homePrice = homePriceOf(part, nextLines, wholesaleClient);
     const price = toDocPrice(homePrice);
-    updateLine(key, {
-      partId,
-      description: part ? part.name : "",
-      unitPrice: price,
-    });
+    setLines(nextLines.map((line) => (line.key === key ? { ...line, unitPrice: price } : line)));
     setPriceMarks((prev) => ({ ...prev, [key]: { partId, homePrice, price } }));
   }
 
-  // The minimum shown under a price is the product's selling price in the
-  // invoice's own currency. With no rate yet there is nothing to compare, so
-  // no minimum is shown until one is typed; the server checks either way.
-  const editorParts = partsList.map((part) => ({
-    ...part,
-    sellingPrice:
-      part.sellingPrice == null ? part.sellingPrice : isForeign ? (rateNumber > 0 ? toDocPrice(part.sellingPrice) : null) : part.sellingPrice,
-  }));
+  // The minimum shown under a price, in the invoice's own currency. With no
+  // rate yet there is nothing to compare, so none is shown until one is typed;
+  // a line already on a saved invoice keeps the price it was accepted at. The
+  // server checks either way.
+  function lowestPriceFor(line: (typeof lines)[number]) {
+    if (!line.partId || (isForeign && !(rateNumber > 0))) return null;
+    if (editInvoiceId && priceMarks[line.key]?.partId !== line.partId) return null;
+    const part = partsList.find((p) => p.id === line.partId);
+    if (!part || (part.sellingPrice == null && part.wholesalePrice == null)) return null;
+    return toDocPrice(homePriceOf(part, lines, wholesaleClient));
+  }
+
+  const withSerials = lines.flatMap((line) => {
+    const part = line.partId ? partsList.find((p) => p.id === line.partId) : undefined;
+    return part?.trackSerials ? [{ line, units: Math.max(0, line.quantity * (part.saleUomFactor ?? 1)) }] : [];
+  });
 
   const subtotal = lines.reduce((sum, item) => sum + commercialLineTotal(item, canOverrideDiscount), 0);
   const taxRate = taxEnabled ? Math.max(0, Number(selectedTax?.taxRate ?? 0)) : 0;
@@ -263,6 +316,13 @@ export function CreateStandaloneInvoiceForm({
       }, 0)
     : 0;
   const totalAmount = subtotal + taxAmount;
+
+  // An invoice being edited is checked when it is saved: part of it may be paid.
+  const standing = useCreditStanding(customer.mode === "existing" ? customer.selectedClientId || null : null, editInvoiceId);
+  const afterThis = standing && (!isForeign || rateNumber > 0) ? positionAfter(standing, totalAmount * (isForeign ? rateNumber : 1)) : null;
+  // What is already paid on an invoice being edited is not known here, so only
+  // the administrator's box is offered then; saving does the exact sum.
+  const overLimit = editInvoiceId ? null : afterThis;
 
   function formatAmount(value: number) {
     const zeroDecimal = new Set(["UGX", "JPY", "KRW"]).has(currency);
@@ -309,6 +369,11 @@ export function CreateStandaloneInvoiceForm({
       setError(`Enter how many ${homeCurrency} there are for 1 ${currency}.`);
       return;
     }
+    if (overLimit && !allowOver) {
+      event.preventDefault();
+      setError(creditLimitMessage(overLimit, homeCurrency));
+      return;
+    }
     setError(null);
   }
 
@@ -319,6 +384,7 @@ export function CreateStandaloneInvoiceForm({
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     discount: canOverrideDiscount ? item.discount : 0,
+    serials: item.serials ?? [],
   })).filter((item) => item.description.trim() && item.quantity > 0 && item.unitPrice >= 0);
 
   // One shape with the quotation form (design review Z4a): who and when,
@@ -371,7 +437,7 @@ export function CreateStandaloneInvoiceForm({
                   query={customer.query}
                   onQueryChange={customer.setQuery}
                   selectedClientId={customer.selectedClientId}
-                  onSelectClient={customer.setSelectedClientId}
+                  onSelectClient={chooseClient}
                   newClient={customer.newClient}
                   onNewClientChange={customer.patchNewClient}
                 />
@@ -434,18 +500,35 @@ export function CreateStandaloneInvoiceForm({
 
         <CommercialLineItemsEditor
           items={lines}
-          parts={editorParts}
+          parts={partsList}
+          lowestPriceFor={lowestPriceFor}
           canOverrideDiscount={canOverrideDiscount}
           formatAmount={formatAmount}
           onAddLine={addLine}
           onRemoveLine={removeLine}
-          onUpdateLine={updateLine}
+          onUpdateLine={changeLine}
           onSelectPart={selectPart}
           onCreatePart={!canAddItems || (tracksStock && purchaseHref) ? undefined : handleCreatePart}
           askService={tracksStock}
           purchaseHref={tracksStock ? purchaseHref : null}
           onOpenPurchase={() => { wentToPurchase.current = true; }}
         />
+
+        {withSerials.length ? (
+          <section className={`${cardClass} grid gap-4 p-4 sm:grid-cols-2`}>
+            {withSerials.map(({ line, units }) => (
+              <SerialsBox
+                key={`${line.key}-${line.partId}`}
+                units={units}
+                from={{ partId: line.partId }}
+                label={`Serial numbers, ${line.description}`}
+                value={line.serials}
+                onChange={(serials) => updateLine(line.key, { serials })}
+                inputClass={field}
+              />
+            ))}
+          </section>
+        ) : null}
 
         <section className={`${cardClass} grid gap-4 p-4 sm:grid-cols-2`}>
           <div className="space-y-2">
@@ -498,6 +581,18 @@ export function CreateStandaloneInvoiceForm({
             <textarea id="invoice-notes" name="notes" rows={3} defaultValue={initialData?.notes ?? ""} className={field} />
           </div>
         </section>
+
+        {overLimit || (afterThis && canAllowCredit) ? (
+          <div className="space-y-2 text-[0.8125rem] text-[var(--ink)]">
+            {overLimit ? <p className="text-red-600 dark:text-red-400">{creditLimitMessage(overLimit, homeCurrency)}</p> : null}
+            {canAllowCredit ? (
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" name="allowOverCredit" value="1" checked={allowOver} onChange={(event) => setAllowOver(event.target.checked)} />
+                Allow going over the credit limit
+              </label>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pendingLabel="Saving…" className="px-6 font-bold">{submitLabel}</SubmitButton>

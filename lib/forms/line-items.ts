@@ -28,6 +28,8 @@ export type CommercialLineItemData = {
   discount: number;
   /** A line with no stock item that is work or a service, not goods. */
   isService?: boolean;
+  /** The units sold, for an item that keeps serial numbers. */
+  serials?: string[];
 };
 
 export function emptyCommercialLineItem(): CommercialLineItemData {

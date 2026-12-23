@@ -25,7 +25,11 @@ export type TodayCard =
   /** Open jobs at their first stage with no deposit taken. */
   | { kind: "noDeposit"; title: string }
   /** Open jobs with an appointment booked within the next days (fittings). */
-  | { kind: "appointments"; title: string; days: number };
+  | { kind: "appointments"; title: string; days: number }
+  | ShopCard;
+
+/** Cards of a trade that sells goods; they count sales, stock and debts, not jobs (lib/trades/shop-today). */
+export type ShopCard = { kind: "salesToday" | "lowStock" | "outOfStock" | "owing" | "overLimit" | "toReceive"; title: string };
 
 export type QuickAction = { label: string; href: string };
 
@@ -73,6 +77,9 @@ export type TradeWorkspace = {
 // without Sales still reaches them.
 const NEW_QUOTE: QuickAction = { label: "New quotation", href: "/documents/quotations?new=1" };
 const STOCK: QuickAction = { label: "Check stock", href: "/inventory" };
+const TILL: QuickAction = { label: "Open the till", href: "/pos" };
+const RECEIVE: QuickAction = { label: "Receive stock", href: "/inventory/purchase-orders" };
+const NEW_INVOICE: QuickAction = { label: "New invoice", href: "/documents/invoices?new=1" };
 const FIELD: QuickAction = { label: "Plan a site visit", href: "/field/new" };
 
 const WORKSPACES: Record<string, TradeWorkspace> = {
@@ -311,6 +318,47 @@ const WORKSPACES: Record<string, TradeWorkspace> = {
     messages: {
       booked: "We have your documents for your {item}.",
       ready: "Your {item} has been released.",
+    },
+  },
+  retail: {
+    lineWord: "Order",
+    today: [
+      { kind: "salesToday", title: "Sales today" },
+      { kind: "lowStock", title: "Running low" },
+      { kind: "outOfStock", title: "Out of stock" },
+    ],
+    quickActions: [TILL, STOCK, RECEIVE],
+    priceList: [],
+    kits: [],
+    checklists: {},
+    deposit: false,
+    clientApproves: [],
+    repeatOrder: true,
+    serviceMonths: null,
+    messages: {
+      booked: "We have your {item}.",
+      ready: "Your {item} is ready.",
+    },
+  },
+  wholesale: {
+    lineWord: "Order",
+    today: [
+      { kind: "owing", title: "Clients who owe" },
+      { kind: "overLimit", title: "Over their credit limit" },
+      { kind: "lowStock", title: "Running low" },
+      { kind: "toReceive", title: "Deliveries to receive" },
+    ],
+    quickActions: [NEW_INVOICE, TILL, NEW_QUOTE, STOCK],
+    priceList: [],
+    kits: [],
+    checklists: {},
+    deposit: false,
+    clientApproves: [],
+    repeatOrder: true,
+    serviceMonths: null,
+    messages: {
+      booked: "We have your {item}.",
+      ready: "Your {item} is ready.",
     },
   },
   custom: {

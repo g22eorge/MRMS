@@ -117,11 +117,13 @@ function getPrimaryItems(role: Role, permissions: string[], mods?: Set<string>):
   if (role === "TECHNICIAN_EXTERNAL" || !can.viewIntake(perm)) {
     return [ITEMS.dashboard, ITEMS.jobs, ITEMS.board].filter((i) => ok(i.href));
   }
+  // A business that takes no jobs (a shop) has its till where jobs would be.
+  const work = !ok(ITEMS.jobs.href) && canOpenPage(ITEMS.pos.href, perm) ? ITEMS.pos : ITEMS.jobs;
   // ADMIN / OPS / MANAGER get a 4-tab premium bar: Home | Jobs | Invoices | Reports
   if (["ADMIN", "OPS", "MANAGER"].includes(role)) {
-    return [ITEMS.dashboard, ITEMS.jobs, ITEMS.invoiceDocs, ITEMS.reports].filter((i) => ok(i.href));
+    return [ITEMS.dashboard, work, ITEMS.invoiceDocs, ITEMS.reports].filter((i) => ok(i.href));
   }
-  return [ITEMS.dashboard, ITEMS.intake, ITEMS.jobs].filter((i) => ok(i.href));
+  return [ITEMS.dashboard, ITEMS.intake, work].filter((i) => ok(i.href));
 }
 
 function getMoreGroups(role: Role, permissions: string[], mods?: Set<string>): NavGroup[] {

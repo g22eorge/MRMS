@@ -17,8 +17,15 @@ import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { requireModule, OrgModule } from "@/lib/module-access";
 import { can } from "@/lib/permissions";
-import { adjustStockAction, updatePartAction, togglePartActiveAction } from "../actions";
-import { FormField, FormRow, FormSelect, FormTextarea } from "@/components/ui/form-field";
+import { addVariantsAction, adjustStockAction, forgetSerialAction, recordSerialsAction, updatePartAction, togglePartActiveAction, writeOffSerialAction } from "../actions";
+import { CodeInput } from "@/components/inventory/CodeInput";
+import { ItemSellingFields } from "@/components/inventory/ItemSellingFields";
+import { ItemSerialsCard } from "@/components/inventory/ItemSerialsCard";
+import { PrintLabelsModal } from "@/components/inventory/PrintLabelsModal";
+import { AddVariantsModal } from "@/components/inventory/AddVariantsModal";
+import { loadVariants } from "@/lib/inventory/item-group";
+import { loadSerials } from "@/lib/inventory/serial-list";
+import { FormField, formFieldClasses, FormRow, FormSelect, FormTextarea } from "@/components/ui/form-field";
 import { StockAdjustModal } from "@/components/inventory/StockAdjustModal";
 import { FormErrorBanner } from "@/components/ui/FormErrorBanner";
 
@@ -28,6 +35,8 @@ import { RecordAddress } from "@/components/routing/RecordAddress";
 import { recordId } from "@/lib/routing/record-ref";
 import { shownDeviceName } from "@/lib/jobs/device-name";
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
+// The ! sizes beat the page-wide button size, so it matches the Edit link beside it.
+const quietButton = "rounded-lg border border-[var(--line)] !px-3 !py-1.5 !text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]";
 const cardHeadClass = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
 
 export default async function PartDetailPage({
@@ -64,6 +73,9 @@ export default async function PartDetailPage({
         reorderLevel: true, isActive: true, createdAt: true,
         sellingPrice: true, category: true, description: true, shortDescription: true,
         taxable: true, taxRate: true,
+        barcode: true, trackSerials: true, packName: true, packSize: true, packBarcode: true,
+        wholesalePrice: true, wholesaleMinQty: true,
+        groupId: true, variantLabel: true, group: { select: { name: true, optionNames: true } },
         reservations: {
           where: { status: "RESERVED" },
           select: {
@@ -87,6 +99,8 @@ export default async function PartDetailPage({
     notFound();
   }
 
+  const serials = part.trackSerials ? await loadSerials(prisma, { orgId, partId: id, viewer: user, seeClients: can.viewClientInfo(user) }) : null;
+  const variants = part.groupId ? await loadVariants(prisma, orgId, part.groupId) : [];
   const available = part.qtyOnHand - part.qtyReserved;
   const stockValue = (part.unitCost ?? 0) * part.qtyOnHand;
   const isLow = part.reorderLevel > 0 && part.qtyOnHand <= part.reorderLevel;
@@ -134,19 +148,23 @@ export default async function PartDetailPage({
           orderFirst ? (
             <Link href={orderMoreHref} className="btn-premium rounded-lg px-4 py-1.5 text-[0.8125rem] font-semibold">Order more</Link>
           ) : (
-            <StockAdjustModal partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} />
+            <StockAdjustModal partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} trackSerials={part.trackSerials} />
           )
         ) : undefined}
         secondary={
           canManage ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {orderFirst ? (
-                <StockAdjustModal quiet partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} />
+                <StockAdjustModal quiet partId={part.id} currentQty={part.qtyOnHand} action={adjustStockAction} defaultOpen={sp.adjust === "1"} trackSerials={part.trackSerials} />
               ) : part.isActive ? (
                 <Link href={orderMoreHref} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                   Order more
                 </Link>
               ) : null}
+              {part.isActive && !part.group ? (
+                <AddVariantsModal partId={part.id} optionNames={[]} taken={[]} action={addVariantsAction} triggerClassName={quietButton} />
+              ) : null}
+              {part.isActive ? <PrintLabelsModal itemIds={[part.id]} hasPack={Boolean(part.packBarcode)} triggerClassName={quietButton} /> : null}
               {!editMode ? (
                 <Link href={`/inventory/${linkRef(part.sku, part.id)}?edit=1`} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[0.75rem] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)]/50 hover:text-[var(--accent)]">
                   Edit
@@ -189,6 +207,10 @@ export default async function PartDetailPage({
                 <input type="hidden" name="partId" value={part.id} />
 
                 <FormField label="Name" name="name" defaultValue={part.name} required />
+                <div>
+                  <label htmlFor="barcode" className={formFieldClasses().label}>Barcode</label>
+                  <CodeInput id="barcode" name="barcode" defaultValue={part.barcode ?? ""} className={formFieldClasses().input} />
+                </div>
                 <FormRow>
                   <FormField label={`Selling price (${org.baseCurrency})`} name="sellingPrice" defaultValue={String(part.sellingPrice ?? "")} inputMode="decimal" />
                   <FormField label={`Cost each (${org.baseCurrency})`} name="unitCost" defaultValue={String(part.unitCost ?? "")} inputMode="decimal" />
@@ -196,8 +218,9 @@ export default async function PartDetailPage({
                 <FormField label="Order more when it falls to" name="reorderLevel" defaultValue={String(part.reorderLevel)} inputMode="numeric" />
 
                 <details className="rounded-lg border border-[var(--line)]" open={Boolean(error)}>
-                  <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: maker, category, tax, description</summary>
+                  <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: wholesale, packs, serial numbers, maker, tax</summary>
                   <div className="space-y-3 border-t border-[var(--line)] p-3">
+                    <ItemSellingFields idPrefix="edit" currency={org.baseCurrency} labelClass={formFieldClasses().label} inputClass={formFieldClasses().input} defaults={part} />
                     <FormRow>
                       <FormField label="Maker" name="manufacturer" defaultValue={part.manufacturer ?? ""} />
                       <FormField label="Category" name="category" defaultValue={part.category ?? ""} />
@@ -264,6 +287,60 @@ export default async function PartDetailPage({
           )}
 
 
+      {part.group ? (
+        <section className={cardClass}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+            <h2 className="text-[0.8125rem] font-bold text-[var(--ink)]">{part.group.optionNames.join(" and ")}</h2>
+            {canManage ? (
+              <div className="flex items-center gap-2">
+                <PrintLabelsModal itemIds={variants.filter((v) => v.isActive).map((v) => v.id)} triggerLabel="Print all labels" triggerClassName={quietButton} />
+                <AddVariantsModal partId={part.id} optionNames={part.group.optionNames} taken={variants.map((v) => v.variantLabel ?? "")} action={addVariantsAction} triggerClassName={quietButton} />
+              </div>
+            ) : null}
+          </div>
+          <DataTable
+            frameless
+            dense
+            rows={variants}
+            getRowKey={(v) => v.id}
+            empty="None yet."
+            renderMobileCard={(v) => (
+              <div className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-[0.8125rem]">
+                {v.id === part.id ? <span className="font-semibold text-[var(--ink)]">{v.variantLabel}</span> : (
+                  <Link href={`/inventory/${linkRef(v.sku, v.id)}`} className="font-semibold text-[var(--accent)] hover:underline">{v.variantLabel}</Link>
+                )}
+                <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">{v.sellingPrice != null ? `${formatMoney(v.sellingPrice, homeCurrency)}, ` : ""}{v.isActive ? `${v.qtyOnHand} in stock` : "Switched off"}</span>
+              </div>
+            )}
+            columns={[
+              {
+                key: "label",
+                header: part.group.name,
+                className: "font-semibold text-[var(--ink)]",
+                cell: (v) => (v.id === part.id ? v.variantLabel : (
+                  <Link href={`/inventory/${linkRef(v.sku, v.id)}`} className="text-[var(--accent)] hover:underline">{v.variantLabel}</Link>
+                )),
+              },
+              { key: "price", header: "Selling price", align: "right", className: "tabular-nums text-[var(--ink)] whitespace-nowrap", cell: (v) => (v.sellingPrice != null ? formatMoney(v.sellingPrice, homeCurrency) : "—") },
+              { key: "qty", header: "In stock", align: "right", className: "font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap", cell: (v) => (v.isActive ? v.qtyOnHand : "Switched off") },
+            ]}
+          />
+        </section>
+      ) : null}
+
+      {serials ? (
+        <ItemSerialsCard
+          partId={part.id}
+          rows={serials.rows}
+          total={serials.total}
+          missing={serials.missing}
+          canManage={canManage}
+          recordAction={recordSerialsAction}
+          forgetAction={forgetSerialAction}
+          writeOffAction={writeOffSerialAction}
+        />
+      ) : null}
+
       {/* ── What went in and out ── */}
       <section className={cardClass}>
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
@@ -290,6 +367,7 @@ export default async function PartDetailPage({
                   <p className="mt-0.5 text-[0.75rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">
                     {formatEATDateTime(txn.createdAt)}{txn.createdBy?.name ? `, ${txn.createdBy.name}` : ""}
                     {txn.reason ? <span className="block">{txn.reason}</span> : null}
+                    {txn.serials.length ? <span className="mono block text-[0.6875rem]">{txn.serials.join(", ")}</span> : null}
                   </p>
                 </div>
               )}
@@ -329,7 +407,12 @@ export default async function PartDetailPage({
                   cell: (txn) => {
                     if (!txn.reason) return <span className="text-[var(--ink-muted)]/30">—</span>;
                     const href = movementHref(txn);
-                    return href ? <Link href={href} className="hover:text-[var(--accent)] hover:underline">{txn.reason}</Link> : txn.reason;
+                    return (
+                      <>
+                        {href ? <Link href={href} className="hover:text-[var(--accent)] hover:underline">{txn.reason}</Link> : txn.reason}
+                        {txn.serials.length ? <span className="mono block text-[0.6875rem] [overflow-wrap:anywhere]">{txn.serials.join(", ")}</span> : null}
+                      </>
+                    );
                   },
                 },
                 {
@@ -351,11 +434,17 @@ export default async function PartDetailPage({
               ...(canSeeCost ? [{ label: "Worth", value: formatMoney(stockValue, homeCurrency) }] : []),
               { label: "Selling price", value: part.sellingPrice != null ? formatMoney(part.sellingPrice, homeCurrency) : "—" },
               ...(canSeeCost ? [{ label: "Cost each", value: part.unitCost != null ? formatMoney(part.unitCost, homeCurrency) : "—" }] : []),
+              ...(part.wholesalePrice != null ? [{
+                label: "Wholesale price",
+                value: `${formatMoney(part.wholesalePrice, homeCurrency)}${part.wholesaleMinQty ? `, from ${part.wholesaleMinQty}` : ""}`,
+              }] : []),
+              ...(part.packSize ? [{ label: part.packName || "Pack", value: `${part.packSize} in one` }] : []),
               { label: "Tax", value: part.taxable ? `VAT ${part.taxRate ?? 0}%` : "Not taxed" },
               { label: "Order more at", value: part.reorderLevel > 0 ? part.reorderLevel : "—" },
               { label: "Maker", value: part.manufacturer || "—" },
               { label: "Category", value: part.category || "—" },
               { label: "Code", value: <span className="mono">{part.sku}</span> },
+              ...(part.barcode ? [{ label: "Barcode", value: <span className="mono">{part.barcode}</span> }] : []),
             ]}
           />
         </div>

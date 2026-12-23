@@ -46,6 +46,7 @@ export const UNDECLARED_LINKS: readonly UserLink[] = [
   { model: "Expense", column: "voidedById" },
   { model: "SupplierCredit", column: "createdById" },
   { model: "SupplierCreditUse", column: "createdById" },
+  { model: "ItemSerial", column: "createdById" },
   { model: "PortalUser", column: "createdById" },
   { model: "AiFeedback", column: "userId" },
   { model: "AiPromptLog", column: "userId" },

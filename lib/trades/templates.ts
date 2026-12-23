@@ -106,6 +106,8 @@ export type TradeTemplate = {
   hasItem: boolean;
   /** Whether finished work carries a warranty. */
   warranty: boolean;
+  /** Sells goods and takes no jobs: starts without the jobs module (ADR-015). */
+  shop?: boolean;
   /** Whether the business can build its own stages from scratch. */
   custom?: boolean;
 };
@@ -135,6 +137,14 @@ const REPAIR_LIKE_STAGES: readonly TradeStage[] = [
 const SERVICE_STAGES: readonly TradeStage[] = REPAIR_LIKE_STAGES.map((s) =>
   s.key === "repair" ? { ...s, label: "Servicing", clientLabel: "Being serviced" } : s,
 );
+
+/** A shop that also turns jobs on uses them for orders to pack and hand over. */
+const ORDER_STAGES: readonly TradeStage[] = [
+  { key: "ordered", label: "Ordered", clientLabel: "Order received", phase: "RECEIVED" },
+  { key: "packing", label: "Packing", clientLabel: "Being packed", phase: "IN_REPAIR" },
+  { key: "ready", label: "Ready", clientLabel: "Ready for collection", phase: "READY_FOR_PICKUP" },
+  { key: "done", label: "Handed over", clientLabel: "Handed over", phase: "COMPLETED" },
+];
 
 export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
   {
@@ -367,6 +377,28 @@ export const TRADE_TEMPLATES: readonly TradeTemplate[] = [
     identifierField: "billNumber",
     hasItem: false,
     warranty: false,
+  },
+  {
+    key: "retail",
+    name: "Shop",
+    description: "Sell at the till with barcodes, stock and receipts.",
+    words: { item: "order", items: "orders", worker: "attendant", workers: "attendants", module: "Orders" },
+    stages: ORDER_STAGES,
+    intakeFields: [{ key: "goods", label: "Goods ordered", type: "text", required: true }],
+    hasItem: false,
+    warranty: false,
+    shop: true,
+  },
+  {
+    key: "wholesale",
+    name: "Wholesale and distribution",
+    description: "Packs, wholesale prices, credit limits and what clients owe.",
+    words: { item: "order", items: "orders", worker: "attendant", workers: "attendants", module: "Orders" },
+    stages: ORDER_STAGES,
+    intakeFields: [{ key: "goods", label: "Goods ordered", type: "text", required: true }],
+    hasItem: false,
+    warranty: false,
+    shop: true,
   },
   {
     key: "custom",

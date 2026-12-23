@@ -1,4 +1,5 @@
 import { defaultStockLocationId } from "@/lib/inventory/locations";
+import { serialsComingBack } from "@/lib/inventory/serials";
 import { moveStock } from "@/lib/inventory/stock";
 import type { Db, TxClient } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
@@ -27,6 +28,8 @@ export type InvoiceLineInput = {
   discountAmount: number;
   taxAmount: number;
   lineTotal: number;
+  /** The units sold, for a part that keeps serial numbers. */
+  serials?: string[];
 };
 
 type Target = { orgId: string; invoiceId: string; invoiceNumber: string; userId: string };
@@ -49,10 +52,12 @@ export async function writeInvoiceLinesTakingStock(
   const { orgId, invoiceId, invoiceNumber, userId, lines } = input;
   const partIds = [...new Set(lines.map((l) => l.partId).filter((id): id is string => Boolean(id)))];
   const parts = partIds.length
-    ? await tx.part.findMany({ where: { orgId, id: { in: partIds } }, select: { id: true, saleUomFactor: true, unitCost: true } })
+    ? await tx.part.findMany({ where: { orgId, id: { in: partIds } }, select: { id: true, saleUomFactor: true, unitCost: true, trackSerials: true } })
     : [];
   const partById = new Map(parts.map((p) => [p.id, p]));
 
+  // Lines kept from before an edit already hold their stock.
+  const before = (await tx.invoiceLine.findMany({ where: { orgId, invoiceId }, select: { id: true } })).map((line) => line.id);
   const takeByPart = new Map<string, { qty: number; description: string }>();
   await tx.invoiceLine.createMany({
     data: lines.map((line) => {
@@ -60,7 +65,7 @@ export async function writeInvoiceLinesTakingStock(
       const part = line.partId ? partById.get(line.partId) : undefined;
       const factor = part ? (part.saleUomFactor ?? 1) : null;
       const taken = part && takeStock ? Math.max(0, line.quantity * (factor ?? 1)) : 0;
-      if (part && taken > 0) {
+      if (part && taken > 0 && !part.trackSerials) {
         const soFar = takeByPart.get(part.id);
         takeByPart.set(part.id, { qty: (soFar?.qty ?? 0) + taken, description: soFar?.description ?? line.description });
       }
@@ -81,6 +86,30 @@ export async function writeInvoiceLinesTakingStock(
       };
     }),
   });
+
+  // A part with serial numbers leaves line by line, so each unit is kept
+  // against the line that sold it. Lines alike in every way are interchangeable.
+  const tracked = takeStock ? lines.filter((line) => line.partId && partById.get(line.partId)?.trackSerials) : [];
+  const written = tracked.length
+    ? await tx.invoiceLine.findMany({
+        where: { orgId, invoiceId, sourceId: { in: tracked.map((line) => line.partId as string) }, stockTakenQty: { gt: 0 }, id: { notIn: before } },
+        select: { id: true, sourceId: true, quantity: true, description: true, stockTakenQty: true },
+      })
+    : [];
+  for (const line of tracked) {
+    const at = written.findIndex((row) => row.sourceId === line.partId && row.description === line.description && Math.abs(row.quantity - line.quantity) < 0.001);
+    if (at < 0) continue;
+    const [row] = written.splice(at, 1);
+    await moveStock(tx, {
+      orgId,
+      partId: line.partId as string,
+      change: -row.stockTakenQty,
+      reason: input.edited ? `Invoice edited (${invoiceNumber}): line added` : `Invoice ${invoiceNumber}: ${line.description}`,
+      userId,
+      serials: line.serials,
+      serialLink: { invoiceLineId: row.id },
+    });
+  }
 
   for (const [partId, take] of takeByPart) {
     await moveStock(tx, {
@@ -108,6 +137,7 @@ async function returnStockTaken(tx: TxClient, target: Target, why: string, keep:
       await moveStock(tx, {
         orgId, partId: part.id, change: line.stockTakenQty, reason: `${why}: ${line.description}`, userId,
         locationId: match?.locationId, receiptCost: match?.boughtAt,
+        serials: await serialsComingBack(tx, { orgId, partId: part.id, units: line.stockTakenQty, from: { invoiceLineIds: [line.id] } }),
       });
     }
   }
@@ -381,6 +411,8 @@ export async function matchInvoiceLineToStock(
   input: MatchTarget & {
     lineId: string | null;
     partId: string;
+    /** The units sold, for an item that keeps serial numbers. */
+    serials?: string[];
     /** Goods bought for this very line: where they came in, and what each base unit cost if known. */
     bought?: { grnNumber: string; locationId: string; baseCost: number | null };
   },
@@ -428,6 +460,8 @@ export async function matchInvoiceLineToStock(
     locationId: bought ? bought.locationId : await locationHolding(tx, orgId, part.id, taken),
     // Read by unmatchInvoiceLine: which line this was, and what it named before.
     source: { id: line.id },
+    serials: input.serials,
+    serialLink: { invoiceLineId: line.id },
     reason: `Invoice ${invoice.invoiceNumber}: ${samePart ? MATCHED_NAMED_ITEM : MATCHED}${bought ? receivedOn(bought.grnNumber) : ""}`,
     userId,
   });
@@ -460,7 +494,7 @@ export async function unmatchInvoiceLine(
   if (!line?.sourceId || !(line.stockTakenQty > 0)) throw new MatchRefused("This line is not matched to stock.");
   const made = await liveMatch(tx, orgId, line.id, line.sourceId);
   if (!made) throw new MatchRefused("This line was sold from stock when the invoice was written. Use a credit note instead.");
-  await moveStock(tx, { orgId, partId: line.sourceId, change: line.stockTakenQty, locationId: made.locationId, receiptCost: made.boughtAt, source: { id: line.id }, reason: `Invoice ${invoice.invoiceNumber}: match undone`, userId });
+  await moveStock(tx, { orgId, partId: line.sourceId, change: line.stockTakenQty, locationId: made.locationId, receiptCost: made.boughtAt, source: { id: line.id }, reason: `Invoice ${invoice.invoiceNumber}: match undone`, userId, serials: await serialsComingBack(tx, { orgId, partId: line.sourceId, units: line.stockTakenQty, from: { invoiceLineIds: [line.id] } }) });
   // A line that already named the item keeps it, with the cost it was sold at.
   const namedBefore = made.reason.includes(MATCHED_NAMED_ITEM);
   await tx.invoiceLine.updateMany({

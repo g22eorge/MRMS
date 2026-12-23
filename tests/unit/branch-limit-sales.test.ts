@@ -122,6 +122,11 @@ const WHOLE_BUSINESS: Record<string, string> = {
   "lib/leads/person-progress.ts": "library: the caller passes the branch and people it may see",
   // Takes the branch as an argument, like person-progress: a branch target
   // counts its branch, any other target the whole business.
+  // The till's actions (pos/[id]/page.tsx) check the sale with saleInReach or
+  // branchWhere before they change its lines or totals.
+  "lib/pos/sale-lines.ts": "library: the caller has checked the sale's branch",
+  "lib/pos/sale-totals.ts": "library: the caller has checked the sale's branch",
+  "app/(app)/pos/new-sale.ts": "only asks whether a sale number is taken, which is unique across branches",
   "lib/targets/counts.ts": "library: the caller passes the branch a target is for",
 };
 

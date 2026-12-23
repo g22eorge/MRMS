@@ -149,7 +149,7 @@ export function quotationCanConvert(status: string): boolean {
  */
 export async function ensureInvoiceFromQuotation(
   tx: Tx,
-  params: { orgId: string; quotationId: string; currency: string; /** Who is converting. */ actorId: string },
+  params: { orgId: string; quotationId: string; currency: string; /** Who is converting. */ actorId: string; /** Units sold, by quotation line, for items that keep serial numbers. */ serials?: Record<string, string[]> },
 ) {
   // Two conversions of one quotation wait for each other here; the second
   // finds the first one's invoice instead of creating another.
@@ -232,6 +232,7 @@ export async function ensureInvoiceFromQuotation(
           lineCurrency,
         ),
         lineTotal: item.lineTotal,
+        serials: params.serials?.[item.id],
       }))
     : [{ partId: null, description: `Quotation ${quotation.quoteNumber}`, quantity: 1, unitPrice: totalAmount, discountAmount: 0, taxAmount: quotation.vatAmount, lineTotal: totalAmount }];
   await writeInvoiceLinesTakingStock(tx, { orgId: params.orgId, invoiceId: invoice.id, invoiceNumber, userId: actorId, lines });

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -17,6 +18,8 @@ type Props = {
   defaultOpen?: boolean;
   /** A secondary button, when Order more is the item's main step. */
   quiet?: boolean;
+  /** The item keeps a serial number for each unit. */
+  trackSerials?: boolean;
 };
 
 const TYPES: { key: AdjustType; label: string }[] = [
@@ -32,7 +35,7 @@ const labelCls = "mb-1 block text-[0.8125rem] font-medium text-[var(--ink)]";
 // One "Adjust stock" button opens one small box: say whether stock came in,
 // went out, or was counted, type one number, and read what the shelf will
 // hold afterwards before saving.
-export function StockAdjustModal({ partId, currentQty, action, defaultOpen = false, quiet = false }: Props) {
+export function StockAdjustModal({ partId, currentQty, action, defaultOpen = false, quiet = false, trackSerials = false }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const [type, setType] = useState<AdjustType>("IN");
   const [amount, setAmount] = useState("");
@@ -116,6 +119,10 @@ export function StockAdjustModal({ partId, currentQty, action, defaultOpen = fal
                     : <>On hand after: <strong className="tabular-nums text-[var(--ink)]">{after}</strong></>}
               </p>
             </div>
+
+            {trackSerials && !isCount && typed != null && typed > 0 ? (
+              <SerialsBox key={type} name="serials" units={typed} from={type === "OUT" ? { partId } : undefined} labelClass={labelCls} inputClass={inputCls} />
+            ) : null}
 
             {type === "IN" ? (
               <div>

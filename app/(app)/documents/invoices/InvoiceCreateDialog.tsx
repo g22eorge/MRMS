@@ -11,6 +11,7 @@ type ClientOption = {
   email: string | null;
   organization: string | null;
   address: string | null;
+  wholesale?: boolean;
 };
 
 export type LeadOption = {
@@ -72,6 +73,8 @@ type Props = {
   tracksStock?: boolean;
   /** May add stock items. */
   canAddItems?: boolean;
+  /** May let a client go over their credit limit. */
+  canAllowCredit?: boolean;
   salesPeople?: Array<{ id: string; name: string }>;
   defaultSalesPersonId?: string;
   editInitialData?: {
@@ -91,6 +94,7 @@ type Props = {
       quantity?: number;
       unitPrice?: number;
       discount?: number;
+      serials?: string[];
     }>;
   };
 };
@@ -116,6 +120,7 @@ export function InvoiceCreateDialog({
   purchaseHref,
   tracksStock = false,
   canAddItems = false,
+  canAllowCredit = false,
   salesPeople,
   defaultSalesPersonId,
 }: Props) {
@@ -179,6 +184,7 @@ export function InvoiceCreateDialog({
         purchaseHref={purchaseHref}
         tracksStock={tracksStock}
         canAddItems={canAddItems}
+        canAllowCredit={canAllowCredit}
         salesPeople={salesPeople}
         defaultSalesPersonId={defaultSalesPersonId}
         submitLabel={editInvoiceId ? "Save changes" : "Save invoice"}

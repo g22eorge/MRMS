@@ -10,6 +10,7 @@ import { TaxToggleField } from "@/components/forms";
 import { LineItemTotals } from "@/components/forms/LineItemTotals";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { commercialLineTotal, emptyCommercialLineItem } from "@/lib/forms/line-items";
+import { repriceLine, unitPriceFor, unitsOfItem } from "@/lib/inventory/item-price";
 import { CommercialLineItemsEditor } from "@/components/forms";
 import { clientContactName, clientDisplayName } from "@/lib/client-name";
 import { eatDateKey } from "@/lib/date-eat";
@@ -21,6 +22,7 @@ type ClientOption = {
   email: string | null;
   organization: string | null;
   address: string | null;
+  wholesale?: boolean;
 };
 type LeadOption = {
   id: string;
@@ -29,7 +31,7 @@ type LeadOption = {
   organization: string | null;
   interest: string | null;
 };
-type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
+type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; wholesalePrice?: number | null; wholesaleMinQty?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
 type TaxRateOption = { id: string; name: string; code: string; rate: number; isDefault: boolean };
 
 type CustomerSource = {
@@ -126,7 +128,7 @@ export function NewQuotationForm({
     organization: "",
     address: "",
   });
-  const { lines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
+  const { lines, setLines, addLine, removeLine, updateLine, serialize, replaceLines } = useLineItemsState(emptyCommercialLineItem);
   const [issueDate, setIssueDate] = useState(
     initialData?.issueDate ?? eatDateKey(),
   );
@@ -209,13 +211,42 @@ export function NewQuotationForm({
     replaceLines([...kept, ...drafts]);
   }
 
+  const isWholesale = (sourceKey: string) => Boolean(clients.find((c) => `client:${c.id}` === sourceKey)?.wholesale);
+
+  // The client or a quantity changed: a line at one of the item's own prices
+  // follows the rule (lib/inventory/item-price.ts); a negotiated one stays.
+  function reprice(nextLines: typeof lines, wholesaleClient: boolean) {
+    setLines(nextLines.map((line) => {
+      const part = line.partId ? parts.find((p) => p.id === line.partId) : undefined;
+      if (!part || part.wholesalePrice == null || isForeign) return line;
+      const unitPrice = repriceLine({ ...part, sellingPrice: part.sellingPrice ?? null }, { unitPrice: line.unitPrice, packSize: 1 }, { wholesaleClient, units: unitsOfItem(nextLines, part.id) });
+      return unitPrice === line.unitPrice ? line : { ...line, unitPrice };
+    }));
+  }
+
+  function chooseSource(sourceKey: string) {
+    setSelectedSourceKey(sourceKey);
+    reprice(lines, isWholesale(sourceKey));
+  }
+
+  function changeLine(key: number, patch: Partial<(typeof lines)[number]>) {
+    if (patch.quantity === undefined && patch.partId === undefined) return updateLine(key, patch);
+    reprice(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)), isWholesale(selectedSourceKey));
+  }
+
   function selectPart(key: number, partId: string) {
     const part = parts.find((item) => item.id === partId);
-    updateLine(key, {
-      partId,
-      description: part ? part.name : "",
-      unitPrice: part?.sellingPrice ?? part?.unitCost ?? 0,
-    });
+    reprice(
+      lines.map((line) => (line.key === key
+        ? { ...line, partId, description: part ? part.name : "", unitPrice: part?.sellingPrice ?? part?.wholesalePrice ?? part?.unitCost ?? 0 }
+        : line)),
+      isWholesale(selectedSourceKey),
+    );
+  }
+
+  function lowestPriceFor(line: (typeof lines)[number]) {
+    const part = line.partId ? parts.find((p) => p.id === line.partId) : undefined;
+    return part ? unitPriceFor({ ...part, sellingPrice: part.sellingPrice ?? null }, { wholesaleClient: isWholesale(selectedSourceKey), units: unitsOfItem(lines, part.id) }) : null;
   }
 
   const validItems = useMemo(
@@ -319,7 +350,7 @@ export function NewQuotationForm({
               {(selectedSource || customerMode === "new") ? (
                 <button
                   type="button"
-                  onClick={() => { setSelectedSourceKey(""); setCustomerMode("existing"); }}
+                  onClick={() => { chooseSource(""); setCustomerMode("existing"); }}
                   className="text-xs font-semibold text-[var(--accent)] hover:underline"
                 >
                   Change
@@ -404,7 +435,7 @@ export function NewQuotationForm({
                       <button
                         key={source.key}
                         type="button"
-                        onClick={() => setSelectedSourceKey(source.key)}
+                        onClick={() => chooseSource(source.key)}
                         className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-left transition hover:border-[var(--accent)]/40"
                       >
                         <span className="flex items-start justify-between gap-2">
@@ -418,7 +449,7 @@ export function NewQuotationForm({
                     ))}
                     <button
                       type="button"
-                      onClick={() => { setSelectedSourceKey(""); setNewClient((prev) => ({ ...prev, fullName: sourceQuery.trim() })); setCustomerMode("new"); }}
+                      onClick={() => { chooseSource(""); setNewClient((prev) => ({ ...prev, fullName: sourceQuery.trim() })); setCustomerMode("new"); }}
                       className="flex w-full items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-3 py-2 text-left transition hover:bg-[var(--panel-strong)]"
                     >
                       <span className="min-w-0 truncate text-[0.8125rem] font-semibold text-[var(--ink)]">Add a new client called <span className="text-[var(--ink-muted)]">&ldquo;{sourceQuery.trim()}&rdquo;</span></span>
@@ -507,7 +538,8 @@ export function NewQuotationForm({
         formatAmount={formatAmount}
         onAddLine={addLine}
         onRemoveLine={removeLine}
-        onUpdateLine={updateLine}
+        onUpdateLine={changeLine}
+        lowestPriceFor={lowestPriceFor}
         onSelectPart={selectPart}
       />
 

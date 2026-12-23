@@ -14,7 +14,7 @@
  */
 import type { PaymentMethod } from "@prisma/client";
 
-import { creditNoteRefusalMessage, issueCreditNote } from "@/lib/commercial/credit-notes";
+import { creditNoteRefusalMessage, issueCreditNote, returnKey } from "@/lib/commercial/credit-notes";
 import { settlementBase } from "@/lib/commercial/payment-sync";
 import { issueRefund, refundLimitMessage } from "@/lib/commercial/refunds";
 import { formatMoney, roundMoney } from "@/lib/currency";
@@ -42,7 +42,7 @@ export async function voidSale(
     where: { id: saleId, orgId },
     select: {
       id: true, saleNumber: true, status: true, invoicedAt: true, costOfGoodsAt: true, currency: true, exchangeRateToBase: true,
-      items: { select: { id: true, partId: true, description: true, quantity: true } },
+      items: { select: { id: true, partId: true, description: true, quantity: true, saleUomFactor: true } },
     },
   });
   if (!sale) return refuse("That sale could not be found.");
@@ -53,10 +53,10 @@ export async function voidSale(
 
   // What is still out: each line less what earlier credit notes brought back,
   // matched per product as the credit note itself does.
-  const keyOf = (item: { partId: string | null; description: string }) => item.partId ?? `text:${item.description}`;
+  const keyOf = returnKey;
   const earlier = await tx.creditNoteItem.findMany({
     where: { creditNote: { orgId, saleId } },
-    select: { partId: true, description: true, quantity: true },
+    select: { partId: true, description: true, quantity: true, saleUomFactor: true },
   });
   const returned = new Map<string, number>();
   for (const item of earlier) returned.set(keyOf(item), (returned.get(keyOf(item)) ?? 0) + item.quantity);

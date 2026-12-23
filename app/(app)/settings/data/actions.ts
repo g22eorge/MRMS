@@ -36,7 +36,9 @@ const CLIENT_COLUMNS = {
 
 const PRODUCT_COLUMNS = {
   name: ["name", "item", "itemname", "product", "productname", "description"],
-  sku: ["sku", "code", "itemcode", "productcode", "barcode"],
+  sku: ["sku", "code", "itemcode", "productcode"],
+  barcode: ["barcode", "ean", "upc", "barcodenumber"],
+  wholesalePrice: ["wholesaleprice", "wholesale"],
   unitCost: ["cost", "unitcost", "costprice", "buyingprice", "purchaseprice"],
   sellingPrice: ["price", "sellingprice", "saleprice", "unitprice", "retailprice"],
   qtyOnHand: ["quantity", "qty", "stock", "onhand", "qtyonhand", "instock"],
@@ -126,7 +128,7 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
     return { kind: "products", error: `Couldn't find a name column. Found: ${headers.map((h) => h.trim()).join(", ")}.` };
   }
 
-  const existing = await prisma.part.findMany({ where: { orgId: who.orgId }, select: { sku: true, name: true } });
+  const existing = await prisma.part.findMany({ where: { orgId: who.orgId }, select: { sku: true, name: true, barcode: true, packBarcode: true } });
   const plan = planProductImport({ lines, col, existing });
   if (plan.status === "INVALID") {
     const shown = plan.problems.slice(0, 10).map((p) => `line ${p.line} (${p.reason.toLowerCase()})`).join(", ");
@@ -165,6 +167,8 @@ export async function importProductsAction(_state: ImportResult, formData: FormD
                 unitCost: product.unitCost,
                 sellingPrice: product.sellingPrice,
                 category: product.category,
+                barcode: product.barcode,
+                wholesalePrice: product.wholesalePrice,
                 isActive: true,
               },
               select: { id: true },

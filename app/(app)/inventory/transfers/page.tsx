@@ -18,6 +18,7 @@ import { RowActionsMenu, MenuSection, MenuActionButton } from "@/components/shar
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 import { PAGE_SIZE, parsePage, paginationView, pageHrefBuilder, parsePageSize, sizeHrefBuilder } from "@/lib/pagination";
 import { icontains } from "@/lib/db/search";
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { NewTransferModal } from "./NewTransferModal";
 import {
   approveStockTransferAction,
@@ -105,7 +106,7 @@ export default async function StockTransfersPage({
     prisma.stockTransfer.findMany({
       where,
       orderBy,
-      include: { items: { include: { part: { select: { sku: true, name: true } } } } },
+      include: { items: { include: { part: { select: { sku: true, name: true, trackSerials: true } } } } },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }).catch(readFailed("(app)/inventory/transfers/page.tsx", [])),
@@ -158,7 +159,7 @@ export default async function StockTransfersPage({
     const hasAction = transfer.status === "REQUESTED" || transfer.status === "APPROVED" || transfer.status === "DISPATCHED";
     if (!hasAction) return null;
     return (
-      <RowActionsMenu label={`Actions for ${transfer.transferNumber}`} size="compact">
+      <RowActionsMenu label={`Actions for ${transfer.transferNumber}`} size={transfer.status === "APPROVED" && transfer.items.some((item) => item.part.trackSerials) ? "default" : "compact"}>
         {transfer.status === "REQUESTED" ? (
           <form action={approveStockTransferAction}>
             <input type="hidden" name="id" value={transfer.id} />{branchField}
@@ -168,6 +169,17 @@ export default async function StockTransfersPage({
         {transfer.status === "APPROVED" ? (
           <form action={dispatchStockTransferAction}>
             <input type="hidden" name="id" value={transfer.id} />{branchField}
+            {transfer.items.filter((item) => item.part.trackSerials).map((item) => (
+              <div key={item.id} className="px-2 pb-2 pt-1">
+                <SerialsBox
+                  name={`serials_${item.id}`}
+                  units={item.quantity}
+                  from={{ partId: item.partId, locationId: transfer.fromLocationId }}
+                  label={`Serial numbers, ${item.part.name}`}
+                  inputClass="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
+                />
+              </div>
+            ))}
             <MenuActionButton icon="delivery">Send it out</MenuActionButton>
           </form>
         ) : null}

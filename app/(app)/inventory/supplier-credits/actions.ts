@@ -37,6 +37,7 @@ function parseLines(raw: FormDataEntryValue | null): CreditLine[] | null {
       quantity: Math.max(0, Math.floor(Number(line.quantity))),
       unitCost: Number(line.unitCost),
       grnItemId: line.grnItemId ? String(line.grnItemId) : null,
+      serials: Array.isArray(line.serials) ? line.serials.map(String) : [],
     }));
   } catch {
     return null;

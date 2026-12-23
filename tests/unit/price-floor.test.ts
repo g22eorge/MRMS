@@ -65,12 +65,26 @@ describe("a product's minimum price on an invoice", () => {
   });
 });
 
+describe("the wholesale price is the minimum where it applies", () => {
+  const soap = [{ id: "soap", name: "Soap", sellingPrice: 5_000, wholesalePrice: 4_000, wholesaleMinQty: 12 }];
+
+  test("a wholesale client may have it at any quantity, but not lower", () => {
+    expect(findLineBelowMinimum([{ partId: "soap", unitPrice: 4_000, quantity: 1 }], soap, { rateToHome: 1, wholesaleClient: true })).toBeNull();
+    expect(findLineBelowMinimum([{ partId: "soap", unitPrice: 3_999, quantity: 1 }], soap, { rateToHome: 1, wholesaleClient: true })?.part.sellingPrice).toBe(4_000);
+  });
+
+  test("anyone else gets it from the item's quantity, counted over all lines", () => {
+    expect(findLineBelowMinimum([{ partId: "soap", unitPrice: 4_000, quantity: 11 }], soap, { rateToHome: 1 })?.part.sellingPrice).toBe(5_000);
+    expect(findLineBelowMinimum([{ partId: "soap", unitPrice: 4_000, quantity: 6 }, { partId: "soap", unitPrice: 4_000, quantity: 6 }], soap, { rateToHome: 1 })).toBeNull();
+  });
+});
+
 describe("the invoice pages enforce it on the server", () => {
   const create = readFileSync("app/(app)/documents/invoices/page.tsx", "utf8");
   const edit = readFileSync("app/(app)/documents/invoices/[id]/page.tsx", "utf8");
 
   test("a new invoice is checked at its own rate", () => {
-    expect(create).toContain("findLineBelowMinimum(items, validParts, { rateToHome })");
+    expect(create).toContain("findLineBelowMinimum(items, validParts, { rateToHome, wholesaleClient: knownClient?.wholesale })");
     expect(create).toContain("const rateToHome = money.exchangeRateToBase ?? 1;");
   });
 

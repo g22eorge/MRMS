@@ -153,6 +153,32 @@ const LOOKS: Record<string, TradeLook> = {
     emptyJobs: { title: "No consignments yet", body: "Open the first file with its bill of lading, tick the documents as they come, and pass duty on at cost." },
     documentAccent: "#5E5434",
   },
+  retail: {
+    accent: "#DDBB55",
+    ink: "#6E560C",
+    place: "shop",
+    icon: [
+      { el: "path", d: "M4 9 5 4h14l1 5" },
+      { el: "path", d: "M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9" },
+      { el: "path", d: "M5 12v8h14v-8" },
+      { el: "path", d: "M10 20v-5h4v5" },
+    ],
+    emptyJobs: { title: "No orders yet", body: "Take the first order to pack, and the client hears when it is ready." },
+    documentAccent: "#6E560C",
+  },
+  wholesale: {
+    accent: "#CFA15E",
+    ink: "#75501C",
+    place: "store",
+    icon: [
+      { el: "path", d: "M3 21V9l9-5 9 5v12" },
+      { el: "rect", x: 7, y: 15, width: 5, height: 6 },
+      { el: "rect", x: 12, y: 15, width: 5, height: 6 },
+      { el: "rect", x: 9.5, y: 10, width: 5, height: 5 },
+    ],
+    emptyJobs: { title: "No orders yet", body: "Take the first order to pack, and the client hears when it is ready." },
+    documentAccent: "#75501C",
+  },
   custom: {
     accent: "#B39A6B",
     ink: "#65522F",

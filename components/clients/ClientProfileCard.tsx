@@ -18,6 +18,8 @@ type ClientProfile = {
 
 type Props = {
   client: ClientProfile;
+  /** Prices and credit, for an administrator. */
+  terms: { wholesale: boolean; creditLimit: number | null; currency: string } | null;
   /** The record itself: Cancel goes back there, as does a save. */
   cancelHref: string;
   action: (prev: UpdateClientState, formData: FormData) => Promise<UpdateClientState>;
@@ -31,7 +33,7 @@ const labelClass = "text-xs font-medium text-[var(--ink-muted)]";
  * The client's details, opened by Edit in the record's header. Staff notes are
  * not here: they live in the record's "Notes for staff" card.
  */
-export function ClientProfileCard({ client, cancelHref, action }: Props) {
+export function ClientProfileCard({ client, terms, cancelHref, action }: Props) {
   const [state, formAction, pending] = useActionState(action, { ok: false, error: null } as UpdateClientState);
 
   return (
@@ -74,6 +76,20 @@ export function ClientProfileCard({ client, cancelHref, action }: Props) {
           <label htmlFor="f-accountNumber" className={labelClass}>Account number</label>
           <input id="f-accountNumber" name="accountNumber" defaultValue={client.accountNumber ?? ""} className={controlClass} />
         </div>
+
+        {terms ? (
+          <>
+            <div className="space-y-1">
+              <label htmlFor="f-creditLimit" className={labelClass}>Credit limit ({terms.currency})</label>
+              <input id="f-creditLimit" name="creditLimit" inputMode="decimal" placeholder="No limit" defaultValue={terms.creditLimit ?? ""} className={controlClass} />
+            </div>
+            <label className="flex items-center gap-2 self-end pb-2 text-[0.8125rem] font-medium text-[var(--ink)]">
+              <input type="hidden" name="termsShown" value="1" />
+              <input type="checkbox" name="wholesale" value="1" defaultChecked={terms.wholesale} />
+              Always gets wholesale prices
+            </label>
+          </>
+        ) : null}
       </div>
 
       <div className="flex items-center gap-2">

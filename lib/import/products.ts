@@ -1,4 +1,5 @@
 import { parseAmount } from "@/lib/import/csv";
+import { cleanCode } from "@/lib/inventory/item-code";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/sanitize";
 
 export type ProductColumns = {
@@ -8,6 +9,8 @@ export type ProductColumns = {
   sellingPrice: number;
   qtyOnHand: number;
   category: number;
+  barcode?: number;
+  wholesalePrice?: number;
 };
 
 export type PlannedProduct = {
@@ -18,6 +21,8 @@ export type PlannedProduct = {
   sellingPrice: number | null;
   category: string | null;
   openingQty: number;
+  barcode: string | null;
+  wholesalePrice: number | null;
 };
 
 export type ProductImportPlan =
@@ -38,10 +43,11 @@ export type ProductImportPlan =
 export function planProductImport(input: {
   lines: string[][];
   col: ProductColumns;
-  existing: Array<{ sku: string; name: string }>;
+  existing: Array<{ sku: string; name: string; barcode?: string | null; packBarcode?: string | null }>;
 }): ProductImportPlan {
   const takenSkus = new Set(input.existing.map((p) => p.sku.toLowerCase()));
   const takenNames = new Set(input.existing.map((p) => p.name.trim().toLowerCase()));
+  const takenBarcodes = new Set(input.existing.flatMap((p) => [p.barcode, p.packBarcode]).filter(Boolean));
   let lastNumber = 0;
   for (const { sku } of input.existing) {
     const match = /^SKU-(\d+)$/i.exec(sku);
@@ -61,7 +67,7 @@ export function planProductImport(input: {
 
   input.lines.forEach((cells, index) => {
     const line = index + 2;
-    const at = (i: number) => (i >= 0 ? (cells[i] ?? "").trim() : "");
+    const at = (i: number | undefined) => (i !== undefined && i >= 0 ? (cells[i] ?? "").trim() : "");
 
     const name = sanitizeText(at(input.col.name));
     if (!name) { skipped.push({ line, reason: "No name" }); return; }
@@ -69,12 +75,19 @@ export function planProductImport(input: {
     if (givenSku && takenSkus.has(givenSku.toLowerCase())) { skipped.push({ line, reason: `Code ${givenSku} already exists` }); return; }
     if (!givenSku && takenNames.has(name.toLowerCase())) { skipped.push({ line, reason: `${name} already exists` }); return; }
 
+    const barcode = cleanCode(at(input.col.barcode)) || null;
+    // A spreadsheet that shows 6001234567890 as 6E+12 has lost the digits.
+    if (barcode && /^\d(\.\d+)?E\+\d+$/i.test(barcode)) { problems.push({ line, reason: `Barcode ${barcode} was shortened by the spreadsheet` }); return; }
+    if (barcode && takenBarcodes.has(barcode)) { skipped.push({ line, reason: `Barcode ${barcode} already exists` }); return; }
+
     const unitCost = parseAmount(at(input.col.unitCost));
     const sellingPrice = parseAmount(at(input.col.sellingPrice));
+    const wholesalePrice = parseAmount(at(input.col.wholesalePrice));
     const qty = parseAmount(at(input.col.qtyOnHand));
     const negative = [
       unitCost !== null && unitCost < 0 ? "cost" : null,
       sellingPrice !== null && sellingPrice < 0 ? "price" : null,
+      wholesalePrice !== null && wholesalePrice < 0 ? "wholesale price" : null,
       qty !== null && qty < 0 ? "quantity" : null,
     ].filter((field): field is string => field !== null);
     if (negative.length > 0) {
@@ -85,6 +98,7 @@ export function planProductImport(input: {
     const sku = givenSku || nextSku();
     takenSkus.add(sku.toLowerCase());
     takenNames.add(name.toLowerCase());
+    if (barcode) takenBarcodes.add(barcode);
     products.push({
       line,
       sku,
@@ -93,6 +107,8 @@ export function planProductImport(input: {
       sellingPrice,
       category: sanitizeOptionalText(at(input.col.category)),
       openingQty: qty !== null && qty > 0 ? Math.floor(qty) : 0,
+      barcode,
+      wholesalePrice,
     });
   });
 

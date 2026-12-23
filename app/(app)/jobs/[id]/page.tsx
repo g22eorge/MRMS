@@ -463,7 +463,7 @@ export default async function JobDetailPage({
       select: {
         id: true, partId: true, quantity: true, status: true,
         reservedAt: true, consumedAt: true,
-        part: { select: { name: true, sku: true } },
+        part: { select: { name: true, sku: true, trackSerials: true } },
       },
     }),
   ]);
@@ -484,6 +484,7 @@ export default async function JobDetailPage({
         status: line.status,
         reservedAt: line.reservedAt,
         consumedAt: line.consumedAt,
+        trackSerials: line.part?.trackSerials ?? false,
       }))}
       readOnly={!canRecordParts}
     />

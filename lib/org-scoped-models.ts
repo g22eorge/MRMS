@@ -91,6 +91,8 @@ export const ORG_SCOPED_MODELS = new Set([
   "SupplierBill",
   "SupplierBillFile",
   "ExpenseFile",
+  "ItemGroup",
+  "ItemSerial",
   "SupplierCredit",
   "SupplierCreditUse",
   "SupplierPayment",

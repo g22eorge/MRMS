@@ -40,6 +40,10 @@ import {
 } from "@/app/(app)/sales/actions";
 import { QuotationStages } from "@/components/documents/QuotationStages";
 import { shareQuotationDocument } from "@/lib/notifications/share-document";
+import { SerialsBox } from "@/components/inventory/SerialsBox";
+import { creditAllowedSummary, creditLimitMessage } from "@/lib/commercial/credit-limit";
+import { quotationOverCredit } from "@/lib/commercial/quotation-credit";
+import { parseSerials } from "@/lib/inventory/serials";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { RecordActionBar } from "@/components/record/RecordActionBar";
 import { RecordSummaryRail } from "@/components/record/RecordSummaryRail";
@@ -85,6 +89,17 @@ const fieldLabel = "mb-1 block text-[0.6875rem] font-bold text-[var(--ink-muted)
 
 /** Ties the line-item inputs to the "Save changes" form they submit with. */
 const EDIT_FORM_ID = "quotation-edit-form";
+
+/** What the "Before invoicing" card sends: the units sold, by line, and an administrator's yes. */
+async function readInvoicing(formData: FormData, who: { quotationId: string; role: string; orgId: string; baseCurrency: string }) {
+  const overLimit = await quotationOverCredit(who);
+  if (overLimit && !(who.role === "ADMIN" && String(formData.get("allowOverCredit") ?? "") === "1")) {
+    redirect(flashError(`/documents/quotations/${who.quotationId}`, creditLimitMessage(overLimit, who.baseCurrency)));
+  }
+  const serials: Record<string, string[]> = {};
+  for (const [key, value] of formData.entries()) if (key.startsWith("serials_")) serials[key.slice("serials_".length)] = parseSerials(String(value));
+  return { serials, overLimit };
+}
 
 export default async function QuotationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const { user } = await getCurrentUserRole();
@@ -236,7 +251,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     redirect(flash(edit ? `/documents/quotations/${id}?edit=1` : `/documents/quotations/${id}`, edit ? "Reopened as a draft" : "Quotation renewed"));
   }
 
-  async function convertToInvoiceAction() {
+  async function convertToInvoiceAction(formData: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org: actorOrgRec } = await requireOrgSession();
     await assertModule(actorOrg, ["INVOICING", "SALES"]);
@@ -247,7 +262,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
     const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
     const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
-    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id })).catch((e) => {
+    const { serials, overLimit } = await readInvoicing(formData, { quotationId: id, role: actor.role, orgId: actorOrg, baseCurrency: cur });
+    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id, serials })).catch((e) => {
       if (e instanceof StockRefused) redirect(flashError(`/documents/quotations/${id}`, e.message));
       throw e;
     });
@@ -261,13 +277,19 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         action: "QUOTATION_CONVERTED_TO_INVOICE",
         summary: `Quotation converted to ${invoice.invoiceNumber}`,
       });
+      if (overLimit) {
+        await writeSystemAuditEvent({
+          orgId: actorOrg, actorUserId: actor.id, entityType: "Invoice", entityId: invoice.id, action: "CREDIT_LIMIT_ALLOWED",
+          summary: creditAllowedSummary(overLimit, cur, `Invoice ${invoice.invoiceNumber}`),
+        });
+      }
       revalidatePath("/documents/invoices");
       redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}`, "Quotation converted to invoice"));
     }
     redirect(`/documents/quotations/${id}`);
   }
 
-  async function acceptAndInvoiceAction() {
+  async function acceptAndInvoiceAction(formData: FormData) {
     "use server";
     const { user: actor, orgId: actorOrg, org: actorOrgRec } = await requireOrgSession();
     await assertModule(actorOrg, ["INVOICING", "SALES"]);
@@ -275,6 +297,9 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     assertOrgCanMutate({ access: actorOrgRec.access, userRole: actor.role, userAccessMode: actor.accessMode, kind: "GENERAL" });
     if (!(await recordOnUserBranch(actor, actorOrg, "quotation", id))) redirect("/documents/quotations");
 
+    const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
+    const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
+    const { serials, overLimit } = await readInvoicing(formData, { quotationId: id, role: actor.role, orgId: actorOrg, baseCurrency: cur });
     // Accept, then convert: one click where the client has said yes.
     // updateQuotationStatus checks the transition.
     try {
@@ -282,9 +307,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     } catch (e) {
       redirect(flashError(`/documents/quotations/${id}`, e instanceof Error ? e.message : "Could not accept the quotation"));
     }
-    const orgRec = await prisma.organization.findUnique({ where: { id: actorOrg }, select: { baseCurrency: true } });
-    const cur = normalizeCurrency(orgRec?.baseCurrency, "UGX");
-    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id })).catch((e) => {
+    const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId: actorOrg, quotationId: id, currency: cur, actorId: actor.id, serials })).catch((e) => {
       if (e instanceof StockRefused) redirect(flashError(`/documents/quotations/${id}`, e.message));
       throw e;
     });
@@ -298,6 +321,12 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
         action: "QUOTATION_CONVERTED_TO_INVOICE",
         summary: `Quotation accepted & converted to ${invoice.invoiceNumber}`,
       });
+      if (overLimit) {
+        await writeSystemAuditEvent({
+          orgId: actorOrg, actorUserId: actor.id, entityType: "Invoice", entityId: invoice.id, action: "CREDIT_LIMIT_ALLOWED",
+          summary: creditAllowedSummary(overLimit, cur, `Invoice ${invoice.invoiceNumber}`),
+        });
+      }
       revalidatePath("/documents/invoices");
       redirect(flash(`/documents/invoices/${linkRef(invoice.invoiceNumber, invoice.id)}?pay=1`, "Accepted and invoiced"));
     }
@@ -326,6 +355,22 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
     tone: QUOTATION_STATUS_TONES[quotation.status] ?? "neutral",
   };
 
+  // Units to name, or a credit limit to pass, are settled in a card first.
+  const invoicing = canAcceptAndInvoice || canConvert;
+  const baseCurrency = normalizeCurrency(org?.baseCurrency, "UGX");
+  const overLimit = invoicing ? await quotationOverCredit({ orgId, quotationId: id, baseCurrency }) : null;
+  const serialParts = invoicing
+    ? await prisma.part.findMany({
+        where: { orgId, trackSerials: true, id: { in: quotation.items.flatMap((item) => (item.partId ? [item.partId] : [])) } },
+        select: { id: true, saleUomFactor: true },
+      })
+    : [];
+  const serialLines = quotation.items.flatMap((item) => {
+    const part = serialParts.find((p) => p.id === item.partId);
+    return part ? [{ id: item.id, partId: part.id, description: item.description, units: item.quantity * (part.saleUomFactor ?? 1) }] : [];
+  });
+  const settleFirst = invoicing && (Boolean(overLimit) || serialLines.length > 0);
+
   // One main button: the step that moves this quotation on. A draft is sent
   // the way the client can be reached; one handed over in person is marked sent.
   const sendsBy: "whatsapp" | "email" | "mark" | null = canMarkSent
@@ -348,7 +393,8 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
       ) : (
         <form action={statusAction} className="inline"><input type="hidden" name="status" value="SENT" /><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark as sent</SubmitButton></form>
       )
-    ) : primaryKind === "acceptInvoice" ? (
+    ) : settleFirst && (primaryKind === "acceptInvoice" || primaryKind === "convert") ? null // The card just below has the button.
+    : primaryKind === "acceptInvoice" ? (
       <form action={acceptAndInvoiceAction} className="inline"><SubmitButton size="sm" pendingLabel="Invoicing…" className="font-bold">Accept and invoice</SubmitButton></form>
     ) : primaryKind === "accept" ? (
       <form action={statusAction} className="inline"><input type="hidden" name="status" value="ACCEPTED" /><SubmitButton size="sm" pendingLabel="Saving…" className="font-bold">Mark accepted</SubmitButton></form>
@@ -374,7 +420,7 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
   const showEmail = canShare && Boolean(recipientEmail) && !(primaryKind === "send" && sendsBy === "email");
   const showMarkSent = canMarkSent && sendsBy !== "mark";
   const showJustAccept = canAccept && primaryKind !== "accept";
-  const showConvert = canConvert && primaryKind !== "convert";
+  const showConvert = canConvert && primaryKind !== "convert" && !settleFirst;
 
   const overflow = (
     <RowActionsMenu label={`Quotation actions for ${quotation.quoteNumber}`}>
@@ -457,6 +503,36 @@ export default async function QuotationDetailPage({ params, searchParams }: { pa
           secondary={secondary}
           overflow={overflow}
         />
+
+        {settleFirst ? (
+          <form id="before-invoicing" action={canAcceptAndInvoice ? acceptAndInvoiceAction : convertToInvoiceAction} className={`${cardClass} scroll-mt-4 space-y-3 px-4 py-3`}>
+            <h2 className="text-[0.8125rem] font-bold text-[var(--ink)]">Before invoicing</h2>
+            {serialLines.length ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {serialLines.map((line) => (
+                  <SerialsBox
+                    key={line.id}
+                    name={`serials_${line.id}`}
+                    units={line.units}
+                    from={{ partId: line.partId }}
+                    label={`Serial numbers, ${line.description}`}
+                    inputClass="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
+                  />
+                ))}
+              </div>
+            ) : null}
+            {overLimit ? <p className="text-[0.8125rem] text-red-600 dark:text-red-400">{creditLimitMessage(overLimit, baseCurrency)}</p> : null}
+            {overLimit && user.role === "ADMIN" ? (
+              <label className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ink)]">
+                <input type="checkbox" name="allowOverCredit" value="1" required />
+                Allow going over the credit limit
+              </label>
+            ) : null}
+            {!overLimit || user.role === "ADMIN" ? (
+              <SubmitButton size="sm" pendingLabel="Invoicing…" className="font-bold">{canAcceptAndInvoice ? "Accept and invoice" : "Convert to invoice"}</SubmitButton>
+            ) : null}
+          </form>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">

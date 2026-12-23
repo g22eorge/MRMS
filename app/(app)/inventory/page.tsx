@@ -88,7 +88,8 @@ export default async function InventoryPage({
   if (statusFilter !== "all") baseConds.push(Prisma.sql`"isActive" = ${statusFilter === "active"}`);
   if (q) {
     const like = `%${q}%`;
-    baseConds.push(Prisma.sql`("name" ILIKE ${like} OR "sku" ILIKE ${like} OR "manufacturer" ILIKE ${like})`);
+    baseConds.push(Prisma.sql`("name" ILIKE ${like} OR "sku" ILIKE ${like} OR "manufacturer" ILIKE ${like} OR "barcode" ILIKE ${like} OR "packBarcode" ILIKE ${like}
+      OR EXISTS (SELECT 1 FROM "ItemSerial" s WHERE s."partId" = "Part".id AND s."orgId" = ${orgId} AND s."serial" ILIKE ${like}))`);
   }
   const stockConds: Prisma.Sql[] = [...baseConds];
   if (statusFilter === "active" && stockFilter === "low") stockConds.push(Prisma.sql`("qtyOnHand" <= "reorderLevel" AND "reorderLevel" > 0)`);
@@ -245,7 +246,7 @@ export default async function InventoryPage({
         hidden={{ status: statusFilter, stock: stockFilter !== "all" ? stockFilter : "" }}
         clearHref={tabHref(statusFilter, stockFilter).replace(/[?&]q=[^&]*/, "")}
         label="Search items"
-        placeholder="Search by name, code or maker"
+        placeholder="Search by name, code, barcode or serial number"
         phonePlaceholder="Search items"
         navLabel="Filter items"
         tabs={[
@@ -261,8 +262,8 @@ export default async function InventoryPage({
             <Button href="/api/reports/export?type=inventory-stock" external variant="secondary" size="sm">Export</Button>
           </>
         ) : null}
-        primary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
-        phonePrimary={canManage ? <NewProductModal action={createPartAction} categories={categories} /> : null}
+        primary={canManage ? <NewProductModal action={createPartAction} categories={categories} currency={homeCurrency} /> : null}
+        phonePrimary={canManage ? <NewProductModal action={createPartAction} categories={categories} currency={homeCurrency} /> : null}
       />
 
       {error ? (

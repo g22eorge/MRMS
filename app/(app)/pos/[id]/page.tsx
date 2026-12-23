@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import type { PaymentMethod } from "@prisma/client";
 
 import { formatMoney, normalizeCurrency, roundMoney } from "@/lib/currency";
-import { formatEATDateTime } from "@/lib/date-eat";
+import { formatEATDate, formatEATDateTime } from "@/lib/date-eat";
 import { prisma, type TxClient, toClientSafe } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertModule } from "@/lib/module-access";
@@ -22,6 +22,8 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { PosAddItemFields } from "@/components/pos/PosAddItemFields";
+import { SaleClientBox } from "@/components/pos/SaleClientBox";
+import { SaleScanBox } from "@/components/pos/SaleScanBox";
 import { DataTable } from "@/components/ui/DataTable";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -37,11 +39,20 @@ import { voidSale } from "@/lib/commercial/void-sale";
 import { createReceiptForPayment } from "@/lib/commercial/document-workflow";
 import { syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { findRecentDuplicate } from "@/lib/dedup";
-import { computeLinesVat } from "@/lib/commercial/vat";
+import { creditAllowedSummary, creditLimitMessage, overCreditLimit } from "@/lib/commercial/credit-limit";
+import { clientDisplayName } from "@/lib/client-name";
+import { findItems } from "@/lib/inventory/find-items";
+import { findItemByCode } from "@/lib/inventory/item-code";
+import { findSellingLocation } from "@/lib/inventory/locations";
+import { tidyClientNames } from "@/lib/names/tidy";
+import { normalizePhoneForStorage, phoneLookupVariants } from "@/lib/phone";
 import { sanitizeOptionalText } from "@/lib/sanitize";
 
 import { flash } from "@/lib/flash";
-import { moveStock, StockRefused, type StockMove } from "@/lib/inventory/stock";
+import { createSaleAction } from "../new-sale";
+import { parseSerials } from "@/lib/inventory/serials";
+import { addToSale, changeSaleLine, deleteOpenSale, removeSaleLine, SaleRefused, setSaleClient } from "@/lib/pos/sale-lines";
+import { recalcSaleTotals } from "@/lib/pos/sale-totals";
 import { PrintReceiptButton } from "@/components/pos/PrintReceiptButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { RecordAddress } from "@/components/routing/RecordAddress";
@@ -70,83 +81,12 @@ async function saleInReach(user: { role: string; branchId?: string | null }, org
   return Boolean(await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true } }));
 }
 
-/** Move stock for a sale; a refusal (not enough stock) goes back to the till as a message. */
-async function moveSaleStock(tx: TxClient, saleId: string, move: StockMove): Promise<void> {
-  await moveStock(tx, { ...move, saleId }).catch((error) => {
-    if (error instanceof StockRefused) posReject(saleId, error.message);
+/** Run a change to the sale's lines; a refusal goes back to the till as a message. */
+async function changeLines(saleId: string, change: (tx: TxClient) => Promise<unknown>): Promise<void> {
+  await prisma.$transaction(change).catch((error) => {
+    if (error instanceof SaleRefused) posReject(saleId, error.message);
     throw error;
   });
-}
-
-async function recalcSaleTotals(
-  tx: TxClient,
-  saleId: string,
-  orgId: string,
-  overrideTaxApplicable?: boolean,
-) {
-  const items = await tx.saleItem.findMany({ where: { saleId }, select: { partId: true, lineTotal: true } });
-  const subtotal = items.reduce((sum, it) => sum + (it.lineTotal ?? 0), 0);
-  const current = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { discountAmount: true, currency: true, taxApplicable: true } });
-  const currency = normalizeCurrency(current?.currency, "UGX");
-  // VAT config on the same transaction connection. Missing branding keeps
-  // checkout on VAT off / exclusive / 18%.
-  let vatDefaultApplicable = false;
-  let vatRatePercent = 18;
-  let vatInclusive = false;
-  const branding =
-    (await tx.documentBrandingSettings.findFirst({
-      where: { OR: [{ id: orgId }, { orgId }] },
-      select: { vatDefaultApplicable: true, vatRatePercent: true, vatInclusive: true },
-    })) ??
-    (await tx.documentBrandingSettings.findFirst({
-      where: { id: "singleton" },
-      select: { vatDefaultApplicable: true, vatRatePercent: true, vatInclusive: true },
-    }));
-  if (branding) {
-    vatDefaultApplicable = Boolean(branding.vatDefaultApplicable);
-    const rate = Number(branding.vatRatePercent);
-    if (Number.isFinite(rate)) vatRatePercent = rate;
-    vatInclusive = Boolean(branding.vatInclusive);
-  }
-  const taxApplicable = overrideTaxApplicable ?? current?.taxApplicable ?? vatDefaultApplicable;
-  const discountAmount = Math.max(0, Math.min(current?.discountAmount ?? 0, subtotal));
-  // Per-product tax: tax each line at its product's rate (exempt lines at 0),
-  // falling back to the org rate when a product has no rate. Custom lines (no
-  // linked product) stay taxable at the org rate, matching prior behaviour.
-  const partIds = [...new Set(items.map((it) => it.partId).filter((id): id is string => Boolean(id)))];
-  const taxParts = partIds.length
-    ? await tx.part.findMany({ where: { id: { in: partIds }, orgId }, select: { id: true, taxable: true, taxRate: true } })
-    : [];
-  const taxByPart = new Map(taxParts.map((p) => [p.id, p]));
-  const vatLines = items.map((it) => {
-    const part = it.partId ? taxByPart.get(it.partId) : undefined;
-    return {
-      base: it.lineTotal ?? 0,
-      taxable: part ? part.taxable : true,
-      ratePercent: part?.taxRate ?? null,
-    };
-  });
-  const raw = computeLinesVat(vatLines, {
-    applicable: taxApplicable,
-    defaultRatePercent: vatRatePercent,
-    inclusive: vatInclusive,
-    discountAmount,
-  });
-  // Round to the currency's minor unit so zero-decimal (UGX) totals stay payable.
-  const vatAmount = roundMoney(raw.vatAmount, currency);
-  const totalAmount = roundMoney(raw.totalAmount, currency);
-
-  await tx.sale.updateMany({
-    where: { id: saleId, orgId },
-    data: {
-      subtotal,
-      discountAmount,
-      vatAmount,
-      taxApplicable,
-      totalAmount,
-    },
-  });
-  await syncSalePaymentState(tx, { orgId, saleId });
 }
 
 /**
@@ -193,9 +133,11 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     paidAt: Date | null;
     createdAt: Date;
     notes: string | null;
+    creditAt: Date | null;
+    client: { id: string; fullName: string; organization: string | null; phone: string; wholesale: boolean } | null;
     branchId: string;
     branch: { name: string } | null;
-    items: Array<{ id: string; partId: string | null; description: string; quantity: number; unitPrice: number; lineTotal: number }>;
+    items: Array<{ id: string; partId: string | null; description: string; quantity: number; unitPrice: number; lineTotal: number; saleUomFactor: number | null; serials: Array<{ serial: string }> }>;
     payments: Array<{ id: string; amount: number; method: PaymentMethod; reference: string | null; receivedAt: Date; currency: string | null }>;
     _count: { payments: number; creditNotes: number; refunds: number };
   } | null = null;
@@ -246,9 +188,11 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       paidAt: true,
       createdAt: true,
       notes: true,
+      creditAt: true,
+      client: { select: { id: true, fullName: true, organization: true, phone: true, wholesale: true } },
       branchId: true,
       branch: { select: { name: true } },
-      items: { select: { id: true, partId: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
+      items: { select: { id: true, partId: true, description: true, quantity: true, unitPrice: true, lineTotal: true, saleUomFactor: true, serials: { select: { serial: true }, orderBy: { serial: "asc" } } }, orderBy: { createdAt: "asc" } },
       payments: { select: { id: true, amount: true, method: true, reference: true, receivedAt: true, currency: true }, orderBy: { receivedAt: "desc" } },
       _count: { select: { payments: true, creditNotes: true, refunds: true } },
     },
@@ -313,12 +257,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     refunds = [];
   }
 
-  const parts = await prisma.part.findMany({
+  // The branch's own shelf, which is what this till sells from (ADR-015).
+  const sellingLocationId = await findSellingLocation(prisma, orgId, sale.branchId);
+  const parts = (await prisma.part.findMany({
     where: { orgId, isActive: true },
     orderBy: [{ name: "asc" }],
-    select: { id: true, sku: true, name: true, qtyOnHand: true, sellingPrice: true },
+    select: {
+      id: true, name: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, packName: true, packSize: true, trackSerials: true,
+      locationStocks: { where: { locationId: sellingLocationId ?? "" }, select: { qtyOnHand: true } },
+    },
     take: 300,
-  }).catch(readFailed("(app)/pos/[id]/page.tsx", []));
+  }).catch(readFailed("(app)/pos/[id]/page.tsx", []))).map(({ locationStocks, ...part }) => ({ ...part, here: locationStocks[0]?.qtyOnHand ?? 0 }));
 
   async function updateSaleAction(formData: FormData) {
     "use server";
@@ -373,33 +322,21 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       select: {
         id: true,
         status: true,
+        creditAt: true,
         invoicedAt: true,
-        items: { select: { partId: true, quantity: true, description: true, saleUomFactor: true } },
         payments: { select: { id: true }, take: 1 },
         creditNotes: { select: { id: true }, take: 1 },
         refunds: { select: { id: true }, take: 1 },
       },
     });
     if (!sale) return;
-    if (sale.status !== "OPEN" || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
+    if (sale.status !== "OPEN" || sale.creditAt || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
       // Deleting a sale that has been invoiced, paid, credited or refunded would
       // destroy the record of that money. Void it instead.
       posReject(saleId, "This sale has already been invoiced, paid or returned, so it can't be deleted. A manager can void it from the sale's menu instead.");
     }
 
-    await prisma.$transaction(async (tx) => {
-      // One stock movement per line: the ledger reason names the line's own
-      // description, and that is the record of what was reversed.
-      for (const item of sale.items) {
-        if (!item.partId) continue;
-        const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-        if (baseQty <= 0) continue;
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
-        if (!part) continue;
-        await moveStock(tx, { orgId, partId: part.id, change: baseQty, saleId: sale.id, reason: `POS sale deleted (${item.description})`, userId: user.id });
-      }
-      await tx.sale.deleteMany({ where: { id: sale.id, orgId } });
-    });
+    await prisma.$transaction((tx) => deleteOpenSale(tx, { orgId, userId: user.id, saleId: sale.id, baseCurrency: org.baseCurrency }));
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: sale.id, action: "POS_SALE_DELETED", summary: "Open POS sale deleted" });
 
     revalidatePath("/pos");
@@ -423,40 +360,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (!Number.isFinite(quantity)) posReject(saleId, "Enter a whole-number quantity.");
     if (!Number.isFinite(unitPrice) || unitPrice < 0) posReject(saleId, "Enter a price of zero or more.");
 
-    await prisma.$transaction(async (tx) => {
-      // One edit at a time on a sale: the row is locked before it is read (finding 56).
-      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
-      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
-      if (!sale || sale.status !== "OPEN") return;
-
-      const item = await tx.saleItem.findFirst({ where: { id: itemId, saleId }, select: { id: true, partId: true, quantity: true, saleUomFactor: true } });
-      if (!item) return;
-
-      // Same floor as addItemAction — without it, "add at the minimum, then
-      // edit the line lower" would quietly bypass the rule.
-      if (item.partId) {
-        const priced = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { name: true, sellingPrice: true, unitCost: true } });
-        if (priced?.sellingPrice != null && unitPrice < priced.sellingPrice) {
-          const cur = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { currency: true } });
-          posReject(saleId, `${priced.name} cannot be sold below its minimum of ${formatMoney(priced.sellingPrice, normalizeCurrency(cur?.currency, org.baseCurrency))}.`);
-        }
-        if (isBelowCost({ unitPrice, unitCost: priced?.unitCost ?? null, saleUomFactor: item.saleUomFactor })) {
-          posReject(saleId, `${priced?.name ?? "Item"} cannot be sold below its cost.`);
-        }
-      }
-
-      const delta = quantity - item.quantity;
-      if (item.partId && delta !== 0) {
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
-        if (!part) return;
-        // More on the line takes stock out, fewer puts it back; the stock
-        // module refuses to oversell, concurrent edits included.
-        const baseDelta = delta * (item.saleUomFactor ?? 1);
-        await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: -baseDelta, reason: `POS sale item updated (${description})`, userId: user.id });
-      }
-
-      await tx.saleItem.update({ where: { id: item.id }, data: { description, quantity, unitPrice, lineTotal: quantity * unitPrice } });
-      await recalcSaleTotals(tx, saleId, orgId);
+    if (!(await saleInReach(user, orgId, saleId))) return;
+    await changeLines(saleId, async (tx) => {
+      await changeSaleLine(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, { lineId: itemId, description, quantity, unitPrice });
       await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "SaleItem", entityId: itemId, action: "POS_ITEM_UPDATED", summary: "POS sale item updated" });
@@ -475,25 +381,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const itemId = String(formData.get("itemId") ?? "").trim();
     if (!saleId || !itemId) return;
 
-    await prisma.$transaction(async (tx) => {
-      // One edit at a time on a sale: the row is locked before it is read (finding 56).
-      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
-      const sale = await tx.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
-      if (!sale || sale.status !== "OPEN") return;
-
-      const item = await tx.saleItem.findFirst({ where: { id: itemId, saleId }, select: { id: true, partId: true, quantity: true, description: true, saleUomFactor: true } });
-      if (!item) return;
-
-      if (item.partId) {
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId }, select: { id: true } });
-        const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-        if (part && baseQty > 0) {
-          await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: baseQty, reason: `POS sale item deleted (${item.description})`, userId: user.id });
-        }
-      }
-
-      await tx.saleItem.delete({ where: { id: item.id } });
-      await recalcSaleTotals(tx, saleId, orgId);
+    if (!(await saleInReach(user, orgId, saleId))) return;
+    await changeLines(saleId, async (tx) => {
+      await removeSaleLine(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, itemId);
       await refuseBelowPaid(tx, saleId, orgId, org.baseCurrency);
     });
     await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "SaleItem", entityId: itemId, action: "POS_ITEM_DELETED", summary: "POS sale item deleted" });
@@ -516,7 +406,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     // selling price (falling back to cost). A custom item still needs a price.
     const priceRaw = String(formData.get("unitPrice") ?? "").trim();
     const priceProvided = priceRaw !== "";
-    let unitPrice = priceProvided ? Number(priceRaw) : 0;
+    const unitPrice = priceProvided ? Number(priceRaw) : 0;
 
     if (!saleId) return;
     if (!partId && !description) posReject(saleId, "Choose a product or enter an item description.");
@@ -527,51 +417,125 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     if (priceProvided && (!Number.isFinite(unitPrice) || unitPrice < 0)) posReject(saleId, "Enter a valid unit price.");
     if (!priceProvided && !partId) posReject(saleId, "Enter a unit price for a custom item.");
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true, currency: true } });
-    if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open, so items can't be added.");
-    const lineCurrency = normalizeCurrency(existingSale.currency, org.baseCurrency);
+    if (!(await saleInReach(user, orgId, saleId))) return;
 
-    await prisma.$transaction(async (tx) => {
-      let resolvedDescription = description;
-      let resolvedPartId: string | null = null;
+    const who = { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency };
+    await changeLines(saleId, (tx) =>
+      partId
+        ? addToSale(tx, who, {
+            partId,
+            quantity: qty,
+            pack: String(formData.get("pack") ?? "") === "1",
+            unitPrice: priceProvided ? unitPrice : null,
+            serials: parseSerials(String(formData.get("serials") ?? "")),
+          })
+        : addToSale(tx, who, { partId: null, description, quantity: qty, unitPrice }),
+    );
 
-      // Base stock units per 1 sale unit, snapshot on the line so reversals use
-      // the same factor even if the product's saleUomFactor later changes.
-      let saleFactor = 1;
-      // Cost per base unit at sale time, snapshot for stable historical COGS.
-      let costAtSale: number | null = null;
-      if (partId) {
-        const part = await tx.part.findFirst({ where: { id: partId, orgId, isActive: true }, select: { id: true, sku: true, name: true, qtyOnHand: true, sellingPrice: true, unitCost: true, saleUomFactor: true } });
-        if (!part) posReject(saleId, "That product was not found or is inactive.");
-        saleFactor = part.saleUomFactor && part.saleUomFactor > 0 ? part.saleUomFactor : 1;
-        costAtSale = part.unitCost ?? null;
-        const baseQty = Math.abs(qty) * saleFactor;
-        // The stock module refuses to oversell, concurrent tills included.
-        await moveSaleStock(tx, saleId, { orgId, partId: part.id, change: -baseQty, reason: `POS sale item (${part.name})`, userId: user.id });
+    revalidatePath(`/pos/${saleId}`);
+  }
 
-        resolvedPartId = part.id;
-        resolvedDescription = part.name;
-        if (!priceProvided) unitPrice = part.sellingPrice ?? part.unitCost ?? 0;
-        // The product's selling price is a hard floor: staff may negotiate UP
-        // from it, never below. Discounts are a deliberate change to the
-        // product's selling price in Inventory, not a number typed at the till.
-        // Enforced here, not just in the form, so it cannot be bypassed.
-        if (part.sellingPrice != null && unitPrice < part.sellingPrice) {
-          posReject(saleId, `${part.name} cannot be sold below its minimum of ${formatMoney(part.sellingPrice, lineCurrency)}.`);
-        }
-        if (isBelowCost({ unitPrice, unitCost: part.unitCost, saleUomFactor: saleFactor })) {
-          posReject(saleId, `${part.name} cannot be sold below its cost.`);
-        }
+  // One scan, or one tap on a found item: one more of it on the sale.
+  async function scanItemAction(formData: FormData) {
+    "use server";
+    const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
+    const saleId = String(formData.get("saleId") ?? "").trim();
+    const code = String(formData.get("code") ?? "").trim().slice(0, 80);
+    const picked = String(formData.get("partId") ?? "").trim();
+    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { branchId: true } });
+    if (!target || (!code && !picked)) return;
+
+    let match = picked ? { partId: picked, pack: false, serial: null as string | null } : null;
+    if (!match) {
+      const locationId = await findSellingLocation(prisma, orgId, target.branchId);
+      match = await findItemByCode(prisma, orgId, code, { locationId });
+      if (!match) {
+        const named = await findItems(prisma, { orgId, query: code, locationId, take: 2 });
+        if (named.length > 1) posReject(saleId, `More than one item matches "${code}". Tap the one being sold.`);
+        if (named.length === 1) match = { partId: named[0].id, pack: false, serial: null };
       }
+    }
+    if (!match) posReject(saleId, `Nothing has the code "${code}".`);
+    const item = match;
+    await changeLines(saleId, (tx) =>
+      addToSale(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, {
+        partId: item.partId, quantity: 1, pack: item.pack, unitPrice: null, serials: item.serial ? [item.serial] : [],
+      }),
+    );
+    revalidatePath(`/pos/${saleId}`);
+  }
 
-      await tx.saleItem.create({
-        data: { saleId, partId: resolvedPartId, description: resolvedDescription, quantity: qty, unitPrice, lineTotal: unitPrice * qty, saleUomFactor: saleFactor, costAtSale },
-      });
+  // Who is buying: one already kept, a new one, or nobody.
+  async function setClientAction(formData: FormData) {
+    "use server";
+    const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
+    if (!canOpenPage("/pos", user) || !can.viewClientInfo(user)) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
-      await recalcSaleTotals(tx, saleId, orgId);
+    const saleId = String(formData.get("saleId") ?? "").trim();
+    if (!saleId || !(await saleInReach(user, orgId, saleId))) return;
+    const clientId = String(formData.get("clientId") ?? "").trim();
+    const fullName = sanitizeOptionalText(String(formData.get("fullName") ?? ""));
+    const phone = normalizePhoneForStorage(String(formData.get("phone") ?? ""));
+    if (fullName && !phone) posReject(saleId, "Enter the client's phone number.");
+
+    await changeLines(saleId, async (tx) => {
+      let chosen: string | null = clientId || null;
+      if (!chosen && fullName && phone) {
+        // The same number is the same person, however it was typed.
+        const known = await tx.client.findFirst({ where: { orgId, phone: { in: phoneLookupVariants(phone) } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+        chosen = known?.id ?? (await tx.client.create({ data: { orgId, ...tidyClientNames({ fullName, organization: null }), phone }, select: { id: true } })).id;
+      }
+      await setSaleClient(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, chosen);
     });
+    revalidatePath(`/pos/${saleId}`);
+  }
 
+  // Let the client take the goods and pay later, within what they may owe.
+  async function sellOnCreditAction(formData: FormData) {
+    "use server";
+    const { user, orgId, org } = await requireOrgSession();
+    await assertModule(orgId, "POS");
+    if (!canOpenPage("/pos", user)) redirect("/dashboard");
+    assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+
+    const saleId = String(formData.get("saleId") ?? "").trim();
+    const target = await prisma.sale.findFirst({
+      where: { id: saleId, orgId, ...branchWhere(user) },
+      select: { id: true, saleNumber: true, status: true, creditAt: true, clientId: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } },
+    });
+    if (!target) return;
+    if (String(formData.get("cancel") ?? "") === "1") {
+      if (!target.creditAt) return;
+      await prisma.sale.updateMany({ where: { id: saleId, orgId }, data: { creditAt: null } });
+      await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: saleId, action: "POS_CREDIT_CANCELLED", summary: `Sale ${target.saleNumber} taken off credit` });
+      revalidatePath(`/pos/${saleId}`);
+      return;
+    }
+    if (target.status !== "OPEN" || target.creditAt) posReject(saleId, "This sale is no longer open.");
+    if (!target.clientId) posReject(saleId, "Add the client before selling on credit.");
+    const owing = documentOwed(target, org.baseCurrency).base.owed;
+    if (!(owing > 0)) posReject(saleId, "There is nothing left to pay on this sale.");
+    const over = await overCreditLimit({ orgId, baseCurrency: org.baseCurrency, clientId: target.clientId, adding: owing, except: { saleId } });
+    const allowed = user.role === "ADMIN" && String(formData.get("allow") ?? "") === "1";
+    if (over && !allowed) posReject(saleId, creditLimitMessage(over, org.baseCurrency));
+
+    // Only the sale that was checked: a line or payment added meanwhile is refused.
+    const done = await prisma.sale.updateMany({
+      where: { id: saleId, orgId, status: "OPEN", creditAt: null, clientId: target.clientId, totalAmount: target.totalAmount, paidAmount: target.paidAmount },
+      data: { creditAt: new Date() },
+    });
+    if (!done.count) posReject(saleId, "The sale changed while you were saving. Try again.");
+    await writeSystemAuditEvent({
+      orgId, actorUserId: user.id, entityType: "Sale", entityId: saleId,
+      action: over ? "CREDIT_LIMIT_ALLOWED" : "POS_SOLD_ON_CREDIT",
+      summary: over ? creditAllowedSummary(over, org.baseCurrency, `Sale ${target.saleNumber}`) : `Sale ${target.saleNumber} sold on credit, ${formatMoney(owing, org.baseCurrency)} to pay`,
+    });
     revalidatePath(`/pos/${saleId}`);
   }
 
@@ -589,8 +553,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const next = String(formData.get("next") ?? "") === "true";
     if (!saleId) return;
 
-    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
-    if (!existingSale || existingSale.status !== "OPEN") return;
+    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true, creditAt: true } });
+    if (!existingSale || existingSale.status !== "OPEN" || existingSale.creditAt) return;
 
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId} AND "orgId" = ${orgId} FOR UPDATE`;
@@ -902,9 +866,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
   const owed = documentOwed({ ...sale, creditNotes }, org.baseCurrency);
   const balance = owed.doc.owed;
-  const canDeleteSale = user.role === "ADMIN" && sale.status === "OPEN" && !sale.invoicedAt && sale._count.payments === 0 && sale._count.creditNotes === 0 && sale._count.refunds === 0;
+  const canDeleteSale = user.role === "ADMIN" && sale.status === "OPEN" && !sale.creditAt && !sale.invoicedAt && sale._count.payments === 0 && sale._count.creditNotes === 0 && sale._count.refunds === 0;
 
-  const isOpen = sale.status === "OPEN";
+  // On credit the goods are gone and the total was agreed, so its lines are closed too.
+  const isOpen = sale.status === "OPEN" && !sale.creditAt;
+  const onCredit = Boolean(sale.creditAt) && balance > 0;
+  const mayCredit = isOpen && balance > 0 && Boolean(sale.client);
+  const overLimit = mayCredit
+    ? await overCreditLimit({ orgId, baseCurrency: org.baseCurrency, clientId: sale.client?.id, adding: owed.base.owed, except: { saleId: sale.id } })
+    : null;
+  const onSale: Record<string, number> = {};
+  for (const it of sale.items) if (it.partId) onSale[it.partId] = (onSale[it.partId] ?? 0) + it.quantity * (it.saleUomFactor ?? 1);
   // A sale that cannot simply be deleted is voided instead (finding 39).
   const canVoidSale = !canDeleteSale && can.processRefunds(user) && sale.status !== "VOID" && sale.status !== "RETURNED" && !sale.invoicedAt;
   // Details stay editable until the sale is voided — after that it is history.
@@ -940,6 +912,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const dash = <span className="opacity-30">&mdash;</span>;
 
   type SaleLine = (typeof sale.items)[number];
+  const serialsOf = (it: SaleLine) =>
+    it.serials.length ? <span className="mono mt-0.5 block text-[0.6875rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{it.serials.map((u) => u.serial).join(", ")}</span> : null;
   // Save and remove for one line of an open sale. The table and the phone card
   // each draw their own copy, so the form id carries which one it is.
   const itemActions = (it: SaleLine, v: "card" | "table") => (
@@ -971,15 +945,20 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       <RecordActionBar
         backHref="/pos"
         title={sale.saleNumber}
-        status={{ label: plainCode(sale.status), tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
+        status={onCredit ? { label: "On credit", tone: "warning" } : { label: plainCode(sale.status), tone: sale.status === "PAID" ? "success" : sale.status === "VOID" ? "danger" : "warning" }}
         secondary={
-          !hasReceipt ? undefined : <>
+          <>
+            {hasReceipt ? <>
             {/* A phone opens the receipt itself; the preview drawer is for a laptop. */}
             <span className="max-sm:hidden"><RecordPreviewButton variant="button" label="Preview" pdfUrl={receiptHref} title={`Receipt ${sale.saleNumber}`} /></span>
             <Button href={receiptHref} external target="_blank" rel="noreferrer" variant="secondary" size="sm">
               Download receipt
             </Button>
             {receiptIsMain ? null : <PrintReceiptButton href={receiptHref} />}
+            </> : null}
+            {isOpen ? null : (
+              <form action={createSaleAction}><SubmitButton size="sm" variant="secondary" pendingLabel="Creating…">New sale</SubmitButton></form>
+            )}
           </>
         }
         primary={
@@ -1012,14 +991,40 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          {/* -- Who is buying: sets a wholesale client's prices and who owes on credit -- */}
+          {can.viewClientInfo(user) ? (
+            <section className={cardClass}>
+              <div className={cardHeadClass}>Client</div>
+              <SaleClientBox
+                key={sale.client?.id ?? "none"}
+                saleId={sale.id}
+                client={sale.client ? { name: clientDisplayName(sale.client), phone: sale.client.phone, note: sale.client.wholesale ? "wholesale prices" : null } : null}
+                action={setClientAction}
+                fieldClass={field}
+                canChange={isOpen}
+              />
+            </section>
+          ) : null}
+
           {/* -- Items -- */}
           <section className={cardClass}>
             <div className={cardHeadClass}>Items</div>
 
             {isOpen ? (
+              <SaleScanBox saleId={sale.id} currency={saleCurrency} action={scanItemAction} fieldClass={field} autoFocus={canTakePayment || sale.items.length === 0} />
+            ) : null}
+            {isOpen ? (
               <form action={addItemAction} className={`grid items-start gap-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.4fr)_80px_130px_auto] ${barClass}`}>
                 <input type="hidden" name="saleId" value={sale.id} />
-                <PosAddItemFields parts={toClientSafe(parts)} currency={saleCurrency} fieldClass={field} />
+                <PosAddItemFields
+                  key={sale.items.length}
+                  parts={toClientSafe(parts)}
+                  currency={saleCurrency}
+                  fieldClass={field}
+                  wholesaleClient={Boolean(sale.client?.wholesale)}
+                  onSale={onSale}
+                  locationId={sellingLocationId}
+                />
                 {/* Level with the boxes, which each have a name above them. An
                     empty sale has one thing to do, so the button is the filled one. */}
                 <div className="md:pt-[1.375rem]">
@@ -1038,10 +1043,14 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 {
                   key: "item",
                   header: "Item",
-                  cell: (it, _i, v) =>
-                    isOpen ? (
-                      <input form={`edit-item-${v}-${it.id}`} name="description" defaultValue={it.description} aria-label="Description" className={cellInput} />
-                    ) : it.description,
+                  cell: (it, _i, v) => (
+                    <>
+                      {isOpen ? (
+                        <input key={`${it.quantity}:${it.unitPrice}`} form={`edit-item-${v}-${it.id}`} name="description" defaultValue={it.description} aria-label="Description" className={cellInput} />
+                      ) : it.description}
+                      {serialsOf(it)}
+                    </>
+                  ),
                 },
                 {
                   key: "qty",
@@ -1050,7 +1059,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   className: "w-24 whitespace-nowrap tabular-nums",
                   cell: (it, _i, v) =>
                     isOpen ? (
-                      <input form={`edit-item-${v}-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" aria-label="Quantity" className={`${cellInput} text-right`} />
+                      <input key={`${it.quantity}:${it.unitPrice}`} form={`edit-item-${v}-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" aria-label="Quantity" className={`${cellInput} text-right`} />
                     ) : it.quantity,
                 },
                 {
@@ -1060,7 +1069,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   className: "w-32 whitespace-nowrap tabular-nums",
                   cell: (it, _i, v) =>
                     isOpen ? (
-                      <input form={`edit-item-${v}-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={`${cellInput} text-right`} />
+                      <input key={`${it.quantity}:${it.unitPrice}`} form={`edit-item-${v}-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" aria-label="Unit price" className={`${cellInput} text-right`} />
                     ) : formatMoney(it.unitPrice, saleCurrency),
                 },
                 {
@@ -1077,16 +1086,17 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   <div className="space-y-2 px-4 py-3">
                     <div>
                       <label htmlFor={`item-description-card-${it.id}`} className={labelClass}>Item</label>
-                      <input id={`item-description-card-${it.id}`} form={`edit-item-card-${it.id}`} name="description" defaultValue={it.description} className={cellInput} />
+                      <input key={`${it.quantity}:${it.unitPrice}`} id={`item-description-card-${it.id}`} form={`edit-item-card-${it.id}`} name="description" defaultValue={it.description} className={cellInput} />
+                      {serialsOf(it)}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label htmlFor={`item-quantity-card-${it.id}`} className={labelClass}>How many</label>
-                        <input id={`item-quantity-card-${it.id}`} form={`edit-item-card-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" className={cellInput} />
+                        <input key={`${it.quantity}:${it.unitPrice}`} id={`item-quantity-card-${it.id}`} form={`edit-item-card-${it.id}`} name="quantity" defaultValue={it.quantity} inputMode="numeric" className={cellInput} />
                       </div>
                       <div>
                         <label htmlFor={`item-price-card-${it.id}`} className={labelClass}>Price each</label>
-                        <input id={`item-price-card-${it.id}`} form={`edit-item-card-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" className={cellInput} />
+                        <input key={`${it.quantity}:${it.unitPrice}`} id={`item-price-card-${it.id}`} form={`edit-item-card-${it.id}`} name="unitPrice" defaultValue={it.unitPrice} inputMode="decimal" className={cellInput} />
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -1105,6 +1115,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                     <p className="mt-0.5 text-[0.75rem] tabular-nums text-[var(--ink-muted)]">
                       {it.quantity} at {formatMoney(it.unitPrice, saleCurrency)} each
                     </p>
+                    {serialsOf(it)}
                   </div>
                 )
               }
@@ -1136,8 +1147,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                     const discountAmount = Math.max(0, Number(raw || "0"));
                     if (!Number.isFinite(discountAmount)) posReject(saleId, "Enter a valid discount amount.");
 
-                    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true } });
-                    if (!existingSale || existingSale.status !== "OPEN") posReject(saleId, "This sale is no longer open.");
+                    const existingSale = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { id: true, status: true, creditAt: true } });
+                    if (!existingSale || existingSale.status !== "OPEN" || existingSale.creditAt) posReject(saleId, "This sale is no longer open.");
 
                     await prisma.$transaction(async (tx) => {
                       const itemsAgg = await tx.saleItem.aggregate({ where: { saleId }, _sum: { lineTotal: true } });
@@ -1209,6 +1220,33 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                   <input id="payment-reference" name="reference" className={field} />
                 </div>
                 <SubmitButton size="sm" variant="secondary" className="px-4" pendingLabel="Adding…">Save payment</SubmitButton>
+              </form>
+            ) : null}
+            {mayCredit || onCredit ? (
+              <form action={sellOnCreditAction} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+                <input type="hidden" name="saleId" value={sale.id} />
+                <p className={`min-w-0 flex-1 text-[0.8125rem] ${overLimit ? "text-red-600 dark:text-red-400" : "text-[var(--ink-muted)]"}`}>
+                  {onCredit
+                    ? `On credit since ${formatEATDate(sale.creditAt as Date)}. ${formatMoney(balance, saleCurrency)} to pay.`
+                    : overLimit ? creditLimitMessage(overLimit, org.baseCurrency) : "Paying later"}
+                </p>
+                {onCredit ? (
+                  <>
+                    <input type="hidden" name="cancel" value="1" />
+                    <SubmitButton size="sm" variant="ghost" pendingLabel="Saving…">Cancel credit</SubmitButton>
+                  </>
+                ) : overLimit ? (
+                  user.role === "ADMIN" ? (
+                    <>
+                      <input type="hidden" name="allow" value="1" />
+                      <ConfirmSubmitButton message={`Let ${overLimit.clientName} go ${formatMoney(overLimit.over, org.baseCurrency)} over their credit limit? Your name is recorded.`} confirmLabel="Allow it" className={buttonClasses("secondary", "sm")}>
+                        Allow it
+                      </ConfirmSubmitButton>
+                    </>
+                  ) : null
+                ) : (
+                  <SubmitButton size="sm" variant="secondary" pendingLabel="Saving…">Sell on credit</SubmitButton>
+                )}
               </form>
             ) : null}
 

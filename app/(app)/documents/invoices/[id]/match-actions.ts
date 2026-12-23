@@ -48,7 +48,7 @@ function refresh(invoiceId: string) {
   revalidatePath("/inventory");
 }
 
-export async function matchLineAction(input: { invoiceId: string; lineId: string | null; partId: string }): Promise<MatchResult> {
+export async function matchLineAction(input: { invoiceId: string; lineId: string | null; partId: string; serials?: string[] }): Promise<MatchResult> {
   const invoiceId = String(input.invoiceId ?? "");
   const admitted = await admit(invoiceId);
   if ("error" in admitted) return { ok: false, error: admitted.error as string };
@@ -57,6 +57,7 @@ export async function matchLineAction(input: { invoiceId: string; lineId: string
     await prisma.$transaction(async (tx) => {
       const done = await matchInvoiceLineToStock(tx, {
         orgId, invoiceId, userId: user.id, lineId: input.lineId ? String(input.lineId) : null, partId: String(input.partId ?? ""),
+        serials: Array.isArray(input.serials) ? input.serials.map(String) : [],
       });
       await recordAudit({
         orgId, actorUserId: user.id, entityType: "Invoice", entityId: invoiceId, action: "INVOICE_LINE_MATCHED_TO_STOCK",

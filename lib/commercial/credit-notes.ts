@@ -5,6 +5,7 @@ import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { syncInvoicePaymentState, syncSalePaymentState } from "@/lib/commercial/payment-sync";
 import { normalizeCurrency, roundMoney } from "@/lib/currency";
 import { findRecentDuplicate } from "@/lib/dedup";
+import { serialsComingBack } from "@/lib/inventory/serials";
 import { moveStock } from "@/lib/inventory/stock";
 import type { TxClient } from "@/lib/prisma";
 
@@ -61,6 +62,11 @@ export function creditNoteRefusalMessage(result: Exclude<IssueCreditNoteResult, 
   }
 }
 
+/** What a returned line is matched on: the product and the unit it was sold in, or its words. */
+export function returnKey(item: { partId: string | null; description: string; saleUomFactor?: number | null }): string {
+  return item.partId ? `${item.partId}:${item.saleUomFactor ?? 1}` : `text:${item.description}`;
+}
+
 export async function issueCreditNote(
   tx: TxClient,
   input: {
@@ -102,10 +108,11 @@ export async function issueCreditNote(
   // Units already returned on earlier credit notes count against what was sold
   // (finding 24): a credit note item carries the product (or, for a line with
   // none, its description), not the line, so units are compared per product.
-  const keyOf = (item: { partId: string | null; description: string }) => item.partId ?? `text:${item.description}`;
+  // A carton and a single of the same product are counted apart (ADR-015).
+  const keyOf = returnKey;
   const earlier = await tx.creditNoteItem.findMany({
     where: { creditNote: { orgId, ...(source.kind === "sale" ? { saleId: source.id } : { invoiceId: source.id }) } },
-    select: { partId: true, description: true, quantity: true },
+    select: { partId: true, description: true, quantity: true, saleUomFactor: true },
   });
   const left = new Map<string, number>();
   for (const line of parent.lines) left.set(keyOf(line), (left.get(keyOf(line)) ?? 0) + line.quantity);
@@ -225,6 +232,14 @@ export async function receiveReturnedItems(
   // names a part took none, and an earlier return already put some back
   // (finding 48).
   const stillOut = creditNote.invoiceId ? await invoiceStockStillOut(tx, orgId, creditNote.invoiceId, creditNote.id) : null;
+  // The lines the goods were sold on: they go back to the shelf they left,
+  // with their serial numbers (ADR-015).
+  const saleLines = creditNote.saleId && partIds.length
+    ? await tx.saleItem.findMany({ where: { saleId: creditNote.saleId, partId: { in: partIds } }, select: { id: true, partId: true, saleUomFactor: true, locationId: true, description: true } })
+    : [];
+  const invoiceLines = creditNote.invoiceId && partIds.length
+    ? await tx.invoiceLine.findMany({ where: { orgId, invoiceId: creditNote.invoiceId, sourceType: "Part", sourceId: { in: partIds } }, select: { id: true, sourceId: true } })
+    : [];
   for (const item of items) {
     const part = item.partId ? partById.get(item.partId) : undefined;
     let baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
@@ -233,11 +248,20 @@ export async function receiveReturnedItems(
       stillOut.set(part.id, (stillOut.get(part.id) ?? 0) - baseQty);
     }
     if (!part || baseQty <= 1e-9) continue;
+    const soldOn = saleLines.filter((line) => returnKey(line) === returnKey(item));
     await moveStock(tx, {
       orgId,
       partId: part.id,
       change: baseQty,
       saleId: creditNote.saleId ?? null,
+      locationId: soldOn.find((line) => line.locationId)?.locationId ?? null,
+      serials: await serialsComingBack(tx, {
+        orgId, partId: part.id, units: baseQty,
+        from: {
+          saleItemIds: soldOn.map((line) => line.id),
+          invoiceLineIds: invoiceLines.filter((line) => line.sourceId === part.id).map((line) => line.id),
+        },
+      }),
       reason: `Return (${creditNote.creditNoteNumber}) ${item.description || part.name}`,
       userId,
     });

@@ -8,7 +8,10 @@ import { clientDisplayName } from "@/lib/client-name";
 import { invoiceCustomerFixed } from "@/lib/billing/document-customer";
 import { prisma, toClientSafe } from "@/lib/prisma";
 import { syncInvoicePaymentState } from "@/lib/commercial/payment-sync";
-import { documentOwed } from "@/lib/commercial/amount-owed";
+import { creditAllowedSummary, creditLimitMessage, overCreditLimit } from "@/lib/commercial/credit-limit";
+import { serialsByInvoiceLine } from "@/lib/documents/line-serials";
+import { parseSerials } from "@/lib/inventory/serials";
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { getCurrentUserRole } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -297,7 +300,7 @@ export default async function InvoiceDetailPage({
   const stockOptions = needsMatch
     ? toClientSafe(await db.part.findMany({
         where: { orgId, isActive: true },
-        select: { id: true, sku: true, name: true, unitCost: true, qtyOnHand: true, saleUomFactor: true },
+        select: { id: true, sku: true, name: true, unitCost: true, qtyOnHand: true, saleUomFactor: true, trackSerials: true },
         orderBy: { name: "asc" },
       }))
     : [];
@@ -331,7 +334,7 @@ export default async function InvoiceDetailPage({
   const sent = typeof sp.sent === "string" ? sp.sent : undefined;
   const clients = isEdit ? await db.client.findMany({
     where: { orgId: orgId },
-    select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
+    select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, wholesale: true },
     orderBy: { fullName: "asc" },
   }) : [];
   const leads = isEdit ? await db.lead.findMany({
@@ -346,13 +349,14 @@ export default async function InvoiceDetailPage({
   }) : [];
   const parts = isEdit ? await db.part.findMany({
     where: { orgId: orgId },
-    select: { id: true, sku: true, name: true, unitCost: true, qtyOnHand: true },
+    select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, trackSerials: true, saleUomFactor: true, qtyOnHand: true },
     orderBy: { name: "asc" },
   }) : [];
   const taxRates = isEdit ? await db.taxRate.findMany({
     where: { orgId: orgId },
     select: { id: true, name: true, code: true, rate: true, isDefault: true },
   }) : [];
+  const lineSerials = await serialsByInvoiceLine(orgId, invoice.lines.map((l) => l.id));
   const salesPeople = isEdit ? await loadSalesPeople(db, orgId, user) : [];
   const editInitialData = isEdit ? {
     salesPersonId: invoice.salesPersonId ?? invoice.createdById ?? "",
@@ -379,6 +383,7 @@ export default async function InvoiceDetailPage({
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         discount: gross > 0 && l.discountAmount > 0 ? Number(((l.discountAmount / gross) * 100).toFixed(8)) : 0,
+        serials: lineSerials.get(l.id) ?? [],
       };
     }),
   } : undefined;
@@ -484,6 +489,7 @@ export default async function InvoiceDetailPage({
   const lineDetail = (row: (typeof invoice.lines)[number]) => (
                           <div>
                             <span className="font-medium">{row.description}</span>
+                            {lineSerials.has(row.id) ? <span className="mono mt-0.5 block text-[0.6875rem] text-[var(--ink-muted)] [overflow-wrap:anywhere]">{lineSerials.get(row.id)?.join(", ")}</span> : null}
                             {row.stockTakenQty > 0 ? (
                               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.75rem] text-[var(--ink-muted)]">
                                 <span>From stock: {(row.sourceId && takenParts.get(row.sourceId)) || "item removed"}</span>
@@ -860,7 +866,7 @@ export default async function InvoiceDetailPage({
             }
             const target = await prisma.invoice.findFirst({
               where: { id: fdId, orgId: orgId },
-              select: { id: true, status: true, invoiceType: true, currency: true, exchangeRateToBase: true, totalAmount: true, clientId: true, invoiceNumber: true, customerName: true, salesPersonId: true, createdById: true },
+              select: { id: true, status: true, invoiceType: true, currency: true, exchangeRateToBase: true, totalAmount: true, paidAmount: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT }, clientId: true, invoiceNumber: true, customerName: true, salesPersonId: true, createdById: true },
             });
             if (!target) redirect(flashError("/documents/invoices", "Invoice not found."));
             if (target.status === "VOID") redirect(flashError(`/documents/invoices/${fdId}`, "A void invoice cannot be edited."));
@@ -898,7 +904,7 @@ export default async function InvoiceDetailPage({
             const taxRate = taxApplicable ? Math.min(Math.max(Number.isFinite(requestedTaxRate) ? requestedTaxRate : 0, 0), 100) : 0;
             const canDisc = can.overrideDiscount(user);
 
-            let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
+            let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number; serials?: string[] }> = [];
             try { const p = JSON.parse(String(fd.get("items") ?? "[]")); if (Array.isArray(p)) rawItems = p; } catch {}
             const items = rawItems
               .map((item) => {
@@ -908,7 +914,7 @@ export default async function InvoiceDetailPage({
                 const gross = (Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(unitPrice) ? unitPrice : 0);
                 const discountPercent = canDisc ? Math.min(Math.max(Number(item.discount) || 0, 0), 100) : 0;
                 const discountAmount = gross * (discountPercent / 100);
-                return { partId: item.partId || null, description, quantity, unitPrice, discountAmount, lineTotal: gross - discountAmount };
+                return { partId: item.partId || null, description, quantity, unitPrice, discountAmount, lineTotal: gross - discountAmount, serials: parseSerials(Array.isArray(item.serials) ? item.serials.join("\n") : "") };
               })
               .filter((i) => i.description && Number.isFinite(i.quantity) && i.quantity > 0 && Number.isFinite(i.unitPrice) && i.unitPrice >= 0);
             if (!items.length) return;
@@ -924,14 +930,18 @@ export default async function InvoiceDetailPage({
             const editTaxParts = editPartIds.length
               ? await prisma.part.findMany({
                   where: { id: { in: editPartIds }, orgId },
-                  select: { id: true, taxable: true, taxRate: true, saleUomFactor: true, name: true, qtyOnHand: true, sellingPrice: true },
+                  select: { id: true, taxable: true, taxRate: true, saleUomFactor: true, name: true, qtyOnHand: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, trackSerials: true },
                 })
               : [];
             const editTaxByPart = new Map(editTaxParts.map((p) => [p.id, p]));
             const savedLines = await prisma.invoiceLine.findMany({
               where: { invoiceId: fdId, orgId },
-              select: { description: true, quantity: true, unitPrice: true, discountAmount: true, taxAmount: true, sourceType: true, sourceId: true },
+              select: { id: true, description: true, quantity: true, unitPrice: true, discountAmount: true, taxAmount: true, sourceType: true, sourceId: true },
               orderBy: { createdAt: "asc" },
+            });
+            const savedSerials = await prisma.itemSerial.findMany({
+              where: { orgId, invoiceLineId: { in: savedLines.map((line) => line.id) } },
+              select: { invoiceLineId: true, serial: true },
             });
             // A line matched to stock after it was sold keeps the tax it was
             // sold with, even where its item is exempt or has its own rate.
@@ -966,7 +976,10 @@ export default async function InvoiceDetailPage({
                   near(line.quantity, item.quantity) &&
                   near(line.unitPrice, item.unitPrice) &&
                   near(line.discountAmount ?? 0, item.discountAmount) &&
-                  (line.sourceType === "Part" ? line.sourceId : null) === (item.partId ?? null)
+                  (line.sourceType === "Part" ? line.sourceId : null) === (item.partId ?? null) &&
+                  // Naming the units later, or changing which were sold, is a change.
+                  (!editTaxParts.find((p) => p.id === item.partId)?.trackSerials ||
+                    [...item.serials].sort().join() === savedSerials.filter((unit) => unit.invoiceLineId === line.id).map((unit) => unit.serial).sort().join())
                 );
               }) &&
               near(target.totalAmount, totalAmount);
@@ -1022,9 +1035,11 @@ export default async function InvoiceDetailPage({
             // is not checked; it is on the "needs a rate" list in Settings.
             const editRateToHome =
               invoiceCurrency === baseCurrency ? 1 : target.exchangeRateToBase && target.exchangeRateToBase > 0 ? target.exchangeRateToBase : null;
+            const billedClient = await prisma.client.findFirst({ where: { id: headerClientId ?? target.clientId ?? "", orgId }, select: { id: true, wholesale: true } });
             if (editRateToHome !== null) {
               const belowMinimum = findLineBelowMinimum(items, editTaxParts, {
                 rateToHome: editRateToHome,
+                wholesaleClient: billedClient?.wholesale,
                 alreadySaved: savedLines
                   .filter((line) => line.sourceType === "Part" && line.sourceId)
                   .map((line) => ({ partId: line.sourceId, unitPrice: line.unitPrice })),
@@ -1032,6 +1047,18 @@ export default async function InvoiceDetailPage({
               if (belowMinimum) {
                 redirect(flashError(`/documents/invoices/${fdId}`, `${belowMinimum.part.name} cannot be invoiced below its minimum of ${formatMoney(belowMinimum.part.sellingPrice, baseCurrency)}.`));
               }
+            }
+
+            // A bigger bill, or another client's, must fit the credit limit (ADR-015).
+            const grows = totalAmount > target.totalAmount + 0.005 || clientChanged;
+            const overLimit = grows && target.status !== "DRAFT"
+              ? await overCreditLimit({
+                  orgId, baseCurrency, clientId: billedClient?.id, except: { invoiceId: fdId },
+                  adding: documentOwed({ ...target, totalAmount }, baseCurrency).base.owed,
+                })
+              : null;
+            if (overLimit && !(user.role === "ADMIN" && String(fd.get("allowOverCredit") ?? "") === "1")) {
+              redirect(flashError(`/documents/invoices/${fdId}`, creditLimitMessage(overLimit, baseCurrency)));
             }
 
             // Stock check up front (friendly message); the in-txn guarded
@@ -1099,6 +1126,7 @@ export default async function InvoiceDetailPage({
                   discountAmount: item.discountAmount,
                   taxAmount: lineTaxes[index] ?? 0,
                   lineTotal: item.lineTotal,
+                  serials: item.serials,
                 })),
               }).catch((error) => {
                 if (error instanceof StockRefused || error instanceof MatchRefused) redirect(`/documents/invoices/${fdId}?error=${encodeURIComponent(error.message)}`);
@@ -1107,6 +1135,12 @@ export default async function InvoiceDetailPage({
               await syncInvoicePaymentState(tx, { orgId: orgId, invoiceId: fdId, baseCurrency: currency, actorUserId: user.id });
             });
             await auditSeller();
+            if (overLimit) {
+              await writeSystemAuditEvent({
+                orgId, actorUserId: user.id, entityType: "Invoice", entityId: fdId, action: "CREDIT_LIMIT_ALLOWED",
+                summary: creditAllowedSummary(overLimit, baseCurrency, `Invoice ${target.invoiceNumber}`),
+              });
+            }
 
             revalidatePath("/documents/invoices/" + fdId);
             revalidatePath("/documents/invoices");
@@ -1114,6 +1148,7 @@ export default async function InvoiceDetailPage({
           editInvoiceId={invoice.id}
           editInitialData={editInitialData}
           salesPeople={salesPeople}
+          canAllowCredit={user.role === "ADMIN"}
           canRenameCustomer={user.role === "ADMIN" && !customerFixed}
           customerFixed={customerFixed}
           customerNamePlaceholder={clientDisplayName(invoice.client, "Client's name")}

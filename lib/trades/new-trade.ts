@@ -38,9 +38,9 @@ export type TradeDraft = {
   intakeFields: IntakeField[];
 };
 
-/** Listed trades a new one may start from: every trade with stages but "Something else". */
+/** Listed trades a new one may start from: every trade that takes jobs but "Something else". */
 export function baseTradeKeys(): string[] {
-  return TRADE_TEMPLATES.filter((t) => t.stages !== null && !t.custom).map((t) => t.key);
+  return TRADE_TEMPLATES.filter((t) => t.stages !== null && !t.custom && !t.shop).map((t) => t.key);
 }
 
 const SMALL_WORDS = new Set(["and", "the", "a", "an", "of", "for", "my", "our", "shop", "services", "service", "business", "company", "ltd", "limited", "&"]);
@@ -84,7 +84,7 @@ export function listedTradeNamed(typed: string): string | null {
   const plain = plainTradeName(typed);
   if (!plain) return null;
   for (const t of TRADE_TEMPLATES) {
-    if (t.custom || t.stages === null) continue;
+    if (t.custom || t.shop || t.stages === null) continue;
     const words = new Set([...plainTradeName(t.name).split(" "), plainTradeName(t.words.module), plainTradeName(t.words.worker)]);
     if (plain.split(" ").every((w) => words.has(w))) return t.key;
   }

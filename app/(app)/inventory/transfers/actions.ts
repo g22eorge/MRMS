@@ -18,7 +18,8 @@ import { notifyStockTransferUpdated } from "@/lib/notifications";
 
 import { flash } from "@/lib/flash";
 import { returnDispatchedTransfer } from "@/lib/inventory/transfer-return";
-import { moveStock } from "@/lib/inventory/stock";
+import { parseSerials, serialsComingBack } from "@/lib/inventory/serials";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 async function requireInventoryManager() {
   const ctx = await requireOrgSession();
   await assertModule(ctx.orgId, "INVENTORY");
@@ -155,6 +156,8 @@ export async function dispatchStockTransferAction(formData: FormData) {
         source: { type: "TRANSFER", id: transfer.id },
         reason: `Stock transfer ${transfer.transferNumber} dispatched`,
         userId: user.id,
+        serials: parseSerials(String(formData.get(`serials_${item.id}`) ?? "")),
+        serialLink: { transferId: transfer.id },
       });
       await tx.stockTransferItem.update({ where: { id: item.id }, data: { qtyDispatched: item.quantity } });
     }
@@ -166,7 +169,10 @@ export async function dispatchStockTransferAction(formData: FormData) {
       if (!r.count) throw new Error("Transfer was already processed.");
     });
     return true;
-  }).catch(() => redirect(withBranchParam("/inventory/transfers?error=Insufficient+stock+or+dispatch+failed", formData)) as never);
+  }).catch((error) => {
+    const why = error instanceof StockRefused ? error.message : "The transfer could not be sent. Nothing was changed.";
+    redirect(withBranchParam(`/inventory/transfers?error=${encodeURIComponent(why)}`, formData));
+  });
 
   if (!dispatchedTransition) {
     revalidatePath("/inventory/transfers");
@@ -213,6 +219,7 @@ export async function receiveStockTransferAction(formData: FormData) {
         source: { type: "TRANSFER", id: transfer.id },
         reason: `Stock transfer ${transfer.transferNumber} received`,
         userId: user.id,
+        serials: await serialsComingBack(tx, { orgId, partId: item.partId, units: receiveQty, from: { transferId: transfer.id } }),
       });
       await tx.stockTransferItem.update({ where: { id: item.id }, data: { qtyReceived: receiveQty } });
     }

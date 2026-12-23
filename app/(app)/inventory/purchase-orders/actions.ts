@@ -22,6 +22,7 @@ import { recordAudit } from "@/lib/audit/record";
 import { flash } from "@/lib/flash";
 import { baseQuantitiesToReverse } from "@/lib/inventory/grn-reversal";
 import { linesHoldingDelivery } from "@/lib/commercial/invoice-stock";
+import { parseSerials } from "@/lib/inventory/serials";
 import { moveStock, StockRefused } from "@/lib/inventory/stock";
 import { itemForPurchase, newItemNames } from "@/lib/inventory/new-item";
 async function requireAdmin() {
@@ -51,7 +52,7 @@ function parseOptionalDate(raw: FormDataEntryValue | null, label: string): { dat
 // The stock-in transaction (GRN + per-line base-unit stock + weighted cost +
 // PO status), shared by manual receiving and the one-click "Receive now" flow so
 // the stock/cost/UOM math lives in exactly one place.
-type ReceiptUpdate = { id: string; qtyReceived: number; partId: string | null; delta: number; description: string; unitCost: number; purchaseFactor: number };
+type ReceiptUpdate = { id: string; qtyReceived: number; partId: string | null; delta: number; description: string; unitCost: number; purchaseFactor: number; serials?: string[] };
 
 /** Why these typed lines cannot be added to stock: the plan's item limit. */
 async function newItemsRefused(orgId: string, descriptions: string[]): Promise<string | null> {
@@ -133,6 +134,7 @@ async function performReceipt(
         reason: `Received via ${grnNumber}`,
         userId,
         receiptCost: baseUnitCost,
+        serials: u.serials,
       });
     }
 
@@ -559,7 +561,7 @@ export async function receiveStockAction(
   if (!["ORDERED", "PARTIAL"].includes(po.status)) return { error: "This purchase order cannot receive stock" };
 
   // qtyReceived_<itemId> fields in formData
-  const updates: Array<{ id: string; qtyReceived: number; partId: string | null; delta: number; description: string; unitCost: number; purchaseFactor: number }> = [];
+  const updates: ReceiptUpdate[] = [];
 
   for (const item of po.items) {
     const val = parseInt(formData.get(`qtyReceived_${item.id}`) as string, 10);
@@ -571,13 +573,19 @@ export async function receiveStockAction(
     // Base stock units per purchase unit (e.g. a box of 12). Received qty stays
     // in purchase units on the PO/GRN; stock moves in base units.
     const purchaseFactor = item.part?.purchaseUomFactor && item.part.purchaseUomFactor > 0 ? item.part.purchaseUomFactor : 1;
-    updates.push({ id: item.id, qtyReceived: val, partId: item.partId, delta, description: item.description, unitCost: item.unitCost, purchaseFactor });
+    updates.push({ id: item.id, qtyReceived: val, partId: item.partId, delta, description: item.description, unitCost: item.unitCost, purchaseFactor, serials: parseSerials(String(formData.get(`serials_${item.id}`) ?? "")) });
   }
 
   if (!updates.length) return { error: "No changes to save" };
   const refusal = await newItemsRefused(orgId, updates.filter((u) => !u.partId).map((u) => u.description));
   if (refusal) return { error: refusal };
-  await performReceipt(orgId, session.user.id, po, locationId, updates, user);
+  try {
+    await performReceipt(orgId, session.user.id, po, locationId, updates, user);
+  } catch (error) {
+    // A serial number already in stock, or more of them than units.
+    if (error instanceof StockRefused) return { error: error.message };
+    throw error;
+  }
   return {};
 }
 
@@ -672,6 +680,11 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
             source: { type: "GRN", id: grn.id },
             reason: `Reversal of ${grn.grnNumber}`,
             userId: session.user.id,
+            // The units this delivery brought in and that are still there.
+            serials: (await tx.itemSerial.findMany({
+              where: { orgId, partId: item.partId, grnId: grn.id, locationId: grn.locationId, status: "IN_STOCK" },
+              select: { serial: true },
+            })).map((unit) => unit.serial).slice(0, baseQuantity),
             reversedReceiptCost: (() => {
               const c = costIn.get(item.partId!);
               return c && c.qty > 0 ? c.value / c.qty : null;
@@ -680,6 +693,7 @@ export async function reverseGoodsReceivedAction(formData: FormData): Promise<{ 
             if (err instanceof StockRefused && err.code === "INSUFFICIENT_STOCK") {
               throw new GrnReversalError("Cannot reverse — some received stock has already been sold or moved out of the receiving location.");
             }
+            if (err instanceof StockRefused) throw new GrnReversalError(err.message);
             throw err;
           });
         }

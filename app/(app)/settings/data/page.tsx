@@ -12,7 +12,7 @@ import { DOCUMENT_LINK_DAYS } from "@/lib/documents/share-link";
 import { cancelDocumentLinksAction, importClientsAction, importProductsAction, requestWorkspaceDeletionAction } from "./actions";
 
 const CLIENT_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Phone,Email,Company,Address\nJane Akello,0772123456,jane@example.com,Akello Traders,Kampala Road\n");
-const PRODUCT_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Code,Cost,Price,Quantity,Category\nUSB-C cable 1m,,8000,15000,24,Cables\n");
+const PRODUCT_TEMPLATE = "data:text/csv;charset=utf-8," + encodeURIComponent("Name,Code,Barcode,Cost,Price,Wholesale price,Quantity,Category\nUSB-C cable 1m,,,8000,15000,12000,24,Cables\n");
 
 const cardClass = "overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 const cardHead = "border-b border-[var(--line)] px-4 py-2.5 text-[0.8125rem] font-semibold text-[var(--ink)]";
@@ -36,7 +36,7 @@ export default async function SettingsDataPage({ searchParams }: { searchParams:
       />
       <ImportForm
         title="Import products"
-        columns="Name is needed. Code, Cost, Price, Quantity and Category are optional."
+        columns="Name is needed. Code, Barcode, Cost, Price, Wholesale price, Quantity and Category are optional."
         templateHref={PRODUCT_TEMPLATE}
         action={importProductsAction}
       />

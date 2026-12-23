@@ -121,7 +121,7 @@ model Organization {
   /// The trade's WhatsApp templates (lib/notifications/trade-meta-templates)
   /// are approved by Meta in this business's account, so its messages carry
   /// them. Ticked in Settings > Notifications > WhatsApp.
-  tradeWhatsAppTemplates Boolean @default(false)
+  tradeWhatsAppTemplates           Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -184,6 +184,8 @@ model Organization {
   partLocationStocks      PartLocationStock[]
   jobStages               OrgJobStage[]
   priceItems              OrgPriceItem[]
+  itemGroups              ItemGroup[]
+  itemSerials             ItemSerial[]
 
   @@index([slug])
   @@index([isActive])
@@ -229,26 +231,26 @@ model OrgPriceItem {
 }
 
 model OrgJobStage {
-  id          String       @id @default(cuid())
-  orgId       String
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   /// Stable code saved on jobs (Job.stageKey).
-  key         String
+  key            String
   /// What staff read.
-  label       String
+  label          String
   /// What the client reads.
-  clientLabel String
+  clientLabel    String
   /// The job status this stage sits on.
-  phase       JobStatus
-  position    Int
+  phase          JobStatus
+  position       Int
   /// Ticks to complete at this stage, a JSON list of strings. Null: the
   /// trade's own checklist for the stage (lib/trades/stage-tools).
   checklist      Json?
   /// Whether the client approves this stage from their status link. Null: as
   /// the trade's workspace says (lib/trades/stage-tools).
   clientApproves Boolean?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([orgId, key])
   @@index([orgId, position])
@@ -685,6 +687,10 @@ model Client {
   /// Intake answers kept for the next job, by the trade's field keys (a
   /// tailor's measurements, a garage's vehicle). lib/trades, keepOnClient.
   tradeDetails     Json?
+  /// Gets the wholesale price whatever the quantity (ADR-015).
+  wholesale        Boolean      @default(false)
+  /// The most they may owe, in base currency. Null: no limit.
+  creditLimit      Decimal?     @db.Decimal(18, 2)
   orgId            String
   org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdAt        DateTime     @default(now())
@@ -1176,6 +1182,8 @@ model Sale {
   /// When it was first fully paid, never cleared: the date its cost of goods
   /// counts (owner 2026-12-08). A later refund does not move it.
   costOfGoodsAt  DateTime?
+  /// Let go unpaid, on the client's credit (ADR-015).
+  creditAt       DateTime?
 
   notes String?
 
@@ -1271,9 +1279,16 @@ model SaleItem {
   // Product cost per base unit at sale time, snapshot for stable historical COGS.
   costAtSale    Decimal? @db.Decimal(18, 2)
 
+  /// Where its stock came from, so a change or return goes back there. Null on
+  /// lines sold before 2026-12-23: the default location (ADR-015).
+  locationId String?
+  /// "Carton" when sold by the pack; saleUomFactor then holds the pack size.
+  packName   String?
+
   createdAt DateTime @default(now())
 
   deliveryNoteItems DeliveryNoteItem[]
+  serials           ItemSerial[]
 
   @@index([saleId])
   @@index([partId])
@@ -1310,6 +1325,21 @@ model Part {
   qtyReserved       Int          @default(0)
   reorderLevel      Int          @default(0)
   isActive          Boolean      @default(true)
+  /// The maker's or shop's own barcode, unique in the business (ADR-015).
+  barcode           String?
+  /// Each unit has a serial number (ItemSerial).
+  trackSerials      Boolean      @default(false)
+  /// One pack it is also sold in: "Carton" of 24, with its own barcode.
+  packName          String?
+  packSize          Int?
+  packBarcode       String?
+  /// Price for wholesale clients, and for anyone from wholesaleMinQty units.
+  wholesalePrice    Decimal?     @db.Decimal(18, 2)
+  wholesaleMinQty   Int?
+  /// Its place in a group of variants: "Black / 128GB".
+  groupId           String?
+  group             ItemGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  variantLabel      String?
   orgId             String
   org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   createdAt         DateTime     @default(now())
@@ -1327,9 +1357,74 @@ model Part {
   stockTransferItems   StockTransferItem[]
   goodsReceivedItems   GoodsReceivedItem[]
   stockCountItems      StockCountItem[]
+  serials              ItemSerial[]
 
   @@unique([sku, orgId])
+  @@unique([orgId, barcode])
+  @@unique([orgId, packBarcode])
+  @@index([groupId])
   @@index([orgId, isActive])
+}
+
+/// Variants of one product: the same shirt in sizes and colours (ADR-015).
+/// Each variant is a Part with its own stock, price and barcode.
+model ItemGroup {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name        String
+  /// What tells the variants apart, in order: ["Colour", "Storage"].
+  optionNames String[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  parts Part[]
+
+  @@index([orgId])
+}
+
+enum ItemSerialStatus {
+  IN_STOCK
+  IN_TRANSIT
+  SOLD
+  USED
+  SUPPLIER_RETURN
+  WRITTEN_OFF
+}
+
+/// One unit of an item that tracks serial numbers (ADR-015). Its status and
+/// location change only in lib/inventory/stock.ts, with the stock itself.
+model ItemSerial {
+  id            String           @id @default(cuid())
+  orgId         String
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  partId        String
+  part          Part             @relation(fields: [partId], references: [id], onDelete: Cascade)
+  serial        String
+  status        ItemSerialStatus @default(IN_STOCK)
+  /// Where it is while IN_STOCK.
+  locationId    String?
+  /// The delivery it came in on, when known.
+  grnId         String?
+  /// What took it out: the sale line, invoice line, job or transfer.
+  saleItemId    String?
+  saleItem      SaleItem?        @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+  invoiceLineId String?
+  jobId         String?
+  transferId    String?
+  receivedAt    DateTime         @default(now())
+  outAt         DateTime?
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([orgId, partId, serial])
+  @@index([orgId, serial])
+  @@index([partId, status, locationId])
+  @@index([saleItemId])
+  @@index([invoiceLineId])
+  @@index([jobId])
+  @@index([transferId])
 }
 
 model PartReservation {
@@ -1374,6 +1469,8 @@ model PartStockTransaction {
   job         Job?                 @relation(fields: [jobId], references: [id], onDelete: SetNull)
   saleId      String?
   sale        Sale?                @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  /// Serial numbers of the units that moved, when named. Never edited.
+  serials     String[]             @default([])
   createdById String?
   createdBy   User?                @relation("StockTxnBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime             @default(now())
@@ -2026,23 +2123,23 @@ model Department {
 // ── Supplier ──────────────────────────────────────────────────────────────────
 
 model Supplier {
-  id          String       @id @default(cuid())
-  orgId       String
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  name        String
-  contactName String?
-  email       String?
-  phone       String?
-  address     String?
-  notes       String?
+  id               String       @id @default(cuid())
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name             String
+  contactName      String?
+  email            String?
+  phone            String?
+  address          String?
+  notes            String?
   /// The supplier's tax number (TIN), printed on bills and used for the VAT return.
-  tin         String?
+  tin              String?
   /// Days the supplier gives to pay a bill; a bill with no due date is due this
   /// many days after it was issued. Null: no terms recorded.
   paymentTermsDays Int?
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  isActive         Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   purchaseOrders     PurchaseOrder[]
   purchaseRequests   PurchaseRequest[]
@@ -2344,29 +2441,29 @@ model SupplierBillFile {
 /// currency; what is left stays with the supplier for a later bill, or comes
 /// back as a refund. Returned goods leave stock at the location they arrived.
 model SupplierCredit {
-  id                 String          @id @default(cuid())
+  id                 String        @id @default(cuid())
   orgId              String
   /// The branch this record belongs to (ADR-012): the bill's.
   branchId           String
-  creditNumber       String          @unique
+  creditNumber       String        @unique
   /// The supplier's own number for the credit note.
   supplierRef        String?
   supplierId         String
-  supplier           Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplier           Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   /// The bill it was raised against.
   billId             String?
-  bill               SupplierBill?   @relation("SupplierCreditRaisedOn", fields: [billId], references: [id], onDelete: SetNull)
-  currency           String          @default("UGX")
-  exchangeRateToBase Decimal?        @db.Decimal(12, 6)
-  subtotal           Decimal         @db.Decimal(18, 2)
-  taxAmount          Decimal         @default(0) @db.Decimal(18, 2)
-  totalAmount        Decimal         @db.Decimal(18, 2)
+  bill               SupplierBill? @relation("SupplierCreditRaisedOn", fields: [billId], references: [id], onDelete: SetNull)
+  currency           String        @default("UGX")
+  exchangeRateToBase Decimal?      @db.Decimal(12, 6)
+  subtotal           Decimal       @db.Decimal(18, 2)
+  taxAmount          Decimal       @default(0) @db.Decimal(18, 2)
+  totalAmount        Decimal       @db.Decimal(18, 2)
   /// Used on bills plus refunded. What is left is totalAmount - usedAmount.
-  usedAmount         Decimal         @default(0) @db.Decimal(18, 2)
+  usedAmount         Decimal       @default(0) @db.Decimal(18, 2)
   reason             String?
-  issuedAt           DateTime        @default(now())
+  issuedAt           DateTime      @default(now())
   createdById        String
-  createdAt          DateTime        @default(now())
+  createdAt          DateTime      @default(now())
 
   items SupplierCreditItem[]
   uses  SupplierCreditUse[]

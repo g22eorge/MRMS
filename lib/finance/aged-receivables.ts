@@ -137,11 +137,23 @@ export async function loadReceivableDocuments(params: {
   baseCurrency: string;
   /** Only this branch's invoices and sales (ADR-012); leave out for the whole business. */
   branchId?: string | null;
+  /** Only this client's. */
+  clientId?: string;
+  /** Leave this document out: the one being changed. */
+  except?: { invoiceId?: string; saleId?: string };
 }): Promise<ReceivableDocument[]> {
-  const { orgId, baseCurrency } = params;
-  const branch = params.branchId ? { branchId: params.branchId } : {};
+  const { orgId, baseCurrency, except } = params;
+  const branch = {
+    ...(params.branchId ? { branchId: params.branchId } : {}),
+    ...(params.clientId ? { clientId: params.clientId } : {}),
+  };
   // The one rule for what is owed (lib/finance/reconciliation.ts).
   const [invoiceIds, saleIds] = await Promise.all([candidateInvoiceIds({ orgId, baseCurrency }), candidateSaleIds({ orgId, baseCurrency })]);
+  if (except) {
+    const drop = (ids: string[], id?: string) => { const at = id ? ids.indexOf(id) : -1; if (at >= 0) ids.splice(at, 1); };
+    drop(invoiceIds, except.invoiceId);
+    drop(saleIds, except.saleId);
+  }
   const [invoices, sales] = await Promise.all([
     invoiceIds.length
       ? prisma.invoice.findMany({ where: { orgId, ...branch, id: { in: invoiceIds } }, select: { ...OWED_SELECT, dueDate: true, issuedAt: true } })

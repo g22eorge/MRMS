@@ -7,6 +7,7 @@ import { resolveSalesPersonId } from "@/lib/sales/sales-person";
 import { computeLinesVat } from "@/lib/commercial/vat";
 import { branchWhere } from "@/lib/branches/scope";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
+import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
 import { nextDocumentNumber } from "@/lib/commercial/document-workflow";
 import { can } from "@/lib/permissions";
 import { normalizeCurrency, readCurrencyAndRate, roundMoney } from "@/lib/currency";
@@ -127,7 +128,7 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
   if (partIds.length) {
     const validParts = await prisma.part.findMany({
       where: { id: { in: partIds }, orgId, isActive: true },
-      select: { id: true, name: true, taxable: true, taxRate: true, sellingPrice: true, unitCost: true },
+      select: { id: true, name: true, taxable: true, taxRate: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, unitCost: true },
     });
     if (validParts.length !== partIds.length) throw new Error("One or more quoted products are inactive or not found");
     for (const part of validParts) taxByPart.set(part.id, { taxable: part.taxable, taxRate: part.taxRate });
@@ -138,13 +139,15 @@ export async function createQuotationRecord(data: CreateQuotationInput) {
     // floor and the cost are base-denominated while the line may be foreign.
     const rate = currency === baseCurrency ? 1 : (money.exchangeRateToBase ?? 1);
     const floors = new Map(validParts.map((part) => [part.id, part]));
+    const buyer = data.clientId || requestedNewClient
+      ? await prisma.client.findFirst({ where: { orgId, ...(data.clientId ? { id: data.clientId } : { phone: requestedNewClient?.phone }) }, select: { wholesale: true } })
+      : null;
+    const below = findLineBelowMinimum(items, validParts, { rateToHome: rate, wholesaleClient: buyer?.wholesale });
+    if (below) throw new Error(`${below.part.name} cannot be quoted below its minimum of ${below.part.sellingPrice}`);
     for (const item of items) {
       if (!item.partId) continue;
       const part = floors.get(item.partId);
       const basePrice = item.unitPrice * rate;
-      if (part?.sellingPrice != null && basePrice < part.sellingPrice) {
-        throw new Error(`${part.name} cannot be quoted below its minimum of ${part.sellingPrice}`);
-      }
       // A price below cost is a certain loss — rejected even where the
       // selling-price floor would allow it (e.g. deep line discounts).
       if (isBelowCost({ unitPrice: basePrice, discountPct: item.discount, unitCost: part?.unitCost ?? null })) {

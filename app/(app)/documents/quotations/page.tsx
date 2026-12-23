@@ -20,6 +20,8 @@ import { RowActionsMenu, MenuActionLink, MenuActionButton, MenuDestructiveRow, M
 import { ContactMenuItems } from "@/components/shared/ContactMenuItems";
 import { PhoneLinks } from "@/components/shared/PhoneLinks";
 import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
+import { creditLimitMessage } from "@/lib/commercial/credit-words";
+import { quotationOverCredit } from "@/lib/commercial/quotation-credit";
 import { ensureInvoiceFromQuotation, quotationCanConvert } from "@/lib/commercial/document-workflow";
 import { PlanLimitLine } from "@/components/dashboard/PlanLimitLine";
 import { prisma } from "@/lib/prisma";
@@ -208,8 +210,10 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     // version referenced an undefined `orgId` and stored the invoice number).
     const orgRec = await prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } });
     const currency = normalizeCurrency(orgRec?.baseCurrency, "UGX");
+    const overLimit = await quotationOverCredit({ orgId, quotationId: id, baseCurrency: currency });
+    if (overLimit) redirect(flashError(`/documents/quotations/${id}`, creditLimitMessage(overLimit, currency)));
     const invoice = await prisma.$transaction((tx) => ensureInvoiceFromQuotation(tx, { orgId, quotationId: id, currency, actorId: user.id })).catch((e) => {
-      if (e instanceof StockRefused) redirect(flashError("/documents/quotations", e.message));
+      if (e instanceof StockRefused) redirect(flashError(e.code === "SERIALS_NEEDED" ? `/documents/quotations/${id}` : "/documents/quotations", e.message));
       throw e;
     });
     revalidatePath("/documents/quotations");
@@ -247,8 +251,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
   const hrefForSize = sizeHrefBuilder(`/documents/quotations`, quotationFilters);
 
   const [clients, parts, taxRates, leads, branding] = await Promise.all([
-    db.client.findMany({ where: { orgId: user.orgId }, orderBy: { fullName: "asc" }, take: 300, select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true } }),
-    db.part.findMany({ where: { orgId: user.orgId, isActive: true }, orderBy: { name: "asc" }, take: 500, select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true } }),
+    db.client.findMany({ where: { orgId: user.orgId }, orderBy: { fullName: "asc" }, take: 300, select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, wholesale: true } }),
+    db.part.findMany({ where: { orgId: user.orgId, isActive: true }, orderBy: { name: "asc" }, take: 500, select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, taxable: true, taxRate: true, qtyOnHand: true } }),
     db.taxRate.findMany({ where: { orgId: user.orgId, isActive: true, appliesToSales: true }, orderBy: [{ isDefault: "desc" }, { code: "asc" }], select: { id: true, name: true, code: true, rate: true, isDefault: true } }),
     db.lead.findMany({ where: { orgId: user.orgId, ...branchWhere(user), status: { notIn: ["LOST", "STALE"] } }, orderBy: { updatedAt: "desc" }, take: 150, select: { id: true, fullName: true, phone: true, organization: true, interest: true } }),
     getDocumentBrandingSettings(user.orgId),

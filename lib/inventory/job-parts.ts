@@ -84,7 +84,7 @@ export async function reservePartForJob(input: Actor & {
 }
 
 /** The part was fitted: it leaves stock and the hold ends. */
-export async function consumeJobPart(input: Actor & { reservationId: string }): Promise<void> {
+export async function consumeJobPart(input: Actor & { reservationId: string; /** The units fitted, for a part that keeps serial numbers. */ serials?: string[] }): Promise<void> {
   const { orgId, userId, reservationId } = input;
   await prisma.$transaction(async (tx) => {
     const reservation = await claim(tx, orgId, reservationId, "CONSUMED");
@@ -99,6 +99,7 @@ export async function consumeJobPart(input: Actor & { reservationId: string }): 
       reason: "REPAIR_CONSUME",
       jobId: reservation.jobId,
       userId,
+      serials: input.serials,
     });
   });
 }

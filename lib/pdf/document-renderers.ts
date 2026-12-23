@@ -1,3 +1,4 @@
+import { serialsByInvoiceLine, withSerials } from "@/lib/documents/line-serials";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { EIS_ORG_ID } from "@/lib/org";
 import { loadDocTrade } from "@/lib/trades/org-trade";
@@ -88,6 +89,7 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
       job: { select: { jobNumber: true } },
       lines: {
         select: {
+          id: true,
           description: true,
           quantity: true,
           unitPrice: true,
@@ -124,7 +126,11 @@ export async function renderInvoicePdf(orgId: string, id: string): Promise<Docum
   const InvoiceDoc = InvoiceTemplateComponent(templateKey);
   const logoUrl = await resolveInvoiceLogo(orgId);
 
-  const { subtotal, taxAmount, lines: printedLines } = invoicePrintFigures(invoice);
+  const serials = await serialsByInvoiceLine(orgId, invoice.lines.map((l) => l.id));
+  const { subtotal, taxAmount, lines: printedLines } = invoicePrintFigures({
+    ...invoice,
+    lines: invoice.lines.map((l) => ({ ...l, description: withSerials(l.description, serials.get(l.id) ?? []) })),
+  });
   const issuedAtDate = invoice.issuedAt ?? new Date();
   const dueDateVal = invoice.dueDate ?? new Date(issuedAtDate.getTime() + 14 * 86400000);
   const client = invoice.client;

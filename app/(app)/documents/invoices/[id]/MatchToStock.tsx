@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
 import { formatMoney } from "@/lib/currency";
 import { matchLineAction, unmatchLineAction } from "./match-actions";
 
-export type StockOption = { id: string; sku: string; name: string; unitCost: number | null; qtyOnHand: number; saleUomFactor: number | null };
+export type StockOption = { id: string; sku: string; name: string; unitCost: number | null; qtyOnHand: number; saleUomFactor: number | null; trackSerials?: boolean };
 
 export const trigger = "!px-0 whitespace-nowrap text-[0.75rem] font-semibold text-[var(--accent)] hover:underline";
 
@@ -51,6 +52,7 @@ export function MatchToStock({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [partId, setPartId] = useState(suggestedPartId ?? "");
+  const [serials, setSerials] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const close = () => { setOpen(false); setError(null); };
@@ -76,7 +78,7 @@ export function MatchToStock({
 
   const save = () => start(async () => {
     setError(null);
-    const result = await matchLineAction({ invoiceId, lineId, partId });
+    const result = await matchLineAction({ invoiceId, lineId, partId, serials });
     if (!result.ok) { setError(result.error); return; }
     close();
     toast.success("Matched to stock");
@@ -100,7 +102,7 @@ export function MatchToStock({
           <div role="radiogroup" aria-label="Stock items" className="mt-2 max-h-64 divide-y divide-[var(--line)] overflow-y-auto rounded-lg border border-[var(--line)]">
             {shown.map((o) => (
               <label key={o.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-[0.8125rem] hover:bg-[var(--panel-strong)] ${o.id === partId ? "bg-[var(--panel-strong)]" : ""}`}>
-                <input type="radio" name="stock-item" value={o.id} checked={o.id === partId} onChange={() => { setPartId(o.id); setError(null); }} />
+                <input type="radio" name="stock-item" value={o.id} checked={o.id === partId} onChange={() => { setPartId(o.id); setSerials([]); setError(null); }} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-[var(--ink)]">{o.name}</span>
                   <span className="block text-[0.75rem] text-[var(--ink-muted)]">{o.sku} · {o.unitCost ? `cost ${formatMoney(o.unitCost, currency)}` : "no cost recorded"}</span>
@@ -115,6 +117,11 @@ export function MatchToStock({
           ) : null}
           {picked ? (
             <p className="mt-3 text-[0.8125rem] text-[var(--ink)]">Takes {takes} out of stock. {paid ? "The cost counts in the month the invoice was paid." : "The invoice total stays the same."}</p>
+          ) : null}
+          {picked?.trackSerials ? (
+            <div className="mt-3">
+              <SerialsBox key={picked.id} units={takes} from={{ partId: picked.id }} onChange={setSerials} inputClass={fieldClass} />
+            </div>
           ) : null}
           <ErrorLine text={error} />
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">

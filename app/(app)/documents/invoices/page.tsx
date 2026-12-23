@@ -22,6 +22,7 @@ import {
   readCurrencyAndRate,
   roundMoney,
 } from "@/lib/currency";
+import { creditAllowedSummary, creditLimitMessage, overCreditLimit } from "@/lib/commercial/credit-limit";
 import { findLineBelowMinimum } from "@/lib/commercial/price-floor";
 import { JobStatus } from "@/lib/job-status";
 import { NeedsRateNote } from "@/components/shared/NeedsRateNote";
@@ -183,7 +184,7 @@ export default async function InvoicesPage({
     const taxRate = taxApplicable ? Math.min(Math.max(Number.isFinite(requestedTaxRate) ? requestedTaxRate : 0, 0), 100) : 0;
     const taxLabel = sanitizeText(String(formData.get("taxLabel") ?? "Tax")).slice(0, 32) || "Tax";
 
-    let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number }> = [];
+    let rawItems: Array<{ partId?: string | null; isService?: boolean; description?: string; quantity?: number; unitPrice?: number; discount?: number; serials?: string[] }> = [];
     try {
       const parsed = JSON.parse(String(formData.get("items") ?? "[]"));
       if (Array.isArray(parsed)) rawItems = parsed;
@@ -207,7 +208,7 @@ export default async function InvoicesPage({
       const gross = quantity * unitPrice;
       const discountAmount = gross * (discountPercent / 100);
       const lineTotal = gross - discountAmount;
-      return { partId, description, quantity, unitPrice, discountAmount, lineTotal };
+      return { partId, description, quantity, unitPrice, discountAmount, lineTotal, serials: Array.isArray(item.serials) ? item.serials.map(String) : [] };
     });
 
     if ((!clientId && !hasNewClient) || !items.length) {
@@ -221,15 +222,16 @@ export default async function InvoicesPage({
     }
 
     let resolvedClientId = clientId || null;
-    if (resolvedClientId) {
-      const client = await db.client.findFirst({ where: { id: resolvedClientId }, select: { id: true } });
-      if (!client) redirect("/documents/invoices?error=client-not-found");
-    }
+    // A "new" client whose phone is already kept is that client, with their prices and limit.
+    const knownClient = resolvedClientId || hasNewClient
+      ? await db.client.findFirst({ where: resolvedClientId ? { id: resolvedClientId } : { phone: requestedNewClient.phone }, select: { id: true, wholesale: true } })
+      : null;
+    if (resolvedClientId && !knownClient) redirect("/documents/invoices?error=client-not-found");
 
     const partIds = [...new Set(items.map((item) => item.partId).filter((partId): partId is string => Boolean(partId)))];
     const taxByPart = new Map<string, { taxable: boolean; taxRate: number | null; saleUomFactor: number | null; unitCost: number | null }>();
     if (partIds.length) {
-      const validParts = await prisma.part.findMany({ where: { id: { in: partIds }, orgId, isActive: true }, select: { id: true, name: true, taxable: true, taxRate: true, saleUomFactor: true, unitCost: true, sellingPrice: true, qtyOnHand: true } });
+      const validParts = await prisma.part.findMany({ where: { id: { in: partIds }, orgId, isActive: true }, select: { id: true, name: true, taxable: true, taxRate: true, saleUomFactor: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, qtyOnHand: true } });
       if (validParts.length !== partIds.length) redirect("/documents/invoices?error=missing-fields");
       for (const part of validParts) taxByPart.set(part.id, { taxable: part.taxable, taxRate: part.taxRate, saleUomFactor: part.saleUomFactor, unitCost: part.unitCost });
 
@@ -256,7 +258,7 @@ export default async function InvoicesPage({
       // enforced here so it holds regardless of what the form sent.
       // The minimum is kept in the home currency; a line in another currency
       // is compared at the invoice's rate (lib/commercial/price-floor.ts).
-      const belowFloor = findLineBelowMinimum(items, validParts, { rateToHome });
+      const belowFloor = findLineBelowMinimum(items, validParts, { rateToHome, wholesaleClient: knownClient?.wholesale });
       if (belowFloor) {
         redirect(`/documents/invoices?error=${encodeURIComponent(`${belowFloor.part.name} cannot be invoiced below its minimum of ${formatMoney(belowFloor.part.sellingPrice, org.baseCurrency)}.`)}`);
       }
@@ -284,6 +286,12 @@ export default async function InvoicesPage({
     const taxAmount = roundMoney(lineTaxes.reduce((sum, tax) => sum + tax, 0), currency);
     const totalAmount = roundMoney(subtotal + taxAmount, currency);
     const invoiceSubject = sanitizeText(subject || items[0]?.description || "Invoice");
+
+    // What the client may owe (ADR-015): an administrator can let it through.
+    const overLimit = await overCreditLimit({ orgId, baseCurrency: org.baseCurrency, clientId: knownClient?.id, adding: totalAmount * rateToHome });
+    if (overLimit && !(user.role === "ADMIN" && String(formData.get("allowOverCredit") ?? "") === "1")) {
+      redirect(`/documents/invoices?error=${encodeURIComponent(creditLimitMessage(overLimit, org.baseCurrency))}`);
+    }
 
     const invoice = await prisma.$transaction(async (tx) => {
       if (hasNewClient) {
@@ -365,6 +373,7 @@ export default async function InvoicesPage({
           discountAmount: item.discountAmount,
           taxAmount: lineTaxes[index],
           lineTotal: item.lineTotal,
+          serials: item.serials,
         })),
       }).catch((error) => {
         if (error instanceof StockRefused) redirect(`/documents/invoices?error=${encodeURIComponent(error.message)}`);
@@ -380,6 +389,13 @@ export default async function InvoicesPage({
         action: "INVOICE_CREATED",
         summary: `${created.invoiceNumber} created: ${invoiceSubject}${taxAmount > 0 ? ` with ${taxLabel} ${taxRate}%` : ""}`,
       }, tx);
+
+      if (overLimit) {
+        await recordAudit({
+          orgId, actorUserId: user.id, entityType: "Invoice", entityId: created.id, action: "CREDIT_LIMIT_ALLOWED",
+          summary: creditAllowedSummary(overLimit, org.baseCurrency, `Invoice ${created.invoiceNumber}`),
+        }, tx);
+      }
 
       return { id: created.id, invoiceNumber: created.invoiceNumber };
     }).catch((error) => {
@@ -603,14 +619,14 @@ export default async function InvoicesPage({
         where: {},
         orderBy: { fullName: "asc" },
         take: 300,
-        select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
+        select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, wholesale: true },
       })
       .catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     prisma.part.findMany({
       where: { orgId: user.orgId, isActive: true },
       orderBy: { name: "asc" },
       // All of them: one left out could not be sold on an invoice.
-      select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
+      select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, trackSerials: true, saleUomFactor: true, taxable: true, taxRate: true, qtyOnHand: true },
     }).catch(readFailed("(app)/documents/invoices/page.tsx", [])),
     prisma.taxRate.findMany({
       where: { orgId: user.orgId, isActive: true, appliesToSales: true },
@@ -1074,6 +1090,7 @@ export default async function InvoicesPage({
   purchaseHref={purchasePageFor(user, modules)}
   tracksStock={modules.has("INVENTORY")}
   canAddItems={can.manageInventory(user)}
+  canAllowCredit={user.role === "ADMIN"}
   salesPeople={salesPeople}
   defaultSalesPersonId={user.id}
  />

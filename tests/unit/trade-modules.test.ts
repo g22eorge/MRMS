@@ -13,6 +13,14 @@ describe("modules by trade", () => {
     expect(signUpModulesFor("tailoring")).toEqual(["JOBS", "INVOICING", "REPORTS", "COMPLAINTS"]);
   });
 
+  it("starts a shop with the till and stock, not jobs", () => {
+    expect(signUpModulesFor("retail")).toEqual(["POS", "INVENTORY", "PURCHASE_ORDERS", "INVOICING", "REPORTS"]);
+    expect(signUpModulesFor("wholesale")).toContain("SALES");
+    expect(signUpModulesFor("wholesale")).not.toContain("JOBS");
+    // One that also repairs or packs orders may switch jobs on.
+    expect(tradeOffersModule("retail", "JOBS")).toBe(true);
+  });
+
   it("never offers a module that does not fit", () => {
     expect(tradeOffersModule("clearing", "POS")).toBe(false);
     expect(tradeOffersModule("clearing", "SALES")).toBe(true);

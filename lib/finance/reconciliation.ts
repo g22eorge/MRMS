@@ -200,8 +200,9 @@ const OWED_ROW_SELECT = {
 /**
  * Owed to you, one rule (owner 2026-12-08). A customer owes on:
  * - an ISSUED invoice (never a DRAFT, VOID or PAID one), and
- * - a till sale that is not VOID or RETURNED and has had money taken on it.
- *   A cart nobody has paid anything on is not debt.
+ * - a till sale that is not VOID or RETURNED and has had money taken on it, or
+ *   was let go on the client's credit (ADR-015). A cart nobody has paid
+ *   anything on is not debt.
  * What each owes is documentOwed (lib/commercial/amount-owed.ts). Every
  * "owed", "receivables" or "outstanding" figure reads these ids.
  *
@@ -242,7 +243,8 @@ export async function candidateSaleIds(params: { orgId: string; baseCurrency: st
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT s.id FROM "Sale" s
     WHERE s."orgId" = ${orgId} AND s."status" NOT IN ('VOID', 'RETURNED')
-      AND EXISTS (SELECT 1 FROM "Payment" p WHERE p."saleId" = s.id AND p."kind" NOT IN ('REFUND', 'ADJUSTMENT'))
+      AND (s."creditAt" IS NOT NULL
+        OR EXISTS (SELECT 1 FROM "Payment" p WHERE p."saleId" = s.id AND p."kind" NOT IN ('REFUND', 'ADJUSTMENT')))
       AND s."totalAmount" * (CASE
             WHEN UPPER(COALESCE(NULLIF(TRIM(s.currency), ''), ${baseCurrency})) = UPPER(${baseCurrency}) THEN 1
             WHEN s."exchangeRateToBase" > 0 THEN s."exchangeRateToBase"

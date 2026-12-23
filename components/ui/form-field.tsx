@@ -18,6 +18,12 @@ const sizeMap = {
 
 type Size = keyof typeof sizeMap;
 
+/** The same look for a control FormField cannot draw, a box with a scan button. */
+export const formFieldClasses = (size: Size = "sm") => ({
+  label: `${labelBase} ${sizeMap[size].label}`,
+  input: `${inputBase} ${sizeMap[size].input}`,
+});
+
 // ---------------------------------------------------------------------------
 // FormField — text / number / email / tel / date inputs
 // ---------------------------------------------------------------------------

@@ -13,7 +13,12 @@ import { notifyStockAlert } from "@/lib/notifications";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 import { flash } from "@/lib/flash";
-import { moveStock } from "@/lib/inventory/stock";
+import { addVariants, VariantRefused } from "@/lib/inventory/item-group";
+import { parseOptionValues } from "@/lib/inventory/variant-text";
+import { readSellingFields, sellingFieldsRefusal } from "@/lib/inventory/item-fields";
+import { branchWhere } from "@/lib/branches/scope";
+import { forgetSerial, parseSerials, recordSerials, SerialRefused } from "@/lib/inventory/serials";
+import { moveStock, StockRefused } from "@/lib/inventory/stock";
 import { generatePartSku } from "@/lib/inventory/part-sku";
 import { whyNotDeletable } from "@/lib/inventory/retire";
 type StockTxnType = "IN" | "OUT" | "ADJUST";
@@ -47,6 +52,8 @@ export async function createPartAction(formData: FormData) {
   const taxRate = taxRateRaw ? Number(taxRateRaw) : null;
   const reorderLevel = reorderRaw ? Math.max(0, Math.floor(Number(reorderRaw))) : 0;
   const openingQty = qtyRaw ? Math.max(0, Math.floor(Number(qtyRaw))) : 0;
+  const selling = readSellingFields(formData);
+  if (!selling.ok) redirect(`/inventory?error=${encodeURIComponent(selling.error)}`);
 
   // Full product profile — shared by create and reactivate-existing.
   const productFields = {
@@ -60,6 +67,7 @@ export async function createPartAction(formData: FormData) {
     taxable,
     taxRate: taxRate !== null && Number.isFinite(taxRate) ? taxRate : null,
     reorderLevel,
+    ...selling.fields,
   };
 
   const existing = await prisma.part.findFirst({
@@ -70,6 +78,9 @@ export async function createPartAction(formData: FormData) {
   if (existing?.isActive) {
     redirect(`/inventory?add=1&error=${encodeURIComponent("SKU already exists")}#add-part`);
   }
+
+  const refusal = await sellingFieldsRefusal(prisma, orgId, selling.fields, existing?.id);
+  if (refusal) redirect(`/inventory?error=${encodeURIComponent(refusal)}`);
 
   if (!existing) {
     const partLimit = await checkPartLimit(orgId);
@@ -174,6 +185,7 @@ export async function adjustStockAction(formData: FormData) {
         reason: logReason,
         source: { type: "ADJUSTMENT", id: part.id },
         userId: session.user.id,
+        serials: parseSerials(String(formData.get("serials") ?? "")),
         receiptCost: type === "IN" ? receiptCost : null,
       });
       return { before: moved.before, delta, logQty: Math.abs(delta), logReason };
@@ -308,6 +320,46 @@ export async function setPartsActiveAction(formData: FormData): Promise<BulkPart
   return { ok: true, done: parts.length, skipped: [] };
 }
 
+/** Add the sizes or colours an item comes in (ADR-015). */
+export async function addVariantsAction(formData: FormData) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.manageInventory(user)) redirect("/dashboard");
+  const partId = String(formData.get("partId") ?? "");
+  const back = `/inventory/${partId}`;
+  const fail = (message: string): never => redirect(`${back}?error=${encodeURIComponent(message)}`);
+
+  const values = (raw: unknown) => (Array.isArray(raw) ? raw.map((value) => parseOptionValues(String(value))[0] ?? "") : []);
+  let self: string[] | null = null;
+  let add: string[][] = [];
+  try {
+    const chosen: unknown = JSON.parse(String(formData.get("self") ?? "null"));
+    self = Array.isArray(chosen) ? values(chosen) : null;
+    const wanted: unknown = JSON.parse(String(formData.get("add") ?? "[]"));
+    add = Array.isArray(wanted) ? wanted.map(values) : [];
+  } catch {
+    fail("Type the choices again.");
+  }
+
+  const limit = await checkPartLimit(orgId, add.length);
+  if (!limit.allowed) fail(limit.reason);
+  const result = await prisma
+    .$transaction((tx) => addVariants(tx, { orgId, partId, optionNames: formData.getAll("optionName").map(String), self, add }), { timeout: 30_000 })
+    .catch((error: unknown) => {
+      if (error instanceof VariantRefused) return error.message;
+      throw error;
+    });
+  if (typeof result === "string") return fail(result);
+  await writeSystemAuditEvent({
+    orgId, actorUserId: user.id, entityType: "Part", entityId: partId, action: "PART_VARIANTS_ADDED",
+    summary: `${result.created.length} ${result.created.length === 1 ? "size or colour" : "sizes or colours"} added`,
+  });
+  revalidatePath("/inventory");
+  revalidatePath(back);
+  redirect(flash(back, result.created.length === 1 ? "1 item added" : `${result.created.length} items added`));
+}
+
 /**
  * Delete ticked items for good (administrators). Only an item never used on
  * any record and holding no stock goes; every other one is left as it is and
@@ -331,6 +383,7 @@ export async function deletePartsAction(formData: FormData): Promise<BulkPartRes
       const why = await whyNotDeletable(tx, fresh);
       if (why) return why;
       await tx.part.deleteMany({ where: { id: part.id, orgId } });
+      await tx.itemGroup.deleteMany({ where: { orgId, parts: { none: {} } } });
       return null;
     });
     if (outcome) {
@@ -386,6 +439,11 @@ export async function updatePartAction(formData: FormData) {
     if (conflictingSku) redirect(`/inventory/${partId}?error=${encodeURIComponent("Another inventory item already uses that SKU")}`);
   }
 
+  const selling = readSellingFields(formData);
+  if (!selling.ok) redirect(`/inventory/${partId}?edit=1&error=${encodeURIComponent(selling.error)}`);
+  const refusal = await sellingFieldsRefusal(prisma, orgId, selling.fields, partId);
+  if (refusal) redirect(`/inventory/${partId}?edit=1&error=${encodeURIComponent(refusal)}`);
+
   try {
     const updated = await prisma.part.updateMany({
       where: { id: partId, orgId },
@@ -401,6 +459,7 @@ export async function updatePartAction(formData: FormData) {
         taxable,
         taxRate: taxRate !== null && Number.isFinite(taxRate) ? taxRate : null,
         reorderLevel,
+        ...selling.fields,
       },
     });
     if (updated.count !== 1) throw new Error("Inventory item not found");
@@ -412,4 +471,95 @@ export async function updatePartAction(formData: FormData) {
   revalidatePath(`/inventory/${partId}`);
   revalidatePath("/inventory");
   redirect(flash(`/inventory/${partId}`, "Part updated"));
+}
+
+/** May this person change what is on this location's shelf? Another branch's is out of reach (ADR-012). */
+async function locationInReach(user: { role: string; branchId?: string | null }, orgId: string, locationId: string): Promise<boolean> {
+  return Boolean(await prisma.stockLocation.findFirst({ where: { id: locationId, orgId, ...branchWhere(user) }, select: { id: true } }));
+}
+
+/** The serial number's location, when it is in stock and in this person's reach. */
+async function serialInReach(user: { role: string; branchId?: string | null }, orgId: string, partId: string, serialId: string) {
+  const unit = await prisma.itemSerial.findFirst({ where: { id: serialId, orgId, partId, status: "IN_STOCK" }, select: { serial: true, locationId: true } });
+  return unit?.locationId && (await locationInReach(user, orgId, unit.locationId)) ? unit : null;
+}
+
+/** Type in the serial numbers of units already on the shelf. No stock moves. */
+export async function recordSerialsAction(formData: FormData) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.manageInventory(user)) redirect("/dashboard");
+
+  const partId = String(formData.get("partId") ?? "").trim();
+  const locationId = String(formData.get("locationId") ?? "").trim();
+  const serials = parseSerials(String(formData.get("serials") ?? ""));
+  if (!partId) redirect("/inventory?error=Item+is+required");
+  if (!serials.length) redirect(`/inventory/${partId}?error=${encodeURIComponent("Enter at least one serial number.")}`);
+
+  if (!(await locationInReach(user, orgId, locationId))) redirect(`/inventory/${partId}?error=${encodeURIComponent("That store belongs to another branch.")}`);
+  const added = await prisma
+    .$transaction((tx) => recordSerials(tx, { orgId, partId, locationId, serials, userId: user.id }))
+    .catch((error) => {
+      if (error instanceof SerialRefused) redirect(`/inventory/${partId}?error=${encodeURIComponent(error.message)}`);
+      throw error;
+    });
+  await writeSystemAuditEvent({
+    orgId, actorUserId: user.id, entityType: "Part", entityId: partId, action: "SERIALS_RECORDED",
+    summary: `${added} serial ${added === 1 ? "number" : "numbers"} recorded: ${serials.slice(0, 20).join(", ")}`,
+  });
+  revalidatePath(`/inventory/${partId}`);
+  redirect(flash(`/inventory/${partId}`, `${added} serial ${added === 1 ? "number" : "numbers"} saved`));
+}
+
+/** Take back a serial number typed by mistake. The unit stays in stock. */
+export async function forgetSerialAction(formData: FormData) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.manageInventory(user)) redirect("/dashboard");
+
+  const partId = String(formData.get("partId") ?? "").trim();
+  const serialId = String(formData.get("serialId") ?? "").trim();
+  if (!partId || !serialId) redirect("/inventory?error=Item+is+required");
+  const serial = (await serialInReach(user, orgId, partId, serialId)) ? await prisma.$transaction((tx) => forgetSerial(tx, { orgId, partId, serialId })) : null;
+  if (!serial) redirect(`/inventory/${partId}?error=${encodeURIComponent("That serial number is no longer in stock.")}`);
+  await writeSystemAuditEvent({
+    orgId, actorUserId: user.id, entityType: "Part", entityId: partId, action: "SERIAL_REMOVED",
+    summary: `Serial number ${serial} removed as a mistake; stock unchanged`,
+  });
+  revalidatePath(`/inventory/${partId}`);
+  redirect(flash(`/inventory/${partId}`, `${serial} removed`));
+}
+
+/** One unit is broken, lost or stolen: it leaves stock from where it was. */
+export async function writeOffSerialAction(formData: FormData) {
+  const { user, orgId, org } = await requireOrgSession();
+  await assertModule(orgId, "INVENTORY");
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+  if (!can.manageInventory(user)) redirect("/dashboard");
+
+  const partId = String(formData.get("partId") ?? "").trim();
+  const serialId = String(formData.get("serialId") ?? "").trim();
+  if (!partId || !serialId) redirect("/inventory?error=Item+is+required");
+  const unit = await serialInReach(user, orgId, partId, serialId);
+  if (!unit) redirect(`/inventory/${partId}?error=${encodeURIComponent("That serial number is no longer in stock.")}`);
+  await prisma
+    .$transaction((tx) =>
+      moveStock(tx, {
+        orgId, partId, change: -1, locationId: unit.locationId, userId: user.id,
+        serials: [unit.serial], source: { type: "ADJUSTMENT", id: partId }, reason: `Written off, serial number ${unit.serial}`,
+      }),
+    )
+    .catch((error) => {
+      if (error instanceof StockRefused) redirect(`/inventory/${partId}?error=${encodeURIComponent(error.message)}`);
+      throw error;
+    });
+  await writeSystemAuditEvent({
+    orgId, actorUserId: user.id, entityType: "Part", entityId: partId, action: "SERIAL_WRITTEN_OFF",
+    summary: `Serial number ${unit.serial} written off; one taken out of stock`,
+  });
+  revalidatePath(`/inventory/${partId}`);
+  revalidatePath("/inventory");
+  redirect(flash(`/inventory/${partId}`, `${unit.serial} written off`));
 }

@@ -49,6 +49,7 @@ type ClientOption = {
   email: string | null;
   organization: string | null;
   address: string | null;
+  wholesale?: boolean;
 };
 
 type LeadOption = {
@@ -59,7 +60,7 @@ type LeadOption = {
   interest: string | null;
 };
 
-type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
+type PartOption = { id: string; sku: string; name: string; unitCost: number | null; sellingPrice?: number | null; wholesalePrice?: number | null; wholesaleMinQty?: number | null; taxable?: boolean; taxRate?: number | null; qtyOnHand: number };
 
 type TaxRateOption = { id: string; name: string; code: string; rate: number; isDefault: boolean };
 

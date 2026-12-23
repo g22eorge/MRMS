@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { withSerials } from "@/lib/documents/line-serials";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createElement } from "react";
 
@@ -39,7 +40,7 @@ export async function renderSaleReceiptPdf(
         creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
         branch: { select: { name: true } },
         client: { select: { fullName: true, phone: true, organization: true, address: true, accountNumber: true } },
-        items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true }, orderBy: { createdAt: "asc" } },
+        items: { select: { id: true, description: true, quantity: true, unitPrice: true, lineTotal: true, serials: { select: { serial: true }, orderBy: { serial: "asc" } } }, orderBy: { createdAt: "asc" } },
       payments: { select: { id: true, amount: true, method: true, reference: true, receivedAt: true, createdBy: { select: { name: true } } }, orderBy: { receivedAt: "asc" } },
         // Who rang the sale up, for "Received by" when no payment names anyone.
         createdBy: { select: { name: true } },
@@ -69,8 +70,13 @@ export async function renderSaleReceiptPdf(
   const ReceiptDoc = ReceiptTemplateComponent(templateKey);
 
   try {
+    // The serial numbers sold print under the item, for the client's warranty.
+    const items = sale.items.map(({ serials, ...item }) => ({
+      ...item,
+      description: withSerials(item.description, serials.map((unit) => unit.serial)),
+    }));
     const element = createElement(ReceiptDoc as never, {
-      sale,
+      sale: { ...sale, items },
       branding,
       baseCurrency: org?.baseCurrency,
     });

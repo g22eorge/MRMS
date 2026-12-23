@@ -25,14 +25,18 @@ export default async function NewSupplierCreditPage({ searchParams }: { searchPa
       select: {
         id: true, billNumber: true, currency: true, grnId: true,
         supplier: { select: { id: true, name: true } },
-        grn: { select: { grnNumber: true, items: { orderBy: { createdAt: "asc" }, select: { id: true, description: true, quantity: true, unitCost: true, partId: true } } } },
+        grn: { select: { grnNumber: true, locationId: true, items: { orderBy: { createdAt: "asc" }, select: { id: true, description: true, quantity: true, unitCost: true, partId: true, part: { select: { trackSerials: true, purchaseUomFactor: true } } } } } },
       },
     });
     if (!bill) notFound();
     const returnable = bill.grnId ? await returnableByGrnItem(prisma, orgId, bill.grnId) : new Map<string, number>();
     const received = (bill.grn?.items ?? [])
       .filter((item) => item.partId && (returnable.get(item.id) ?? 0) > 0)
-      .map((item) => ({ id: item.id, description: item.description, unitCost: item.unitCost, left: returnable.get(item.id) ?? 0 }));
+      .map((item) => ({ id: item.id, description: item.description, unitCost: item.unitCost, left: returnable.get(item.id) ?? 0,
+        serials: item.part?.trackSerials && item.partId
+          ? { partId: item.partId, locationId: bill.grn?.locationId ?? null, unitsEach: item.part.purchaseUomFactor && item.part.purchaseUomFactor > 0 ? item.part.purchaseUomFactor : 1 }
+          : null,
+      }));
     return (
       <div className="space-y-4">
         <RecordActionBar backHref={`/inventory/supplier-bills/${shortId(bill.id)}`} title={`Credit note on ${bill.billNumber}`} />

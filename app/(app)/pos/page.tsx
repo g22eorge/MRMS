@@ -44,8 +44,9 @@ import { plainCode } from "@/lib/ui/plain-words";
 import { DocListToolbar, sortChoice } from "@/app/(app)/documents/invoices/DocListToolbar";
 
 import { flash } from "@/lib/flash";
+import { createSaleAction } from "./new-sale";
 import { icontains } from "@/lib/db/search";
-import { moveStock } from "@/lib/inventory/stock";
+import { deleteOpenSale } from "@/lib/pos/sale-lines";
 import { branchForNewRecord, branchLimit, branchWhere } from "@/lib/branches/scope";
 import { docNo } from "@/lib/document-number-display";
 import { readFailed } from "@/lib/read-failed";
@@ -53,14 +54,6 @@ function saleStatusTone(status: string): BadgeTone {
   if (status === "PAID") return "success";
   if (status === "VOID") return "danger";
   return "warning";
-}
-
-async function nextSaleNumber(db: ReturnType<typeof orgDb>, orgId: string) {
-  return nextUniversalNumber(orgId, "SAL", {
-    // Whole business on purpose: sale numbers are unique across branches.
-    taken: async (candidate) =>
-      Boolean(await db.sale.findFirst({ where: { saleNumber: candidate }, select: { id: true } })),
-  });
 }
 
 const SEGMENTS = ["all", "today", "month", "open"] as const;
@@ -137,64 +130,6 @@ export default async function PosPage({
   const { today: kpiTodayTotal, month: kpiMonthTotal, monthCount: kpiMonthCount, average: kpiAvgSale } = posSalesTotals(monthSales, { todayStart, monthStart }, currency);
   const receivedToday = kpiTodayCollections.products ?? 0;
 
-  async function createSaleAction(_formData: FormData) {
-    "use server";
-    const { user: _u2, orgId: _orgId2, org } = await requireOrgSession();
-    await assertModule(_orgId2, "POS");
-    assertOrgCanMutate({ access: org.access, userRole: _u2.role, userAccessMode: _u2.accessMode, kind: "GENERAL" });
-    const db = orgDb(_orgId2);
-    if (!canOpenPage("/pos", _u2)) redirect("/dashboard");
-
-    // Double-submit guard: a double-tap on "New Sale" would open two empty tills.
-    // Reuse the just-created empty draft (nothing is lost — it has no items yet).
-    const recentEmpty = await findRecentDuplicate(db.sale, {
-      createdById: _u2.id,
-      status: "OPEN",
-      totalAmount: 0,
-    });
-    if (recentEmpty) redirect(`/pos/${recentEmpty.id}`);
-
-    const saleLimit = await checkPlanLimit(_orgId2, "salesPerMonth");
-    if (!saleLimit.allowed) redirect("/pos?error=" + encodeURIComponent(saleLimit.reason));
-
-    const saleNumber = await nextSaleNumber(db, _orgId2);
-    // Seed VAT intent from the org default so a sale only charges VAT when the
-    // org has opted in (Settings -> Branding -> VAT). Cashiers can still flip it
-    // per-sale on the sale page.
-    const branding = await getDocumentBrandingSettings(_orgId2);
-    // Currency is set from the org: the till rejects non-base sales, so the
-    // schema default would strand non-UGX orgs as unpayable.
-    // Sale numbers allocate read-max-then-create: retry on collision instead
-    // of 500ing on concurrent taps.
-    // A sale belongs to the branch of whoever opens it (ADR-012).
-    const branchId = await branchForNewRecord(db, _orgId2, _u2);
-    let sale: { id: string } | null = null;
-    for (let attempt = 0; attempt < 3 && !sale; attempt += 1) {
-      const numbered = attempt === 0 ? saleNumber : await nextSaleNumber(db, _orgId2);
-      try {
-        sale = await db.sale.create({
-          data: {
-            orgId: _orgId2,
-            branchId,
-            saleNumber: numbered,
-            status: "OPEN",
-            currency: org.baseCurrency,
-            taxApplicable: branding.vatDefaultApplicable,
-            createdById: _u2.id,
-          },
-          select: { id: true },
-        });
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && attempt < 2) continue;
-        throw error;
-      }
-    }
-    if (!sale) redirect("/pos?error=" + encodeURIComponent("Could not number the new sale. Please try again."));
-
-    revalidatePath("/pos");
-    redirect(flash(`/pos/${sale.id}`, "Sale created"));
-  }
-
   async function deleteSaleAction(formData: FormData) {
     "use server";
     const { user: _u3, orgId: _orgId3, org } = await requireOrgSession();
@@ -211,32 +146,21 @@ export default async function PosPage({
       select: {
         id: true,
         status: true,
+        creditAt: true,
         invoicedAt: true,
-        items: { select: { partId: true, quantity: true, description: true, saleUomFactor: true } },
         payments: { select: { id: true }, take: 1 },
         creditNotes: { select: { id: true }, take: 1 },
         refunds: { select: { id: true }, take: 1 },
       },
     });
     if (!sale) return;
-    if (sale.status !== "OPEN" || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
+    if (sale.status !== "OPEN" || sale.creditAt || sale.invoicedAt || sale.payments.length || sale.creditNotes.length || sale.refunds.length) {
       // Same reasoning as the sale detail page: deleting an invoiced or paid
       // sale would erase the record of that money.
-      redirect(`/pos?error=${encodeURIComponent("This sale has already been invoiced, paid or returned, so it can't be deleted. A manager can void it from the sale's menu instead.")}`);
+      redirect(`/pos?error=${encodeURIComponent("This sale has already been invoiced, paid, returned or sold on credit, so it can't be deleted. A manager can void it from the sale's menu instead.")}`);
     }
 
-    await prisma.$transaction(async (tx) => {
-      for (const item of sale.items) {
-        if (!item.partId) continue;
-        const part = await tx.part.findFirst({ where: { id: item.partId, orgId: _orgId3 }, select: { id: true, qtyOnHand: true } });
-        if (!part) continue;
-        const baseQty = Math.abs(item.quantity) * (item.saleUomFactor ?? 1);
-        if (baseQty <= 0) continue;
-        // No saleId: the sale row is deleted just below.
-        await moveStock(tx, { orgId: _orgId3, partId: part.id, change: baseQty, reason: `POS sale deleted (${item.description})`, userId: _u3.id });
-      }
-      await tx.sale.deleteMany({ where: { id: sale.id, orgId: _orgId3 } });
-    });
+    await prisma.$transaction((tx) => deleteOpenSale(tx, { orgId: _orgId3, userId: _u3.id, saleId: sale.id, baseCurrency: org.baseCurrency }));
 
     revalidatePath("/pos");
   }
@@ -251,6 +175,7 @@ export default async function PosPage({
     paidAmount: number;
     exchangeRateToBase: number | null;
     creditNotes: Array<{ totalAmount: number; currency: string; exchangeRateToBase: number | null }>;
+    creditAt: Date | null;
     invoicedAt: Date | null;
     createdAt: Date;
     createdBy: { id: string; name: string } | null;
@@ -275,6 +200,7 @@ export default async function PosPage({
       paidAmount: true,
       exchangeRateToBase: true,
       creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+      creditAt: true,
       invoicedAt: true,
       createdAt: true,
       createdBy: { select: { id: true, name: true } },
@@ -308,6 +234,7 @@ export default async function PosPage({
     return (
       user.role === "ADMIN" &&
       s.status === "OPEN" &&
+      !s.creditAt &&
       !s.invoicedAt &&
       s._count.payments === 0 &&
       s._count.creditNotes === 0 &&
@@ -317,7 +244,7 @@ export default async function PosPage({
 
   const tabLabel: Record<Segment, string> = { all: "All", today: "Today", month: "This month", open: "Open" };
   const segmentCounts: Record<Segment, number> = { all: segCountAll, today: segCountToday, month: segCountMonth, open: segCountOpen };
-  const statusLabel = (status: string) => plainCode(status);
+  const statusLabel = (s: (typeof sales)[number]) => (s.creditAt && s.status !== "PAID" && s.status !== "VOID" && s.status !== "RETURNED" ? "On credit" : plainCode(s.status));
 
   // One quiet menu per row, used by the desktop table and the phone card.
   const renderSaleActions = (s: (typeof sales)[number]) => (
@@ -482,7 +409,7 @@ export default async function PosPage({
                   {balance > 0 && s.status !== "VOID" ? (
                     <span className="text-[0.75rem] font-semibold text-amber-600 dark:text-amber-400">{formatMoney(balance, cur)} to pay</span>
                   ) : (
-                    <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge>
+                    <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s)}</StatusBadge>
                   )}
                 </div>
                 {/* Actions stay reachable on a phone, behind one quiet menu. */}
@@ -554,7 +481,7 @@ export default async function PosPage({
                 : <span className="text-[0.75rem] text-[var(--ink-muted)]/40">—</span>;
             },
           },
-          { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s.status)}</StatusBadge> },
+          { key: "status", header: "Status", cell: (s) => <StatusBadge tone={saleStatusTone(s.status)}>{statusLabel(s)}</StatusBadge> },
         ]}
         actions={renderSaleActions}
       />

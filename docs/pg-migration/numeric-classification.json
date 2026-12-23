@@ -1129,6 +1129,24 @@
       "class": "money",
       "targetType": "Decimal",
       "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Part",
+      "field": "wholesalePrice",
+      "column": "wholesalePrice",
+      "optional": true,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
+    },
+    {
+      "model": "Client",
+      "field": "creditLimit",
+      "column": "creditLimit",
+      "optional": true,
+      "class": "money",
+      "targetType": "Decimal",
+      "native": "@db.Decimal(18, 2)"
     }
   ]
 }

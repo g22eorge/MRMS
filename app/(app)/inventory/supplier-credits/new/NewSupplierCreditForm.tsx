@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { LineItemsPanel, lineItemInputClass } from "@/components/forms";
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { DataTable } from "@/components/ui/DataTable";
 import { useLineItemsState } from "@/hooks/useLineItemsState";
 import { SUPPORTED_CURRENCIES, formatMoney } from "@/lib/currency";
@@ -12,8 +13,12 @@ import { eatDateKey } from "@/lib/date-eat";
 
 import { createSupplierCreditAction } from "../actions";
 
-type LineData = { description: string; quantity: number; unitCost: number; grnItemId: string };
-type Received = { id: string; description: string; unitCost: number; left: number };
+type LineData = { description: string; quantity: number; unitCost: number; grnItemId: string; serials: string[] };
+type Received = {
+  id: string; description: string; unitCost: number; left: number;
+  /** For an item that keeps serial numbers: where to choose them from. */
+  serials: { partId: string; locationId: string | null; unitsEach: number } | null;
+};
 
 export function NewSupplierCreditForm({
   bill,
@@ -33,9 +38,13 @@ export function NewSupplierCreditForm({
   const [error, setError] = useState<string | null>(null);
   const [currency, setCurrency] = useState(bill?.currency ?? baseCurrency);
   const { lines, addLine, removeLine, updateLine, appendToFormData } = useLineItemsState<LineData>(
-    () => ({ description: "", quantity: 1, unitCost: 0, grnItemId: "" }),
+    () => ({ description: "", quantity: 1, unitCost: 0, grnItemId: "", serials: [] }),
   );
   const received = new Map((bill?.received ?? []).map((item) => [item.id, item]));
+  const goingBack = lines.flatMap((line) => {
+    const from = received.get(line.grnItemId)?.serials;
+    return from ? [{ line, from }] : [];
+  });
   const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
 
   const label = "block text-[0.75rem] font-medium text-[var(--ink-muted)]";
@@ -46,7 +55,7 @@ export function NewSupplierCreditForm({
     e.preventDefault();
     setError(null);
     const fd = new FormData(e.currentTarget);
-    appendToFormData(fd, "items", ({ description, quantity, unitCost, grnItemId }) => ({ description, quantity, unitCost, grnItemId: grnItemId || null }));
+    appendToFormData(fd, "items", ({ description, quantity, unitCost, grnItemId, serials }) => ({ description, quantity, unitCost, grnItemId: grnItemId || null, serials }));
     startTransition(async () => {
       const result = await createSupplierCreditAction(fd);
       if (result.error || !result.id) {
@@ -132,8 +141,8 @@ export function NewSupplierCreditForm({
                       onChange={(e) => {
                         const item = received.get(e.target.value);
                         updateLine(line.key, item
-                          ? { grnItemId: item.id, description: line.description || item.description, unitCost: line.unitCost || item.unitCost, quantity: Math.min(line.quantity, item.left) }
-                          : { grnItemId: "" });
+                          ? { grnItemId: item.id, description: line.description || item.description, unitCost: line.unitCost || item.unitCost, quantity: Math.min(line.quantity, item.left), serials: [] }
+                          : { grnItemId: "", serials: [] });
                       }}
                       className={lineItemInputClass}
                     >
@@ -192,6 +201,20 @@ export function NewSupplierCreditForm({
             </tr>
           }
         />
+        {goingBack.length ? (
+          <div className="grid gap-4 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+            {goingBack.map(({ line, from }) => (
+              <SerialsBox
+                key={`${line.key}-${line.grnItemId}`}
+                units={line.quantity * from.unitsEach}
+                from={from}
+                label={`Serial numbers, ${line.description}`}
+                onChange={(serials) => updateLine(line.key, { serials })}
+                inputClass={lineItemInputClass}
+              />
+            ))}
+          </div>
+        ) : null}
       </LineItemsPanel>
 
       {error ? (

@@ -86,7 +86,7 @@ export default async function PurchaseOrderDetailPage({
         orderBy: { receivedAt: "desc" },
       },
       items: {
-        include: { part: { select: { id: true, name: true, sku: true } } },
+        include: { part: { select: { id: true, name: true, sku: true, trackSerials: true, purchaseUomFactor: true } } },
         orderBy: { createdAt: "asc" },
       },
       purchaseRequests: {
@@ -333,6 +333,8 @@ export default async function PurchaseOrderDetailPage({
                   description: item.description,
                   qtyOrdered: item.qtyOrdered,
                   qtyReceived: item.qtyReceived,
+                  trackSerials: item.part?.trackSerials ?? false,
+                  unitsEach: item.part?.purchaseUomFactor && item.part.purchaseUomFactor > 0 ? item.part.purchaseUomFactor : 1,
                 }))}
               />
             </div>

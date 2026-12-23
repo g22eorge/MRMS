@@ -56,7 +56,7 @@ describe("every advertised limit has a reader", () => {
     ["app/(app)/inventory/suppliers/actions.ts", '"suppliers"'],
     ["app/(app)/inventory/purchase-orders/actions.ts", '"purchaseOrdersPerMonth"'],
     ["app/(app)/inventory/purchase-requests/actions.ts", '"purchaseOrdersPerMonth"'],
-    ["app/(app)/pos/page.tsx", '"salesPerMonth"'],
+    ["app/(app)/pos/new-sale.ts", '"salesPerMonth"'],
     ["lib/repairs/request.ts", '"repairRequestsPerMonth"'],
     ["app/(app)/settings/users/page.tsx", '"inviteLinks"'],
     ["app/(app)/settings/branding/page.tsx", '"customBranding"'],

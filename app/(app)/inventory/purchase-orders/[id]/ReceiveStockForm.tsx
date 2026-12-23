@@ -1,10 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { DataTable } from "@/components/ui/DataTable";
 import { receiveStockAction } from "../actions";
 
-type Item = { id: string; description: string; qtyOrdered: number; qtyReceived: number };
+type Item = {
+  id: string; description: string; qtyOrdered: number; qtyReceived: number;
+  trackSerials?: boolean;
+  /** Stock units in one of what is ordered: 12 for a box of 12. */
+  unitsEach?: number;
+};
 type Location = { id: string; name: string; code: string | null };
 
 export function ReceiveStockForm({ poId, items, locations }: { poId: string; items: Item[]; locations: Location[] }) {
@@ -18,6 +24,10 @@ export function ReceiveStockForm({ poId, items, locations }: { poId: string; ite
     Object.fromEntries(items.map((i) => [i.id, i.qtyOrdered])),
   );
 
+  const [serials, setSerials] = useState<Record<string, string[]>>({});
+  const arriving = (item: Item) => Math.max(0, (quantities[item.id] ?? item.qtyOrdered) - item.qtyReceived) * (item.unitsEach ?? 1);
+  const withSerials = items.filter((item) => item.trackSerials && arriving(item) > 0);
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
@@ -28,10 +38,12 @@ export function ReceiveStockForm({ poId, items, locations }: { poId: string; ite
     for (const [id, qty] of Object.entries(quantities)) {
       fd.set(`qtyReceived_${id}`, String(qty));
     }
+    for (const item of withSerials) fd.set(`serials_${item.id}`, (serials[item.id] ?? []).join("\n"));
     startTransition(async () => {
       const result = await receiveStockAction(fd);
       if (result.error) { setError(result.error); return; }
       setSaved(true);
+      setSerials({});
     });
   }
 
@@ -124,6 +136,21 @@ export function ReceiveStockForm({ poId, items, locations }: { poId: string; ite
             )}
           />
         </div>
+
+        {withSerials.length ? (
+          <div className="grid gap-4 border-t border-[var(--line)] p-4 sm:grid-cols-2">
+            {withSerials.map((item) => (
+              <SerialsBox
+                key={`${item.id}-${item.qtyReceived}`}
+                units={arriving(item)}
+                label={`Serial numbers, ${item.description}`}
+                value={serials[item.id]}
+                onChange={(next) => setSerials((prev) => ({ ...prev, [item.id]: next }))}
+                inputClass="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15"
+              />
+            ))}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] px-4 py-3">
           <button

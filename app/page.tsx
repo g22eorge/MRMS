@@ -258,12 +258,19 @@ const SHORT_TRADE_NAME: Record<string, string> = {
   furniture: "Furniture and upholstery",
   signs: "Signs and billboards",
   clearing: "Clearing and forwarding",
+  retail: "Retail shops",
+  wholesale: "Wholesalers and distributors",
 };
 const REPAIR_FLOW = ["Received", "Diagnosing", "Awaiting approval", "In repair", "Ready for pickup", "Collected"];
+/** A trade that sells goods has no job stages; this is the path its goods take. */
+const SHOP_FLOW: Record<string, string[]> = {
+  retail: ["Scan", "Sell", "Print the receipt", "Restock"],
+  wholesale: ["Order", "Invoice", "Deliver", "Collect what is owed"],
+};
 const shownTrades = (live: readonly { key: string }[]) => TRADE_TEMPLATES.filter((t) => !t.custom && SHORT_TRADE_NAME[t.key] && (t.key === "repair" || live.some((l) => l.key === t.key))).map((t) => ({
   key: t.key,
   name: SHORT_TRADE_NAME[t.key],
-  flow: t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW,
+  flow: SHOP_FLOW[t.key] ?? (t.stages ? t.stages.map((st) => st.label) : REPAIR_FLOW),
 }));
 
 /**
@@ -287,7 +294,7 @@ const TRADE_EXAMPLES: Record<string, { title: string; facts: ReadonlyArray<reado
 function tradeInDepth(live: readonly { key: string }[]) {
   const pick =
     ["garage", "tailoring"].map((k) => live.find((l) => l.key === k)).find(Boolean) ??
-    live.find((l) => l.key !== "repair");
+    live.find((l) => l.key !== "repair" && !SHOP_FLOW[l.key]);
   const template = pick ? TRADE_TEMPLATES.find((t) => t.key === pick.key && t.stages) : undefined;
   if (!template?.stages) return null;
   const example = TRADE_EXAMPLES[template.key];

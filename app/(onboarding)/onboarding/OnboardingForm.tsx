@@ -195,7 +195,7 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-[var(--ink)]">What does your business do?</legend>
               <p className="text-xs text-[var(--ink-muted)]">
-                This sets the steps each job goes through. It stays with your business.
+                This sets up your screens. It stays with your business.
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {trades.map((t) => {

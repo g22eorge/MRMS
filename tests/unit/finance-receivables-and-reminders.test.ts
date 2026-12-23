@@ -57,7 +57,9 @@ describe("receivables and overdue SQL", () => {
     expect(src).toContain(`WHERE i."orgId" = \${orgId} AND i."status" = 'ISSUED'\n`);
     expect(src).not.toContain(`i."status" NOT IN ('VOID', 'DRAFT')`);
     expect(src).toContain(`s."status" NOT IN ('VOID', 'RETURNED')`);
-    expect(src).toContain(`AND EXISTS (SELECT 1 FROM "Payment" p WHERE p."saleId" = s.id AND p."kind" NOT IN ('REFUND', 'ADJUSTMENT'))`);
+    expect(src).toContain(`OR EXISTS (SELECT 1 FROM "Payment" p WHERE p."saleId" = s.id AND p."kind" NOT IN ('REFUND', 'ADJUSTMENT'))`);
+    // Or once it was let go on the client's credit (ADR-015).
+    expect(src).toContain(`AND (s."creditAt" IS NOT NULL`);
   });
 
   it("takes the org's base currency", () => {

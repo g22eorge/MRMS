@@ -2,7 +2,7 @@
 
 This file is the operating guide for AI agents and developers working in this repo. It describes the current system, the desired production behavior, and the checks to run when troubleshooting reliability, security, tenant isolation, and performance.
 
-Last updated: 2026-12-02 (agent skills: both plugins installed, SuperMatt preferred; unused models dropped; orgId required on business tables).
+Last updated: 2026-12-23 (barcodes, serial numbers, sizes, wholesale prices, credit limits, shop trades: ADR-015).
 
 ## Current System State
 
@@ -195,7 +195,7 @@ needs no connection at all.
 
 Important files:
 
-- `prisma/schema.prisma`: source of model truth. 115 models, 69 enums.
+- `prisma/schema.prisma`: source of model truth. 127 models, 72 enums.
 - `prisma/migrations/0_init`: the Postgres baseline. The 48 SQLite migrations are
   archived in `prisma/migrations-sqlite-archive/` and are **not** applied — they
   contain `PRAGMA` statements and cannot be replayed.
@@ -211,7 +211,7 @@ Important files:
 
 ### Money is `Decimal` in the database and `number` in the application
 
-102 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
+120 columns are `numeric` (money `(18,2)`, rates `(12,6)`, UoM factors `(18,6)`,
 quantities `(18,3)`). Two Prisma extensions in `lib/prisma.ts` convert them to
 `number` at the boundary: a `result` extension for model reads — which changes
 the *declared type* as well as the value — and a `query` extension for
@@ -590,7 +590,7 @@ Which skill for which job:
 | New behaviour or a fix that needs a test | `tdd` |
 | Before asking to push `main` | `code-review` |
 
-Work one area at a time. The schema has 115 models across jobs, documents,
+Work one area at a time. The schema has 127 models across jobs, documents,
 finance, inventory and messaging, and a whole-codebase pass produces shallow
 findings.
 
@@ -613,6 +613,16 @@ Be extra careful around:
   `/api/cron/books` posts each day's cost of goods sold from
   `loadCostOfGoodsEvents`. A new path that writes one of those records must
   book it the same way.
+- Stock and prices at the till (ADR-015): stock moves only through `moveStock`
+  (`lib/inventory/stock.ts`), which keeps an item's serial numbers in step.
+  The price a line may be sold at comes from `lib/inventory/item-price.ts`
+  (wholesale client, or the item's wholesale quantity). A till sells from its
+  branch's own location; invoices take from the default one. A new way to let
+  a client owe money must ask `overCreditLimit`
+  (`lib/commercial/credit-limit.ts`); job completion and recurring invoices
+  deliberately do not.
+- Shop trades (`shop: true` in `lib/trades/templates.ts`) start without JOBS;
+  their dashboard cards come from `lib/trades/shop-today.ts`.
 - Expenses (`lib/finance/expense-books.ts`): from the same day an unpaid
   expense is booked as owed (`expense-owed:<id>`) and its payments clear 2000.
   VAT goes to 2100 and the 6% withheld to 2210. Profit, cash and the VAT

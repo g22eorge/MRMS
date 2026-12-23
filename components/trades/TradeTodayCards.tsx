@@ -52,7 +52,14 @@ export function TradeTodayCards({ cards, actions }: { cards: TodayCardResult[]; 
             >
               <p className="text-[0.75rem] font-semibold text-[var(--ink-muted)]">{card.title}</p>
               <p className={`mt-1 text-[1.5rem] font-bold leading-none tabular-nums ${card.count > 0 ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"}`}>{card.count}</p>
-              {card.jobs.length > 0 ? (
+              {card.links?.length ? (
+                <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[0.75rem]">
+                  {card.links.map((link) => (
+                    <Link key={link.href + link.label} href={link.href} className="font-semibold text-[var(--accent)] hover:underline [overflow-wrap:anywhere]">{link.label}</Link>
+                  ))}
+                  {card.count > card.links.length ? <span className="text-[var(--ink-muted)]">and {card.count - card.links.length} more</span> : null}
+                </p>
+              ) : card.jobs.length > 0 ? (
                 <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[0.75rem]">
                   {card.jobs.map((j) => (
                     <Link key={j.id} href={`/jobs/${linkRef(j.jobNumber, j.id)}`} className="font-semibold text-[var(--accent)] hover:underline">

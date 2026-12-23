@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 
 import { ensureInvoiceFromQuotation } from "@/lib/commercial/document-workflow";
+import { quotationOverCredit } from "@/lib/commercial/quotation-credit";
 import { normalizeCurrency } from "@/lib/currency";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -60,6 +61,11 @@ export async function POST(req: NextRequest) {
   const failed: string[] = [];
   for (const quotationId of ids) {
     try {
+      // One that needs an administrator's yes is converted on its own page.
+      if (await quotationOverCredit({ orgId, quotationId, baseCurrency: currency })) {
+        failed.push(quotationId);
+        continue;
+      }
       const invoice = await prisma.$transaction((tx) =>
         ensureInvoiceFromQuotation(tx, { orgId, quotationId, currency, actorId: user.id }),
       );

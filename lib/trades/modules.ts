@@ -27,6 +27,12 @@ const EXTRA: Record<string, readonly OrgModule[]> = {
   custom: [],
 };
 
+/** What a trade that sells goods and takes no jobs starts with. */
+const SHOP: Record<string, readonly OrgModule[]> = {
+  retail: ["POS", "INVENTORY", "PURCHASE_ORDERS", "INVOICING", "REPORTS"],
+  wholesale: ["POS", "INVENTORY", "PURCHASE_ORDERS", "INVOICING", "SALES", "REPORTS"],
+};
+
 /** Modules that do not fit a trade: never offered to it, at sign up or in Settings. */
 const NOT_OFFERED: Record<string, readonly OrgModule[]> = {
   clearing: ["POS"],
@@ -37,6 +43,7 @@ const isRepair = (tradeKey?: string | null) => !tradeKey || tradeKey === DEFAULT
 /** The modules ticked at sign up once a trade is picked. */
 export function signUpModulesFor(tradeKey?: string | null): OrgModule[] {
   if (isRepair(tradeKey)) return [...REPAIR_SIGN_UP];
+  if (SHOP[tradeKey!]) return [...SHOP[tradeKey!]];
   return [...BASE, ...(EXTRA[tradeKey!] ?? [])];
 }
 

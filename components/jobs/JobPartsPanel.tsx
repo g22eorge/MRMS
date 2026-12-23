@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { SerialsBox } from "@/components/inventory/SerialsBox";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import {
   reserveJobPartAction,
@@ -28,6 +29,8 @@ export type JobPartLine = {
   status: string;
   reservedAt: Date | string | null;
   consumedAt: Date | string | null;
+  /** Each unit has a serial number, named as it is fitted. */
+  trackSerials?: boolean;
 };
 
 type Props = {
@@ -178,8 +181,9 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                 </p>
               </div>
               {!readOnly && (
-                <div className="flex shrink-0 gap-2">
+                <div className={line.trackSerials ? "flex w-full flex-wrap items-end gap-2 sm:w-auto sm:min-w-72 sm:flex-col sm:items-stretch" : "flex shrink-0 gap-2"}>
                   <form
+                    className={line.trackSerials ? "w-full space-y-2" : undefined}
                     action={(fd) => {
                       fd.set("jobId", jobId);
                       fd.set("reservationId", line.id);
@@ -187,6 +191,9 @@ export function JobPartsPanel({ jobId, locationId, locationName, parts, lines, r
                       run(consumeJobPartAction, fd);
                     }}
                   >
+                    {line.trackSerials ? (
+                      <SerialsBox name="serials" units={line.quantity} from={{ partId: line.partId, locationId }} inputClass={`${fieldClass} w-full`} />
+                    ) : null}
                     <SubmitButton size="sm" disabled={pending} pendingLabel="Saving…">
                       {w.mark}
                     </SubmitButton>

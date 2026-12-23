@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Modal, ModalHeader } from "@/components/ui/Modal";
 import { buttonClasses } from "@/components/ui/Button";
 
+import { CodeInput } from "@/components/inventory/CodeInput";
+import { ItemSellingFields } from "@/components/inventory/ItemSellingFields";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 const input =
   "w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none transition placeholder:text-[var(--ink-muted)]/50 focus:border-[var(--accent)]/50 focus:ring-2 focus:ring-[var(--accent)]/15";
@@ -65,6 +67,10 @@ export function NewProductModal({
             <label htmlFor="np-name" className={label}>Name</label>
             <input id="np-name" name="name" required autoFocus className={input} />
           </div>
+          <div className="mt-3">
+            <label htmlFor="np-barcode" className={label}>Barcode</label>
+            <CodeInput id="np-barcode" name="barcode" className={input} />
+          </div>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
@@ -86,8 +92,9 @@ export function NewProductModal({
           </div>
 
           <details className="mt-3 rounded-lg border border-[var(--line)]">
-            <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: maker, category, tax, description</summary>
+            <summary className="cursor-pointer px-3 py-2 text-[0.8125rem] font-semibold text-[var(--ink)]">More: wholesale, packs, serial numbers, maker, tax</summary>
             <div className="space-y-3 border-t border-[var(--line)] p-3">
+              <ItemSellingFields idPrefix="np" currency={currency} labelClass={label} inputClass={input} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="np-maker" className={label}>Maker</label>

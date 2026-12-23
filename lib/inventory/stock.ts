@@ -1,7 +1,8 @@
-import type { StockSourceType, StockTransactionType } from "@prisma/client";
+import type { ItemSerialStatus, StockSourceType, StockTransactionType } from "@prisma/client";
 
 import type { TxClient } from "@/lib/prisma";
 import { ensureDefaultStockLocation } from "@/lib/inventory/locations";
+import { cleanSerial, SerialRefused, serialsIn, serialsOut, type SerialLink, type SerialRefusal } from "@/lib/inventory/serials";
 
 /**
  * Stock on hand (issue #18, ADR-008). The only writer of a part's total
@@ -13,12 +14,13 @@ import { ensureDefaultStockLocation } from "@/lib/inventory/locations";
  * - happens at a location (the organisation's default when none is named),
  *   keeping a part's location rows adding up to its total;
  * - never takes stock below zero, at the location or in total;
- * - writes one ledger row: IN and OUT carry the quantity, ADJUST the signed change.
+ * - writes one ledger row: IN and OUT carry the quantity, ADJUST the signed change;
+ * - moves the serial numbers with the units, for an item that keeps them (ADR-015).
  *
  * Quantities are in the part's base units.
  */
 
-export type StockRefusal = "PART_NOT_FOUND" | "LOCATION_NOT_FOUND" | "INVALID_QUANTITY" | "INSUFFICIENT_STOCK";
+export type StockRefusal = "PART_NOT_FOUND" | "LOCATION_NOT_FOUND" | "INVALID_QUANTITY" | "INSUFFICIENT_STOCK" | SerialRefusal;
 
 /**
  * Thrown by `moveStock`. `message` is fit to show to staff. Let it leave the
@@ -61,7 +63,20 @@ export type StockMove = {
    * again (finding 50).
    */
   reversedReceiptCost?: number | null;
+  /** The units that move, for an item that keeps serial numbers. */
+  serials?: string[];
+  /** The line or transfer that took the units out, kept on each serial. */
+  serialLink?: Pick<SerialLink, "saleItemId" | "invoiceLineId" | "transferId">;
 };
+
+/** Where a unit has gone, from what took it. */
+function serialStatusFor(move: StockMove): ItemSerialStatus {
+  if (move.serialLink?.transferId || move.source?.type === "TRANSFER") return "IN_TRANSIT";
+  if (move.saleId || move.serialLink?.saleItemId || move.serialLink?.invoiceLineId) return "SOLD";
+  if (move.jobId) return "USED";
+  if (move.source?.type === "SUPPLIER_RETURN" || move.source?.type === "GRN") return "SUPPLIER_RETURN";
+  return "WRITTEN_OFF";
+}
 
 export type StockMoved = { partName: string; locationId: string; before: number; after: number };
 
@@ -72,7 +87,7 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
   }
   const part = await tx.part.findFirst({
     where: { id: partId, orgId },
-    select: { id: true, name: true, qtyOnHand: true, unitCost: true },
+    select: { id: true, name: true, qtyOnHand: true, unitCost: true, trackSerials: true },
   });
   if (!part) throw new StockRefused("That item is not in your inventory.", "PART_NOT_FOUND");
 
@@ -133,6 +148,28 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
     });
   }
 
+  const serials = part.trackSerials ? [...new Set((move.serials ?? []).map(cleanSerial).filter(Boolean))] : [];
+  if (part.trackSerials) {
+    const at = { orgId, partId, partName: part.name, locationId };
+    try {
+      if (change > 0) {
+        await serialsIn(tx, at, { units: change, serials, grnId: move.source?.type === "GRN" ? move.source.id : null, userId: move.userId });
+      } else {
+        const here = await tx.partLocationStock.findFirst({ where: { orgId, partId, locationId }, select: { qtyOnHand: true } });
+        await serialsOut(tx, at, {
+          units: -change,
+          left: here?.qtyOnHand ?? 0,
+          serials,
+          status: serialStatusFor(move),
+          link: { ...move.serialLink, jobId: move.jobId ?? null },
+        });
+      }
+    } catch (error) {
+      if (error instanceof SerialRefused) throw new StockRefused(error.message, error.code);
+      throw error;
+    }
+  }
+
   const kind: StockTransactionType = move.kind ?? (change > 0 ? "IN" : "OUT");
   await tx.partStockTransaction.create({
     data: {
@@ -153,6 +190,7 @@ export async function moveStock(tx: TxClient, move: StockMove): Promise<StockMov
       jobId: move.jobId ?? null,
       saleId: move.saleId ?? null,
       createdById: move.userId ?? null,
+      serials,
     },
   });
   return { partName: part.name, locationId, before: part.qtyOnHand, after: part.qtyOnHand + change };

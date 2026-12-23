@@ -32,6 +32,8 @@ export type TodayCardResult = {
   count: number;
   /** Up to three job numbers to name on the card. */
   jobs: { id: string; jobNumber: string }[];
+  /** For a shop's cards: up to three things to open, in place of jobs. */
+  links?: { href: string; label: string }[];
 };
 
 const DAY = 86_400_000;
@@ -111,6 +113,9 @@ export function todayCardCounts(input: {
         });
         break;
       }
+      // A shop's cards are counted by lib/trades/shop-today.
+      default:
+        break;
     }
     return { title: card.title, count: hits.length, jobs: hits.slice(0, 3).map((h) => ({ id: h.id, jobNumber: h.jobNumber })) };
   });

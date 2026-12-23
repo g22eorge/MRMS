@@ -24,6 +24,8 @@ type CommercialLineItemsEditorProps = {
   /** Offered when nothing in stock matches: where to record the purchase. */
   purchaseHref?: string | null;
   onOpenPurchase?: () => void;
+  /** The lowest price a line may have, where it is not simply the item's price. */
+  lowestPriceFor?: (item: LineWithKey<CommercialLineItemData>) => number | null;
   minLines?: number;
   className?: string;
 };
@@ -41,6 +43,7 @@ export function CommercialLineItemsEditor({
   askService = false,
   purchaseHref,
   onOpenPurchase,
+  lowestPriceFor,
   minLines = 1,
   className,
 }: CommercialLineItemsEditorProps) {
@@ -294,7 +297,7 @@ export function CommercialLineItemsEditor({
         // A stocked product's selling price is the minimum for the line: it can
         // be negotiated up, never below. Mirrors the server rule so staff see it
         // before submitting. Custom lines (no partId) have no floor.
-        const floor = item.partId ? parts.find((p) => p.id === item.partId)?.sellingPrice ?? null : null;
+        const floor = lowestPriceFor ? lowestPriceFor(item) : item.partId ? parts.find((p) => p.id === item.partId)?.sellingPrice ?? null : null;
         const below = floor != null && item.unitPrice < floor;
         return (
           <div>

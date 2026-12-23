@@ -1,0 +1,18 @@
+import { NextRequest, NextResponse } from "next/server";
+
+import { creditStanding } from "@/lib/commercial/credit-limit";
+import { requireOrgSession } from "@/lib/org-context";
+import { can } from "@/lib/permissions";
+
+/** What a client with a credit limit owes now, for the invoice form. */
+export async function GET(req: NextRequest) {
+  const { user, orgId, org } = await requireOrgSession();
+  if (!can.createInvoices(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const standing = await creditStanding({
+    orgId,
+    baseCurrency: org.baseCurrency,
+    clientId: req.nextUrl.searchParams.get("clientId"),
+    except: { invoiceId: req.nextUrl.searchParams.get("invoiceId") ?? undefined },
+  });
+  return NextResponse.json({ standing });
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import { parseSerials } from "@/lib/inventory/serials";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -142,7 +143,7 @@ export async function consumeJobPartAction(formData: FormData): Promise<ActionRe
   const name = await partName(orgId, { reservationId });
 
   try {
-    await consumeJobPart({ orgId, userId: user.id, reservationId });
+    await consumeJobPart({ orgId, userId: user.id, reservationId, serials: parseSerials(String(formData.get("serials") ?? "")) });
   } catch (error) {
     return { success: false, error: describe(error) };
   }

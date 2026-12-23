@@ -51,7 +51,7 @@ export default async function NewQuotationPage({
       where: { orgId },
       orderBy: { fullName: "asc" },
       take: 300,
-      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true },
+      select: { id: true, fullName: true, phone: true, email: true, organization: true, address: true, wholesale: true },
     }),
     prisma.lead.findMany({
       where: {
@@ -67,7 +67,7 @@ export default async function NewQuotationPage({
       where: { orgId, isActive: true },
       orderBy: [{ name: "asc" }],
       take: 500,
-      select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, taxable: true, taxRate: true, qtyOnHand: true },
+      select: { id: true, sku: true, name: true, unitCost: true, sellingPrice: true, wholesalePrice: true, wholesaleMinQty: true, taxable: true, taxRate: true, qtyOnHand: true },
     }),
     prisma.taxRate.findMany({
       where: { orgId, isActive: true, appliesToSales: true },

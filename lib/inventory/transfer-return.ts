@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { serialsComingBack } from "@/lib/inventory/serials";
 import { moveStock } from "@/lib/inventory/stock";
 
 /**
@@ -43,6 +44,7 @@ export async function returnDispatchedTransfer(input: {
         source: { type: "TRANSFER", id: transfer.id },
         reason: `Stock transfer ${transfer.transferNumber} returned to source`,
         userId,
+        serials: await serialsComingBack(tx, { orgId, partId: item.partId, units: quantity, from: { transferId: transfer.id } }),
       });
     }
     return transfer.transferNumber;
