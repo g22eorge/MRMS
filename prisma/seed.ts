@@ -20,10 +20,10 @@ import {
   Prisma,
   RepairPath,
   Role,
-  OutboundMessageChannel,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { SHARED_MESSAGE_TEMPLATES } from "@/lib/notifications/shared-templates";
 import { ensureDefaultAiKnowledge } from "@/lib/ai-knowledge";
 import { ensureMainBranch } from "@/lib/branches/scope";
 
@@ -63,120 +63,7 @@ function supportsCommsTemplates() {
 async function seedDefaultCommsTemplates() {
   if (!supportsCommsTemplates()) return;
 
-  const templates: Array<{
-    key: string;
-    channel: OutboundMessageChannel;
-    label: string;
-    subject?: string | null;
-    body: string;
-  }> = [
-    {
-      key: "REPAIR_REQUEST_CONFIRMATION",
-      channel: "WHATSAPP",
-      label: "Repair request confirmation",
-      body: [
-        "Hi {customerName}, thank you for your repair request {requestNumber}.",
-        "",
-        "We will contact you shortly about bringing the device in and how long the check will take.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "FRONT_DESK_APPROVED",
-      channel: "WHATSAPP",
-      label: "Repair request accepted",
-      body: [
-        "Hi {customerName}, we can take your repair request {requestNumber}.",
-        "{preferredDropoffDateLine}",
-        "",
-        "Bring the device in when it suits you.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "FRONT_DESK_REJECTED",
-      channel: "WHATSAPP",
-      label: "Repair request turned down",
-      body: [
-        "Hi {customerName}, we are not able to take your repair request {requestNumber} at the moment.",
-        "",
-        "Please contact us if you would like to know more.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "JOB_CREATED",
-      channel: "WHATSAPP",
-      label: "Job received",
-      body: [
-        "Hi {customerName}, we have your device. Its job number is {jobNumber}.",
-        "",
-        "We will message you as the repair moves on.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "JOB_COMPLETED",
-      channel: "WHATSAPP",
-      label: "Job completed",
-      body: [
-        "Hi {customerName}, an update on your repair, job {jobNumber}: {newStatusLabel}.",
-        "",
-        "Thank you for choosing us.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "JOB_STATUS_UPDATE",
-      channel: "WHATSAPP",
-      label: "Job status update (WhatsApp)",
-      body: [
-        "Hi {customerName}, an update on your repair, job {jobNumber}: {newStatusLabel}.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "JOB_STATUS_UPDATE",
-      channel: "EMAIL",
-      label: "Job status update (email)",
-      subject: "Your repair, job {jobNumber}: {newStatusLabel}",
-      body: [
-        "Hi {customerName},",
-        "",
-        "An update on your repair, job {jobNumber}: {newStatusLabel}.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "READY_FOR_PICKUP_NUDGE_1",
-      channel: "WHATSAPP",
-      label: "Ready for collection (reminder 1)",
-      body: [
-        "Hi {customerName}, a reminder that your device (job {jobNumber}) is ready for collection.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-    {
-      key: "READY_FOR_PICKUP_NUDGE_2",
-      channel: "WHATSAPP",
-      label: "Ready for collection (reminder 2)",
-      body: [
-        "Hi {customerName}, your device (job {jobNumber}) is still waiting for you to collect it.",
-        "",
-        "If you would like it delivered, reply and we will arrange it.",
-        "",
-        "{companyName}",
-      ].join("\n"),
-    },
-  ];
+  const templates = SHARED_MESSAGE_TEMPLATES;
 
   for (const t of templates) {
     const variables = [

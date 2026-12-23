@@ -24,6 +24,8 @@
 #   3. Repository variable STAGING_ENABLED = true. Until then nothing runs.
 #   Optional variables: STAGING_URL (default https://staging.duukar.com),
 #   STAGING_PLATFORM_ADMIN_EMAIL (who may open the platform console there).
+#   Optional secret: STAGING_RESEND_API_KEY, so staging sends email. Staging's
+#   database is its own, so mail goes only to the people entered there.
 
 name: Deploy staging
 
@@ -252,13 +254,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.actor }}
           TUNNEL_TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
+          # Optional. With it, staging sends email (client messages, sign-in
+          # mail); without it, staging sends none.
+          RESEND_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
           timeout: 90s
-          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,DEPLOY_PATH
+          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,RESEND_KEY,DEPLOY_PATH
           script: |
             set -e
             cd "$DEPLOY_PATH"
@@ -268,7 +273,14 @@ jobs:
               rand() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
               printf 'POSTGRES_PASSWORD=%s\nBETTER_AUTH_SECRET=%s\nCRON_SECRET=%s\n' "$(rand)" "$(rand)" "$(rand)" > secrets.env
             fi
-            { cat public.env secrets.env; printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"; } > .env
+            {
+              cat public.env secrets.env
+              printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"
+              if [ -n "$RESEND_KEY" ]; then
+                printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY"
+                printf 'RESEND_ALERTS_FROM=%s\n' 'Duukar Staging <alerts@app.eagleinfosolutions.com>'
+              fi
+            } > .env
             chmod 600 .env secrets.env
 
             DOCKER="sudo -n /usr/bin/docker"
@@ -277,6 +289,9 @@ jobs:
             echo "$GH_TOKEN" | $DOCKER login ghcr.io -u "$GH_USER" --password-stdin
             $STAGE pull postgres migrate app scheduler cloudflared
             $STAGE run --rm migrate
+            # The shared client message wording production holds (adds only
+            # what is missing).
+            $STAGE run --rm migrate bun scripts/staging-shared-templates.ts
 
             # Every trade is offered on staging, so each can be tried.
             $STAGE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
@@ -422,13 +437,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.actor }}
           TUNNEL_TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
+          # Optional. With it, staging sends email (client messages, sign-in
+          # mail); without it, staging sends none.
+          RESEND_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
           timeout: 90s
-          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,DEPLOY_PATH
+          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,RESEND_KEY,DEPLOY_PATH
           script: |
             set -e
             cd "$DEPLOY_PATH"
@@ -438,7 +456,14 @@ jobs:
               rand() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
               printf 'POSTGRES_PASSWORD=%s\nBETTER_AUTH_SECRET=%s\nCRON_SECRET=%s\n' "$(rand)" "$(rand)" "$(rand)" > secrets.env
             fi
-            { cat public.env secrets.env; printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"; } > .env
+            {
+              cat public.env secrets.env
+              printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"
+              if [ -n "$RESEND_KEY" ]; then
+                printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY"
+                printf 'RESEND_ALERTS_FROM=%s\n' 'Duukar Staging <alerts@app.eagleinfosolutions.com>'
+              fi
+            } > .env
             chmod 600 .env secrets.env
 
             DOCKER="sudo -n /usr/bin/docker"
@@ -447,6 +472,9 @@ jobs:
             echo "$GH_TOKEN" | $DOCKER login ghcr.io -u "$GH_USER" --password-stdin
             $STAGE pull postgres migrate app scheduler cloudflared
             $STAGE run --rm migrate
+            # The shared client message wording production holds (adds only
+            # what is missing).
+            $STAGE run --rm migrate bun scripts/staging-shared-templates.ts
 
             # Every trade is offered on staging, so each can be tried.
             $STAGE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
@@ -591,13 +619,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.actor }}
           TUNNEL_TOKEN: ${{ secrets.STAGING_TUNNEL_TOKEN }}
+          # Optional. With it, staging sends email (client messages, sign-in
+          # mail); without it, staging sends none.
+          RESEND_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
           timeout: 90s
-          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,DEPLOY_PATH
+          envs: GH_TOKEN,GH_USER,TUNNEL_TOKEN,RESEND_KEY,DEPLOY_PATH
           script: |
             set -e
             cd "$DEPLOY_PATH"
@@ -607,7 +638,14 @@ jobs:
               rand() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
               printf 'POSTGRES_PASSWORD=%s\nBETTER_AUTH_SECRET=%s\nCRON_SECRET=%s\n' "$(rand)" "$(rand)" "$(rand)" > secrets.env
             fi
-            { cat public.env secrets.env; printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"; } > .env
+            {
+              cat public.env secrets.env
+              printf 'STAGING_TUNNEL_TOKEN=%s\n' "$TUNNEL_TOKEN"
+              if [ -n "$RESEND_KEY" ]; then
+                printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY"
+                printf 'RESEND_ALERTS_FROM=%s\n' 'Duukar Staging <alerts@app.eagleinfosolutions.com>'
+              fi
+            } > .env
             chmod 600 .env secrets.env
 
             DOCKER="sudo -n /usr/bin/docker"
@@ -616,6 +654,9 @@ jobs:
             echo "$GH_TOKEN" | $DOCKER login ghcr.io -u "$GH_USER" --password-stdin
             $STAGE pull postgres migrate app scheduler cloudflared
             $STAGE run --rm migrate
+            # The shared client message wording production holds (adds only
+            # what is missing).
+            $STAGE run --rm migrate bun scripts/staging-shared-templates.ts
 
             # Every trade is offered on staging, so each can be tried.
             $STAGE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
