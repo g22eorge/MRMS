@@ -29,6 +29,7 @@ const defs = [
   { href: "/complaints", label: "Complaints" },
   { href: "/warranty", label: "Warranty" },
   { href: "/clients", label: "Clients" },
+  { href: "/clients/activity", label: "Client activity" },
   { href: "/service", label: "Service hub" },
 
   // Stock & supply

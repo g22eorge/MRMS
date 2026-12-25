@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 type Admin = { id: string; name: string; email: string; on: boolean; sentOn: string | null };
 let admins: Admin[]; let org: Record<string, unknown>; let used: boolean; let collected: number; let mailWorks: boolean;
-let mails: Array<{ to: string; day: string }>; let asOf: Date | null;
+let mails: Array<{ to: string; day: string; clients?: unknown }>; let asOf: Date | null;
 
 mock.module("@/lib/prisma", () => ({
   prisma: {
@@ -35,6 +35,9 @@ mock.module("@/lib/ai/business-metrics", () => ({
     };
   },
 }));
+
+let week = { newThisWeek: 0, quietThisWeek: 0 };
+mock.module("@/lib/clients/stages", () => ({ stagedClients: async () => [], clientWeek: () => week }));
 
 const { runMorningSummaryForOrg } = await import("@/lib/morning-summary");
 const NOW = new Date("2026-12-12T04:30:00Z");
@@ -69,5 +72,13 @@ describe("the morning summary run", () => {
     used = true; collected = 0;
     expect((await runMorningSummaryForOrg("o1", NOW)).sent).toBe(0);
     expect(mails).toEqual([]);
+  });
+
+  test("carries last week's clients on a Monday only", async () => {
+    week = { newThisWeek: 2, quietThisWeek: 3 };
+    await runMorningSummaryForOrg("o1", new Date("2026-12-14T04:30:00Z"));
+    await runMorningSummaryForOrg("o1", new Date("2026-12-15T04:30:00Z"));
+    expect(mails.map((m) => m.clients)).toEqual([week, undefined]);
+    week = { newThisWeek: 0, quietThisWeek: 0 };
   });
 });

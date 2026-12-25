@@ -2,6 +2,7 @@ import { Resend } from "resend";
 
 import { formatMoney } from "@/lib/currency";
 import { planLabel } from "@/lib/plan-labels";
+import { plural } from "@/lib/plural";
 import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { duukarSender } from "@/lib/notifications/sender";
@@ -150,6 +151,17 @@ export async function sendTrialExpiryWarning(to: string, name: string, orgName: 
   `));
 }
 
+/** `renewsOn` is the renewal date in words, "28 Dec 2026". */
+export async function sendRenewalReminder(to: string, orgName: string, plan: string, renewsOn: string, daysLeft: number) {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const when = daysLeft === 1 ? "tomorrow" : `in ${daysLeft} days`;
+  await send(to, `Your plan renews ${when}: ${orgName}`, base(`
+    <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Your plan renews ${when}</h2>
+    <p style="color:#aaa;line-height:1.6;margin:0 0 24px">The <strong style="color:#fff">${esc(planLabel(plan))}</strong> plan for <strong style="color:#fff">${esc(orgName)}</strong> is paid until <strong style="color:#C9A227">${esc(renewsOn)}</strong>. Nothing is charged automatically, so pay before then to keep it. Paying early adds to the time you have left.</p>
+    <a href="${appUrl}/settings/billing" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Pay for the plan →</a>
+  `));
+}
+
 export async function sendPaymentConfirmation(to: string, name: string, orgName: string, plan: string, amount: number, currency?: string | null) {
   await send(to, `Payment confirmed — ${esc(orgName)}`, base(`
     <h2 style="font-size:20px;font-weight:700;color:#fff;margin:0 0 8px">Payment confirmed ✓</h2>
@@ -234,6 +246,8 @@ export type MorningSummaryEmail = {
   spent: string;
   owed: string;
   findings: Array<{ text: string; todo: string }>;
+  /** Mondays only: clients who came for the first time last week, and who passed 3 months without coming in. */
+  clients?: { newThisWeek: number; quietThisWeek: number };
   /** Where this business signs in: Duukar, or Eagle Info's own site. */
   origin: string;
 };
@@ -248,6 +262,10 @@ export function morningSummaryContent(m: MorningSummaryEmail): { subject: string
          .map((f) => `<li style="margin-bottom:10px">${esc(f.text)} <span style="color:#aaa">${esc(f.todo)}</span></li>`)
          .join("")}</ol>`
     : `<p style="font-size:14px;color:#aaa;margin:24px 0 0">Nothing urgent in your figures today.</p>`;
+  const clients = m.clients
+    ? `<p style="font-size:14px;font-weight:700;color:#fff;margin:24px 0 8px">Your clients last week</p>
+       <p style="font-size:14px;line-height:1.6;color:#e5e5e5;margin:0">${plural(m.clients.newThisWeek, "new client")}. ${plural(m.clients.quietThisWeek, "client")} went quiet, not in for 3 months. ${link(`${m.origin}/clients/activity`, "See who to call")}</p>`
+    : "";
   return {
     // A subject is plain text: escaping it would show "&amp;" to the reader.
     subject: `${m.orgName.replace(/\s+/g, " ").trim()}: ${m.collected} collected ${m.day}`,
@@ -256,6 +274,7 @@ export function morningSummaryContent(m: MorningSummaryEmail): { subject: string
       <p style="font-size:14px;color:#aaa;margin:0 0 16px">${esc(m.orgName)}, ${esc(m.day)}</p>
       <table role="presentation" width="100%" cellspacing="4" cellpadding="0"><tr>${figure("Collected", m.collected)}${figure("Spent", m.spent)}${figure("Owed to you now", m.owed)}</tr></table>
       ${list}
+      ${clients}
       <p style="margin:24px 0 0"><a href="${esc(m.origin)}/ai-insights" style="display:inline-block;background:#C9A227;color:#000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none">Ask Duukar about it</a></p>
       <p style="font-size:12px;color:#999;margin:24px 0 0">You get this each morning as an administrator. <a href="${esc(m.origin)}/settings/notifications" style="color:#C9A227">Turn it off in Notifications</a>.</p>
     `),

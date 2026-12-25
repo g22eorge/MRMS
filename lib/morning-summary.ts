@@ -2,6 +2,7 @@ import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
 import { findingsFor } from "@/lib/ai/findings";
 import { getAiSettings } from "@/lib/ai-governance";
 import { getOrgAccess } from "@/lib/billing-access";
+import { clientWeek, stagedClients } from "@/lib/clients/stages";
 import { formatMoney } from "@/lib/currency";
 import { eatDateKey, formatEATMediumDate } from "@/lib/date-eat";
 import { previousDayRange } from "@/lib/date-ranges";
@@ -15,7 +16,8 @@ import { DEFAULT_ZONE } from "@/lib/zoned-time";
 const QUIET_DAYS = 14;
 
 /**
- * Yesterday's money and the three most pressing things, by email, to every
+ * Yesterday's money and the three most pressing things (on Mondays also last
+ * week's new and quiet clients), by email, to every
  * administrator of the business who has not turned it off.
  *
  * Skipped for a business that is read-only (deactivated, or its trial or plan
@@ -61,7 +63,10 @@ export async function runMorningSummaryForOrg(orgId: string, now = new Date()): 
     ? new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: DEFAULT_ZONE }).format(yesterday.end)
     : undefined;
   const findings = findingsFor(data, modules, { role: "ADMIN", permissions: [] }, closedMonth).slice(0, 3);
-  if (data.today.collected === 0 && data.today.spent === 0 && findings.length === 0) return none;
+  // On a Monday, the week's new clients and the ones who have stopped coming.
+  const week = new Date(`${today}T12:00:00Z`).getUTCDay() === 1 ? clientWeek(await stagedClients(orgId, now), now) : null;
+  const clients = week && week.newThisWeek + week.quietThisWeek > 0 ? week : undefined;
+  if (data.today.collected === 0 && data.today.spent === 0 && findings.length === 0 && !clients) return none;
 
   const money = (n: number) => formatMoney(n, data.currency);
   const result = { sent: 0, failed: 0 };
@@ -82,6 +87,7 @@ export async function runMorningSummaryForOrg(orgId: string, now = new Date()): 
       spent: money(data.today.spent),
       owed: money(data.finance.receivables),
       findings,
+      clients,
       origin: linkOriginForOrg(orgId),
     });
     if (ok) result.sent += 1;
