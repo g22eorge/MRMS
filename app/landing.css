@@ -263,6 +263,7 @@ html:has(.duuka-landing) body {
 }
 @media (min-width: 48rem) { .dl-problems { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .dl-problem { padding: 28px 0; border-bottom: 1px solid var(--dl-rule); }
+.duuka-landing .dl-problem h2,
 .duuka-landing .dl-problem h3 { font-size: clamp(1.375rem, 0.8vw + 1rem, 1.75rem); line-height: 1.15; max-width: 24ch; }
 .dl-problem p { margin-top: 10px; max-width: 46ch; color: var(--dl-ink-2); }
 
@@ -394,6 +395,26 @@ html:has(.duuka-landing) body {
 .dl-foot p:last-child { display: flex; gap: 16px; }
 .dl-foot a { text-decoration: underline; text-underline-offset: 3px; }
 .dl-foot a:hover { color: var(--dl-ink); }
+
+/* ── Links to the pages for each kind of business, and those pages (app/(public)/for) ── */
+.dl-link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dl-rule); }
+.dl-link:hover { text-decoration-color: currentColor; }
+.dl-for { padding-bottom: 24px; font-size: 0.9375rem; }
+.dl-container.dl-for:not(.dl-section) { padding-top: 40px; }
+.dl-for p { font-weight: 700; }
+.dl-for ul { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 4px; }
+.dl-for a { display: inline-block; padding: 8px 0; color: var(--dl-ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dl-rule); }
+.dl-for a:hover { color: var(--dl-ink); text-decoration-color: currentColor; }
+.duuka-landing .dl-trade h1 { max-width: 20ch; }
+.dl-trade { padding-top: clamp(24px, 4vw, 48px); }
+.dl-trade__crumb { margin-bottom: 20px; font-size: 0.875rem; color: var(--dl-ink-2); }
+.dl-trade__lead { margin-top: 20px; max-width: 56ch; font-size: 1.125rem; color: var(--dl-ink-2); }
+.dl-trade__shot { margin-top: 48px; }
+.dl-problem ul { display: grid; gap: 6px; margin-top: 14px; padding-left: 20px; list-style: disc; color: var(--dl-ink-2); }
+.dl-trade__booking { display: grid; gap: 16px; align-content: start; }
+.dl-trade__booking h3 { font-size: 1.5rem; }
+.dl-trade__booking .dl-chips { margin-bottom: 16px; }
+.dl-deep__stages small { display: block; font-size: 0.875rem; font-weight: 400; color: var(--dl-ink-2); }
 
 /* ── Sign in and sign up: the same paper, faces and buttons as the landing ──
    The pages wrap themselves in .duuka-landing to get these. Field rules carry

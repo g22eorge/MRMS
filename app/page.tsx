@@ -21,6 +21,8 @@ import { robotCheckSiteKey } from "@/lib/auth/robot-check";
 import { CARE_SHARE_IMAGE, DUUKAR_SHARE_IMAGE } from "@/lib/brand/share-images";
 import { TRADE_TEMPLATES } from "@/lib/trades/templates";
 import { tradesOfferedAtSignUp } from "@/lib/trades/release";
+import { audienceByTrade, type Audience } from "@/lib/duukar-audiences";
+import { liveAudiences } from "@/lib/duukar-audiences-live";
 import "./landing.css";
 
 // Reads the live session and request headers; never prerender.
@@ -31,7 +33,7 @@ export const dynamic = "force-dynamic";
 const COMMERCIAL_DESCRIPTION =
   "Know what you sold, what you are owed and what is stuck. Sales, stock, repairs, invoices and expenses in one place, on your phone. Made in Kampala.";
 const TRADES_DESCRIPTION =
-  "Job and business software for every trade. Garages, printers, tailors, installers, repair shops and more track each job in their own stages, with sales, stock, invoices and expenses in one place. Made in Kampala.";
+  "Track each job in your trade's own stages, with sales, stock, invoices and expenses beside it. For garages, printers, tailors, repair shops and more.";
 
 /** The trades offered at sign up besides repair, for the landing page. */
 async function liveTrades() {
@@ -505,6 +507,12 @@ async function PricingPlans() {
   );
 }
 
+/** A trade's name, linked to its own page where it has one. */
+function TradeLink({ trade, name }: { trade: string; name: string }) {
+  const page = audienceByTrade(trade);
+  return page ? <Link href={`/for/${page.slug}`} className="dl-link">{name}</Link> : <>{name}</>;
+}
+
 /**
  * Duukar, the commercial product's landing page.
  *
@@ -514,7 +522,7 @@ async function PricingPlans() {
  * Styles are app/landing.css, scoped to this page so the app's own system is
  * untouched. No section carries a label of its own: the headline names it.
  */
-function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: boolean }[] }) {
+function DuukarSaasLanding({ live, audiences }: { live: readonly { key: string; custom?: boolean }[]; audiences: readonly Audience[] }) {
   // Trades beyond repair show only once they are Live; until then the page
   // reads as it did.
   const many = live.length > 0;
@@ -602,7 +610,7 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
 
         <div className="dl-section__body dl-deep">
           <div className="dl-deep__card">
-            <p className="dl-small dl-muted">{deep.name}: an example {deep.item}, not a real client&apos;s</p>
+            <p className="dl-small dl-muted"><TradeLink trade={deep.key} name={deep.name} />: an example {deep.item}, not a real client&apos;s</p>
             {deep.example ? (
               <>
                 <p className="dl-deep__title">{deep.example.title}</p>
@@ -636,7 +644,7 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
           <ul>
             {otherTrades.map((t) => (
               <li key={t.key}>
-                <b>{t.name}</b>
+                <b><TradeLink trade={t.key} name={t.name} /></b>
                 <span>{t.flow.join(", ")}</span>
               </li>
             ))}
@@ -829,6 +837,17 @@ function DuukarSaasLanding({ live }: { live: readonly { key: string; custom?: bo
         </div>
       </section>
 
+      <nav className="dl-container dl-for" aria-label="Duukar for your business">
+        <p>Duukar for</p>
+        <ul>
+          {audiences.map((a) => (
+            <li key={a.slug}>
+              <Link href={`/for/${a.slug}`}>{a.name}</Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       <footer className="dl-container dl-foot">
         <p>&copy; {new Date().getFullYear()} Duukar. {SHOP_ADDRESS}.</p>
         <p>
@@ -859,7 +878,7 @@ export default async function Page() {
   if (session?.user) redirect("/dashboard");
   const isSaasLanding = isCommercialHost((await headers()).get("host"));
 
-  if (isSaasLanding) return <DuukarSaasLanding live={await liveTrades()} />;
+  if (isSaasLanding) return <DuukarSaasLanding live={await liveTrades()} audiences={await liveAudiences()} />;
 
   const WA_LINK =
     "https://wa.me/256772006344?text=Hi%20Eagle%20Info%2C%20I%20have%20a%20device%20I%20need%20repaired.";

@@ -17,9 +17,11 @@ export const DUUKAR_SHARE_IMAGE = {
   alt: "Duukar: know where your shop's money is. The Duukar dashboard with today's revenue, the job pipeline and jobs that need action.",
 };
 
+/** Pages with a card of their own in public/share/. The others use Duukar's. */
+const AUDIENCE_CARDS = new Set(["repair-shops", "retail-shops", "wholesalers", "clinics-and-workshops"]);
+
 /** The card for one of Duukar's pages for a kind of business (app/(public)/for). */
-export const duukarAudienceShareImage = (slug: string, h1: string) => ({
-  url: `/share/duukar-for-${slug}.jpg`,
-  ...SIZE,
-  alt: `Duukar. ${h1}. Start free at duukar.com.`,
-});
+export const duukarAudienceShareImage = (slug: string, h1: string) =>
+  AUDIENCE_CARDS.has(slug)
+    ? { url: `/share/duukar-for-${slug}.jpg`, ...SIZE, alt: `Duukar. ${h1}. Start free at duukar.com.` }
+    : DUUKAR_SHARE_IMAGE;

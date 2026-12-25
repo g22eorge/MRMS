@@ -9,7 +9,7 @@ import { visitorHost } from "@/lib/site-url";
 import { DUUKAR_HOSTS } from "@/lib/visitor-count";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Duukar",
+  title: "Privacy Policy",
   description: "How Duukar collects, uses, and protects your personal data.",
   // Its own link preview words, not the site default's.
   openGraph: { title: "Privacy Policy — Duukar", description: "How Duukar collects, uses, and protects your personal data.", images: [DUUKAR_SHARE_IMAGE] },

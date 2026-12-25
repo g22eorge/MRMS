@@ -8,7 +8,7 @@ import { DUUKAR_CONTACT_EMAIL } from "@/lib/duukar-contact";
 import { planLabel } from "@/lib/plan-labels";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Duukar",
+  title: "Terms of Service",
   description: "Terms and conditions governing use of the Duukar platform.",
   // Its own link preview words, not the site default's.
   openGraph: { title: "Terms of Service — Duukar", description: "Terms and conditions governing use of the Duukar platform.", images: [DUUKAR_SHARE_IMAGE] },

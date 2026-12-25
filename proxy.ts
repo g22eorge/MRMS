@@ -3,6 +3,7 @@
 
 import { ASKED_PAGE_HEADER } from "@/lib/auth/safe-path";
 import { clientIpFrom } from "@/lib/client-ip";
+import { withoutWww } from "@/lib/commercial-domain";
 import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -93,6 +94,13 @@ function clientIp(req: NextRequest): string {
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const ip = clientIp(req);
+
+  // www.duukar.com is the same site: send it to duukar.com, path and all.
+  const mainOrigin = withoutWww({ host: req.headers.get("host"), method: req.method, path: pathname });
+  if (mainOrigin) {
+    // Joined as text: a path of "//elsewhere.com" must not choose the host.
+    return NextResponse.redirect(`${mainOrigin}${pathname}${req.nextUrl.search}`, 301);
+  }
 
   // Static files in public/ — no session, no rate limit, no redirect.
   if (!pathname.startsWith("/api") && STATIC_ASSET.test(pathname)) {

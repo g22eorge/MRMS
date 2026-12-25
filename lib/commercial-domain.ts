@@ -56,3 +56,18 @@ export function isCommercialHost(host: string | null | undefined, env: Env = pro
   if (!normalized) return false;
   return commercialOrigins(env).some((origin) => normalizeHost(new URL(origin).host) === normalized);
 }
+
+/**
+ * Where a www. address of the primary commercial host should go instead, or
+ * null. The same pages at two addresses are two sites to a search engine.
+ * Calls to the API and Android's link check are answered where they were made.
+ */
+export function withoutWww(
+  request: { host: string | null | undefined; method: string; path: string },
+  env: Env = process.env,
+): string | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (/^\/(api|\.well-known)(\/|$)/.test(request.path)) return null;
+  const origin = commercialOrigin(env);
+  return normalizeHost(request.host) === `www.${normalizeHost(new URL(origin).host)}` ? origin : null;
+}

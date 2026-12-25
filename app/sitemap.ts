@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
-import { AUDIENCES } from "@/lib/duukar-audiences";
+import { liveAudiences } from "@/lib/duukar-audiences-live";
 import { getSiteUrl, visitorHost } from "@/lib/site-url";
 
 // Resolved per request, never prerendered — see lib/site-url.ts.
@@ -17,7 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const base = commercialOrigin();
     return [
       { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
-      ...AUDIENCES.map((a) => ({ url: `${base}/for/${a.slug}`, changeFrequency: "monthly" as const, priority: 0.8 })),
+      ...(await liveAudiences()).map((a) => ({ url: `${base}/for/${a.slug}`, changeFrequency: "monthly" as const, priority: 0.8 })),
       { url: `${base}/help/install`, changeFrequency: "monthly", priority: 0.5 },
       { url: `${base}/terms`, changeFrequency: "yearly", priority: 0.3 },
       { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
