@@ -6,6 +6,7 @@ import { getUserPreferences } from "@/lib/notifications";
 import { getCurrentUserRole } from "@/lib/session";
 
 import { NotificationPrefsForm } from "@/components/settings/NotificationPrefsForm";
+import { FollowUpSettingsCard } from "@/components/settings/FollowUpSettingsCard";
 import { PaymentReminderSettingsCard } from "@/components/settings/PaymentReminderSettingsCard";
 import { prisma } from "@/lib/prisma";
 
@@ -23,6 +24,13 @@ export default async function NotificationSettingsPage() {
   const canManageReminders = user.role === "ADMIN";
   const reminderSettings = canManageReminders && user.orgId
     ? await prisma.paymentReminderSettings.findUnique({ where: { orgId: user.orgId } })
+    : null;
+
+  const followUps = canManageReminders && user.orgId
+    ? await prisma.followUpSettings.findUnique({
+        where: { orgId: user.orgId },
+        select: { enabled: true, dryRun: true, whatsAppApproved: true, minSaleAmount: true },
+      })
     : null;
 
   const sw = user.orgId ? await loadScreenWords(user.orgId) : null;
@@ -45,6 +53,8 @@ export default async function NotificationSettingsPage() {
           } : null}
         />
       ) : null}
+
+      {canManageReminders && user.orgId ? <FollowUpSettingsCard orgId={user.orgId} settings={followUps} /> : null}
 
       <NotificationPrefsForm prefs={prefs} morningSummary={user.role === "ADMIN"} worker={tradeWorker} />
     </section>

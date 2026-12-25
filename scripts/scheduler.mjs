@@ -29,6 +29,9 @@ const JOBS = [
   // Photos on repair requests that never became a job go after 30 days.
   { name: "request-photos",         path: "/api/cron/request-photos",         schedule: "45 2 * * *" },
   { name: "payment-reminders",      path: "/api/cron/payment-reminders",      schedule: "0 8 * * *" },
+  // 07:00 UTC, 10:00 Kampala: how is it working, a week after a repair or
+  // sale, and a check-up offer at six months. Off until a business turns it on.
+  { name: "follow-ups",             path: "/api/cron/follow-ups",             schedule: "0 7 * * *" },
   { name: "fx-rates",               path: "/api/cron/fx-rates",               schedule: "0 5 * * *" },
   // Arrived from main, where vercel.json still scheduled it. That file is gone
   // here, so the route came across with nothing to invoke it — recurring

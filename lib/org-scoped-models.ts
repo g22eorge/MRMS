@@ -42,6 +42,7 @@ export const ORG_SCOPED_MODELS = new Set([
   "Expense",
   "ExpensePayment",
   "FieldVisit",
+  "FollowUpSettings",
   "GoodsReceived",
   "InboundMessage",
   "Invoice",

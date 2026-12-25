@@ -180,6 +180,7 @@ model Organization {
   portalUsers             PortalUser[]              @relation("OrgPortalUsers")
   warrantyClaims          WarrantyClaim[]
   paymentReminderSettings PaymentReminderSettings?
+  followUpSettings        FollowUpSettings?
   // ADR-002 critical subset: financial/inventory rows with required orgId get a
   // real DB FK (Cascade, matching Invoice/Payment/Sale) instead of app-only scoping.
   receipts                Receipt[]
@@ -1657,6 +1658,8 @@ enum OutboundMessageType {
   COMPLAINT_UPDATE
   SERVICE_REMINDER
   APPOINTMENT_BOOKED
+  /// A week or six months after a repair or sale (lib/follow-ups).
+  CLIENT_FOLLOW_UP
   CLAIM_PACK_SENT
 }
 
@@ -4172,6 +4175,25 @@ model PaymentReminderSettings {
   /// Local hours, inclusive start, exclusive end. Nothing sends outside them.
   quietHourStart Int @default(8)
   quietHourEnd   Int @default(20)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Messages to a client a week and six months after a repair or a sale
+/// (lib/follow-ups). Off, and in preview, until an administrator says so.
+model FollowUpSettings {
+  id    String       @id @default(cuid())
+  orgId String       @unique
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  enabled          Boolean @default(false)
+  /// Write each message to the outbox but send nothing.
+  dryRun           Boolean @default(true)
+  /// Meta approved the four WhatsApp messages in this business's account.
+  whatsAppApproved Boolean @default(false)
+  /// Sales below this, in base currency, are not followed up.
+  minSaleAmount    Int     @default(100000)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
