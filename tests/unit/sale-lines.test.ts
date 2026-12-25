@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { creditLimitMessage, overCreditLimit } from "@/lib/commercial/credit-limit";
 import { voidSale } from "@/lib/commercial/void-sale";
 import { moveStock } from "@/lib/inventory/stock";
-import { addToSale, changeSaleLine, deleteOpenSale, removeSaleLine, SaleRefused, setSaleClient, type AddToSale } from "@/lib/pos/sale-lines";
+import { addToSale, changeSaleLine, deleteOpenSale, removeSaleLine, SaleRefused, setPaidSaleClient, setSaleClient, type AddToSale } from "@/lib/pos/sale-lines";
 import { createOrg, createUser, mainBranch, setupTestDb, teardownTestDb } from "./helpers";
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
@@ -45,6 +45,7 @@ const newSale = async (branch = branchId) => {
     remove: (lineId: string) => db.$transaction((tx) => removeSaleLine(tx, who, lineId)),
     drop: () => db.$transaction((tx) => deleteOpenSale(tx, who)),
     forClient: (clientId: string | null) => db.$transaction((tx) => setSaleClient(tx, who, clientId)),
+    afterPaying: (clientId: string | null, mayReplace = false) => db.$transaction((tx) => setPaidSaleClient(tx, who, clientId, mayReplace)),
     lines: () => db.saleItem.findMany({ where: { saleId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, unitPrice: true, lineTotal: true, saleUomFactor: true, locationId: true, description: true } }),
     total: async () => (await db.sale.findUniqueOrThrow({ where: { id: saleId } })).totalAmount,
   };
@@ -209,4 +210,36 @@ test("someone who may not change prices, or see costs, is held to both", async (
   const { lineId } = await add({ partId: null, description: "Fitting", quantity: 1, unitPrice: 5000 });
   expect(await said(change(lineId, 4000))).toBe("You are not allowed to lower a price.");
   expect(await said(change(lineId, 6000))).toBeNull();
+});
+
+test("a client can be named after the sale is paid, at the price already paid", async () => {
+  const id = await item(5);
+  const sale = await newSale();
+  await sale.add({ partId: id, quantity: 1 });
+  const buyer = await client({ wholesale: true });
+  const other = await client();
+  expect(await said(sale.afterPaying(buyer.id))).toBe("The client on this sale can no longer be changed.");
+
+  await db.sale.update({ where: { id: sale.saleId }, data: { status: "PAID", paidAmount: 1000 } });
+  await db.receipt.create({ data: { orgId, branchId, receiptNumber: `R-${uid()}`, saleId: sale.saleId, amount: 1000, currency: "UGX" } });
+  const elsewhere = await createOrg(db, "sale-lines-other");
+  const stranger = await db.client.create({ data: { orgId: elsewhere.id, fullName: "Other", phone: `07${uid()}` } });
+  expect(await said(sale.afterPaying(stranger.id))).toBe("That client could not be found.");
+
+  await db.sale.update({ where: { id: sale.saleId }, data: { status: "PARTIALLY_RETURNED", paidAmount: 0 } });
+  expect(await said(sale.afterPaying(buyer.id))).toBe("The client on this sale can no longer be changed.");
+  await db.sale.update({ where: { id: sale.saleId }, data: { status: "PAID", paidAmount: 1000 } });
+
+  expect(await sale.afterPaying(buyer.id)).toContain("from none to Kato");
+  expect(await sale.afterPaying(buyer.id)).toBeNull();
+  expect(await sale.lines()).toMatchObject([{ unitPrice: 1000 }]);
+  expect(await db.receipt.findFirst({ where: { orgId, saleId: sale.saleId } })).toMatchObject({ clientId: buyer.id });
+
+  expect(await said(sale.afterPaying(other.id))).toBe("This sale already has a client.");
+  await sale.afterPaying(null, true);
+  expect(await db.sale.findUniqueOrThrow({ where: { id: sale.saleId } })).toMatchObject({ clientId: null });
+  expect(await db.receipt.findFirst({ where: { orgId, saleId: sale.saleId } })).toMatchObject({ clientId: null });
+
+  await db.sale.update({ where: { id: sale.saleId }, data: { invoicedAt: new Date() } });
+  expect(await said(sale.afterPaying(buyer.id, true))).toBe("The client on this sale can no longer be changed.");
 });

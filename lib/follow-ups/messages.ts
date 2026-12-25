@@ -83,6 +83,39 @@ export function shortItemName(description: string): string {
   return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : 60).trim();
 }
 
+const words = (list: string) => new Set(list.trim().split(/\s+/));
+const GOODS = words(`
+  laptop laptops notebook notebooks macbook macbooks imac desktop desktops computer computers pc pcs chromebook thinkpad elitebook probook
+  prodesk elitedesk optiplex latitude inspiron vivobook zenbook ideapad thinkcentre phone phones smartphone smartphones iphone iphones ipad
+  ipads tablet tablets galaxy tecno infinix itel redmi pixel printer printers scanner scanners projector projectors monitor monitors screen
+  screens tv tvs television televisions server servers router routers switch switches ups camera cameras ssd hdd drive drives disk disks ram
+  battery batteries charger chargers adapter adapters keyboard keyboards mouse headset headsets headphones earphones earbuds airpods speaker
+  speakers watch smartwatch dock docks`);
+const DESCRIBES = words(`
+  hp dell lenovo apple mac acer asus toshiba samsung huawei xiaomi oppo vivo nokia google sony lg canon epson brother kyocera microsoft surface
+  logitech jbl anker oraimo tp-link mikrotik cisco hikvision seagate sandisk kingston wd crucial apc mercury intel amd ryzen core ultra pro max plus
+  mini air note spark camon hot smart fold flip se tower all in one gaming business touch touchscreen wireless wired bluetooth usb usb-c type-c
+  type c external internal portable hard solid state flash power bank network wifi wi-fi smart led lcd full hd gb tb inch inches new used uk
+  refurbished boxed open box original genuine grade black white silver gold grey gray blue green red pink purple with and the`);
+const NO_WORKING_PARTS = /\b(bags?|backpacks?|sleeves?|cables?|cases?|covers?|pouch(?:es)?|stickers?|protectors?|guards?|stands?|mounts?|brackets?|pads?|straps?|tripods?|racks?|papers?|inks?|toners?|cartridges?|ruled|accessor(?:y|ies))\b/i;
+const WORK = /\b(repair|servic|install|labou?r\b|diagnos|replac|configur|set[ -]?up|troubleshoot|recover|unlock|rent|hire|lease)/i;
+
+/** Nobody is asked whether a bag or a cable is working well. A bag thrown in with a laptop is fine. */
+export function worthAsking(description: string): boolean {
+  return !NO_WORKING_PARTS.test(shortItemName(description).split(/\s(?:with|and)\s|\s*[+&]\s*/i)[0]);
+}
+
+/**
+ * A line typed by hand that names goods sold. Every word must be one we know,
+ * so work and charges nobody thought to list ("virus removal", "deposit") are
+ * left out: silence is better than asking how someone's deposit is working.
+ */
+export function namesGoods(description: string): boolean {
+  const main = shortItemName(description).toLowerCase().split(/\s(?:with|and)\s|\s*[+&]\s*/)[0];
+  const parts = main.split(/[\s/]+/).filter(Boolean);
+  return parts.some((w) => GOODS.has(w)) && parts.every((w) => GOODS.has(w) || DESCRIBES.has(w) || /\d/.test(w)) && !WORK.test(description);
+}
+
 const DAY_MS = 86_400_000;
 /**
  * How late a follow-up may still go. A few days cover a missed run; without

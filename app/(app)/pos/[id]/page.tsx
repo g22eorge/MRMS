@@ -51,7 +51,7 @@ import { sanitizeOptionalText } from "@/lib/sanitize";
 import { flash } from "@/lib/flash";
 import { createSaleAction } from "../new-sale";
 import { parseSerials } from "@/lib/inventory/serials";
-import { addToSale, changeSaleLine, deleteOpenSale, removeSaleLine, SaleRefused, setSaleClient } from "@/lib/pos/sale-lines";
+import { addToSale, changeSaleLine, deleteOpenSale, isPaidSale, removeSaleLine, SaleRefused, setPaidSaleClient, setSaleClient } from "@/lib/pos/sale-lines";
 import { recalcSaleTotals } from "@/lib/pos/sale-totals";
 import { PrintReceiptButton } from "@/components/pos/PrintReceiptButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
@@ -484,6 +484,9 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
     const phone = normalizePhoneForStorage(String(formData.get("phone") ?? ""));
     if (fullName && !phone) posReject(saleId, "Enter the client's phone number.");
 
+    const target = await prisma.sale.findFirst({ where: { id: saleId, orgId, ...branchWhere(user) }, select: { status: true, invoicedAt: true } });
+    const paid = Boolean(target && isPaidSale(target));
+    let changed: string | null = null;
     await changeLines(saleId, async (tx) => {
       let chosen: string | null = clientId || null;
       if (!chosen && fullName && phone) {
@@ -491,8 +494,13 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         const known = await tx.client.findFirst({ where: { orgId, phone: { in: phoneLookupVariants(phone) } }, orderBy: { createdAt: "asc" }, select: { id: true } });
         chosen = known?.id ?? (await tx.client.create({ data: { orgId, ...tidyClientNames({ fullName, organization: null }), phone }, select: { id: true } })).id;
       }
-      await setSaleClient(tx, { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency }, chosen);
+      const who = { orgId, userId: user.id, saleId, baseCurrency: org.baseCurrency };
+      if (paid) changed = await setPaidSaleClient(tx, who, chosen, can.processRefunds(user));
+      else await setSaleClient(tx, who, chosen);
     });
+    if (changed) {
+      await writeSystemAuditEvent({ orgId, actorUserId: user.id, entityType: "Sale", entityId: saleId, action: "POS_SALE_UPDATED", summary: changed });
+    }
     revalidatePath(`/pos/${saleId}`);
   }
 
@@ -635,7 +643,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
       });
       if (dupPayment) return;
       // The payment goes on its sale's branch (ADR-012).
-      const paidSale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { branchId: true } });
+      const paidSale = await tx.sale.findFirst({ where: { id: saleId, orgId }, select: { branchId: true, clientId: true } });
       const branchId = await branchForNewRecord(tx, orgId, null, paidSale?.branchId);
       const payment = await tx.payment.create({
         data: {
@@ -660,6 +668,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         orgId,
         paymentId: payment.id,
         saleId,
+        clientId: paidSale?.clientId,
         amount: roundedAmount,
         currency: saleCurrency,
         issuedById: session.user.id,
@@ -989,11 +998,12 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         ) : undefined}
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      {/* Side by side only on a wide screen: the item and payment rows need the room. */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* -- Who is buying: sets a wholesale client's prices and who owes on credit -- */}
           {can.viewClientInfo(user) ? (
-            <section className={cardClass}>
+            <section id="sale-client" className={`${cardClass} scroll-mt-20 lg:scroll-mt-4`}>
               <div className={cardHeadClass}>Client</div>
               <SaleClientBox
                 key={sale.client?.id ?? "none"}
@@ -1001,7 +1011,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
                 client={sale.client ? { name: clientDisplayName(sale.client), phone: sale.client.phone, note: sale.client.wholesale ? "wholesale prices" : null } : null}
                 action={setClientAction}
                 fieldClass={field}
-                canChange={isOpen}
+                canChange={isOpen || (isPaidSale(sale) && balance <= 0 && (!sale.client || can.processRefunds(user)))}
               />
             </section>
           ) : null}
@@ -1201,6 +1211,12 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <section id="take-payment" className={`${cardClass} scroll-mt-4`}>
             <div className={cardHeadClass}>Payments</div>
 
+            {isOpen && canTakePayment && !sale.client && can.viewClientInfo(user) ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+                <p className="min-w-0 flex-1 text-[0.8125rem] text-[var(--ink-muted)]">No client on this sale</p>
+                <Button href="#sale-client" size="sm" variant="secondary">Add client</Button>
+              </div>
+            ) : null}
             {canTakePayment ? (
               <form action={addPaymentAction} className={`grid items-end gap-2 md:grid-cols-[140px_170px_minmax(0,1fr)_auto] ${barClass}`}>
                 <input type="hidden" name="saleId" value={sale.id} />
@@ -1542,7 +1558,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           ) : null}
         </div>
 
-        <div className="min-w-0 lg:sticky lg:top-4 lg:order-first lg:self-start">
+        <div className="min-w-0 xl:sticky xl:top-4 xl:order-first xl:self-start">
           <RecordSummaryRail
             headline={balance > 0
               ? { label: "Still to pay", value: formatMoney(balance, saleCurrency), tone: "warn" }

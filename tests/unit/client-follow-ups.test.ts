@@ -72,6 +72,29 @@ describe("who is messaged", () => {
     expect(calls.map((c) => [c.template, c.params?.[0], c.params?.[1]])).toEqual([["follow_up_sale_week", "Buyer", "Lenovo Laptop"]]);
   });
 
+  test("goods typed on an invoice count when the line names them, not when it names work", async () => {
+    await business();
+    const typed = async (fullName: string, description: string) => invoice((await client({ fullName })).id, daysAgo(8), { sourceType: "Custom", description });
+    await typed("Laptop", "Lenovo 8GB laptop | 256GB");
+    await typed("Battery", "Battery");
+    await typed("Screen", "Dell laptop - screen replacement");
+    await typed("Setup", "Install Adobe on MacBook");
+    await invoice((await client({ fullName: "Bag" })).id, daysAgo(8), { description: "Leather Bag" });
+    await typed("Virus", "Laptop virus removal");
+    await typed("Deposit", "Deposit for laptop");
+    await typed("Specs", "HP laptop\nScreen replacement");
+    await typed("Bundle", "HP Laptop with bag");
+    await invoice((await client({ fullName: "Mouse" })).id, daysAgo(8), { sourceType: "Custom", description: "Repair of server" }, {
+      lines: { create: [
+        { orgId, description: "Repair of server", unitPrice: 800_000, lineTotal: 800_000, sourceType: "Custom" },
+        { orgId, description: "Wireless mouse", unitPrice: 100_000, lineTotal: 100_000, sourceType: "Part" },
+      ] },
+    });
+    await typed("Vague", "Quotation EIS/QUO/1");
+    await runFollowUps(orgId, NOW);
+    expect(calls.map((c) => [c.params?.[0], c.params?.[1]]).sort()).toEqual([["Battery", "Battery"], ["Bundle", "HP Laptop with bag"], ["Laptop", "Lenovo 8GB laptop"]]);
+  });
+
   test("at six months only when they have not been back", async () => {
     await business();
     await job((await client({ fullName: "Away" })).id, sixMonthsAgo());

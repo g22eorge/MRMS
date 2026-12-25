@@ -1,3 +1,4 @@
+import { CREDIT_NOTE_AMOUNT_SELECT, documentOwed } from "@/lib/commercial/amount-owed";
 import { isBelowCost } from "@/lib/commercial/margin-guard";
 import { formatMoney } from "@/lib/currency";
 import { repriceLine, unitPriceFor } from "@/lib/inventory/item-price";
@@ -243,6 +244,33 @@ export async function setSaleClient(tx: TxClient, who: Who, clientId: string | n
   }
   await tx.sale.updateMany({ where: { id: who.saleId, orgId: who.orgId }, data: { clientId } });
   await repriceSale(tx, who);
+}
+
+/** Paid for and kept: its client can still be named, but its prices are settled. */
+export const isPaidSale = (sale: { status: string; invoicedAt: Date | null }): boolean =>
+  (sale.status === "PAID" || sale.status === "PARTIALLY_RETURNED") && !sale.invoicedAt;
+
+/**
+ * Name the client on a sale already paid for. Nothing is repriced. Only someone
+ * who may refund can change or remove a client once there is one. Returns what
+ * changed, for the audit log, or null.
+ */
+export async function setPaidSaleClient(tx: TxClient, who: Who, clientId: string | null, mayReplace: boolean): Promise<string | null> {
+  await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${who.saleId} AND "orgId" = ${who.orgId} FOR UPDATE`;
+  const sale = await tx.sale.findFirst({ where: { id: who.saleId, orgId: who.orgId }, select: {
+    status: true, invoicedAt: true, clientId: true, client: { select: { fullName: true } },
+    totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT },
+  } });
+  // A part-returned sale can owe again once its payment is removed: that debt stays where it is.
+  if (!sale || !isPaidSale(sale) || documentOwed(sale, who.baseCurrency).doc.owed > 0) throw new SaleRefused("The client on this sale can no longer be changed.");
+  if (sale.clientId === clientId) return null;
+  if (sale.clientId && !mayReplace) throw new SaleRefused("This sale already has a client.");
+  const client = clientId ? await tx.client.findFirst({ where: { id: clientId, orgId: who.orgId }, select: { fullName: true } }) : null;
+  if (clientId && !client) throw new SaleRefused("That client could not be found.");
+  await tx.sale.updateMany({ where: { id: who.saleId, orgId: who.orgId }, data: { clientId } });
+  // Its receipts are the client's too.
+  await tx.receipt.updateMany({ where: { orgId: who.orgId, saleId: who.saleId }, data: { clientId } });
+  return `Client on a paid POS sale changed from ${sale.client?.fullName ?? "none"} to ${client?.fullName ?? "none"}`;
 }
 
 /** Every stock line at the price its client and quantity call for, then the totals. */

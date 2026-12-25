@@ -20,9 +20,11 @@ import {
   dueBetween,
   emailText,
   followUpTemplate,
+  namesGoods,
   shortItemName,
   templateParams,
   whatsAppText,
+  worthAsking,
   type FollowUpSource,
   type FollowUpStage,
 } from "@/lib/follow-ups/messages";
@@ -78,26 +80,31 @@ async function dueSales(orgId: string, stage: FollowUpStage, now: Date, minAmoun
       where: { orgId, status: "PAID", clientId: { not: null }, createdAt: range },
       select: {
         id: true, clientId: true, createdAt: true, totalAmount: true, exchangeRateToBase: true,
-        items: { where: { partId: { not: null } }, select: { description: true, lineTotal: true } },
+        items: { select: { description: true, lineTotal: true, partId: true } },
       },
     }),
     prisma.invoice.findMany({
       where: { orgId, status: "PAID", jobId: null, clientId: { not: null }, issuedAt: range },
       select: {
-        id: true, clientId: true, issuedAt: true, totalAmount: true, exchangeRateToBase: true,
-        // Goods from stock. A typed line may be labour, which nobody "bought".
-        lines: { where: { sourceType: "Part" }, select: { description: true, lineTotal: true } },
+        id: true, clientId: true, issuedAt: true, invoiceType: true, totalAmount: true, exchangeRateToBase: true,
+        lines: { select: { description: true, lineTotal: true, sourceType: true } },
       },
     }),
   ]);
   const rows = [
-    ...sales.map((s) => ({ ...s, lines: s.items, at: s.createdAt, invoiceId: undefined })),
-    ...invoices.map((i) => ({ ...i, at: i.issuedAt, invoiceId: i.id })),
+    ...sales.map((s) => ({ ...s, lines: s.items.map((l) => ({ ...l, goods: l.partId !== null || namesGoods(l.description) })), at: s.createdAt, invoiceId: undefined })),
+    ...invoices.map((i) => ({
+      ...i,
+      // Goods from stock, or typed by name. Labour is not something they bought.
+      lines: i.lines.map((l) => ({ ...l, goods: l.sourceType === "Part" || (i.invoiceType !== "CONTRACT" && namesGoods(l.description)) })),
+      at: i.issuedAt, invoiceId: i.id,
+    })),
   ];
   return rows.flatMap((r) => {
     if (Number(r.totalAmount) * Number(r.exchangeRateToBase ?? 1) < minAmount) return [];
+    // What they mainly came for. A laptop we cannot name is not swapped for its mouse.
     const main = [...r.lines].sort((a, b) => Number(b.lineTotal) - Number(a.lineTotal))[0];
-    const item = main ? shortItemName(main.description) : "";
+    const item = main?.goods && worthAsking(main.description) ? shortItemName(main.description) : "";
     return item && r.clientId ? [{ stage, source: "SALE" as const, sourceId: r.id, invoiceId: r.invoiceId, clientId: r.clientId, item, at: r.at }] : [];
   });
 }
