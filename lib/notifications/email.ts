@@ -1,3 +1,5 @@
+import { commercialOrigins } from "@/lib/commercial-domain";
+import { messageHtml, plainTextVersion } from "@/lib/notifications/message-html";
 import { oneLineSubject } from "@/lib/notifications/subject";
 import { Resend } from "resend";
 import type { ReactElement } from "react";
@@ -32,6 +34,17 @@ function getResend() {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return null;
   return new Resend(apiKey);
+}
+
+/** The sites whose links an email may name in its own words: care's and Duukar's. */
+export function ourLinkHosts(env: Record<string, string | undefined> = process.env): string[] {
+  return [env.NEXT_PUBLIC_APP_URL, env.APP_URL, ...commercialOrigins(env)].flatMap((origin) => {
+    try {
+      return origin?.trim() ? [new URL(origin.trim()).host] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export function emailIsConfigured() {
@@ -69,8 +82,10 @@ export async function sendEmail(input: {
       from,
       to: input.to,
       subject: oneLineSubject(input.subject),
-      text: input.text,
-      ...(input.react ? { react: input.react } : {}),
+      text: plainTextVersion(input.text),
+      // Without a design of its own, the text is laid out so no link shows its
+      // whole address.
+      ...(input.react ? { react: input.react } : { html: messageHtml(input.text, ourLinkHosts()) }),
       ...(input.attachments && input.attachments.length > 0
         ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: a.content })) }
         : {}),

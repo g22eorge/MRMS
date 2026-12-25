@@ -146,8 +146,17 @@ describe("an email is handed to the provider", () => {
     const result = await sendEmail({ to: "client@example.test", subject: "Your invoice", text: "Attached.", attachments: [{ filename: "invoice.pdf", content: pdf }] });
     expect(result).toEqual({ success: true, messageId: "email_1" });
     expect(sentEmails).toEqual([
-      { from: "Shop <shop@example.test>", to: "client@example.test", subject: "Your invoice", text: "Attached.", attachments: [{ filename: "invoice.pdf", content: pdf }] },
+      { from: "Shop <shop@example.test>", to: "client@example.test", subject: "Your invoice", text: "Attached.", html: expect.stringContaining("Attached."), attachments: [{ filename: "invoice.pdf", content: pdf }] },
     ]);
+  });
+
+  it("names a link to our own site in words, and never prints its address", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://care.example.test";
+    await sendEmail({ to: "client@example.test", subject: "Hi", text: "Track your repair live: https://care.example.test/status/EIS-3/2025/0042" });
+    const html = String((sentEmails[0] as { html?: string }).html);
+    expect(html).toContain('href="https://care.example.test/status/EIS-3/2025/0042"');
+    expect(html).toContain(">Track your repair live</a>");
+    expect(html).not.toContain(">https://");
   });
 
   it("reports the provider's refusal", async () => {

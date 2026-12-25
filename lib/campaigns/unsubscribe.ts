@@ -60,5 +60,5 @@ export function unsubscribeUrl(orgId: string, who: { clientId?: string | null; l
 /** The footer an offer email ends with. */
 export function withUnsubscribeFooter(body: string, url: string | null): string {
   if (!url) return body;
-  return `${body.trimEnd()}\n\n—\nTo stop getting these emails, open: ${url}`;
+  return `${body.trimEnd()}\n\n—\nStop getting these emails: ${url}`;
 }

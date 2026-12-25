@@ -5,6 +5,7 @@ import { planLabel } from "@/lib/plan-labels";
 import { recordErrorEvent, withoutAddresses } from "@/lib/error-events";
 import { TRIAL_DAYS } from "@/lib/billing-access";
 import { duukarSender } from "@/lib/notifications/sender";
+import { withShortAddresses } from "@/lib/notifications/message-html";
 import { oneLineSubject } from "@/lib/notifications/subject";
 import { DUUKAR_CONTACT_EMAIL, duukarHelpWhatsApp } from "@/lib/duukar-contact";
 
@@ -127,8 +128,7 @@ export function welcomeRequestForm(form: { url: string; posterUrl: string }): st
   return `
     <div style="margin-top:28px;border-top:1px solid #2a2a2a;padding-top:20px">
       <h3 style="font-size:15px;font-weight:700;color:#fff;margin:0 0 8px">Your repair request form</h3>
-      <p style="color:#aaa;line-height:1.6;margin:0 0 12px">Share this link with your clients. What they send lands in Intake, and you get an email for each one.</p>
-      <p style="margin:0 0 12px"><a href="${esc(form.url)}" style="color:#C9A227;font-weight:700;word-break:break-all">${esc(form.url)}</a></p>
+      <p style="color:#aaa;line-height:1.6;margin:0 0 12px">Share your ${link(form.url, "repair request form")} with your clients: copy its link from Intake. What they send lands there, and you get an email for each one.</p>
       <p style="color:#aaa;line-height:1.6;margin:0">Print the ${link(form.posterUrl, "counter poster")} with its QR code, so walk-in clients can scan it.</p>
     </div>`;
 }
@@ -209,7 +209,7 @@ export async function sendOpsAlert(to: string, subject: string, lines: string[])
     subject,
     base(`
       <h2 style="font-size:18px;margin:0 0 12px">${esc(subject)}</h2>
-      ${lines.map((line) => `<p style="font-size:14px;line-height:1.6;margin:0 0 10px">${esc(line)}</p>`).join("")}
+      ${lines.map((line) => `<p style="font-size:14px;line-height:1.6;margin:0 0 10px">${esc(withShortAddresses(line))}</p>`).join("")}
     `),
   );
 }

@@ -59,6 +59,7 @@ describe("addresses", () => {
     expect(part).toContain("Your repair request form");
     expect(part).toContain('href="https://duukar.com/repair/a&amp;b"');
     expect(part).toContain('href="https://duukar.com/repair/a&amp;b/poster"');
+    expect(part).not.toContain(">https://");
   });
 
   it("the welcome email's first steps open the business's own pages", () => {
