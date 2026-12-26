@@ -1,4 +1,4 @@
-import { ICON_VERSION } from "@/lib/brand/icon-version";
+import { tabIcons } from "@/lib/brand/site-icons";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Toaster } from "sonner";
@@ -86,10 +86,7 @@ const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Duukar", statusBarStyle: "black" },
-  icons: {
-    icon: [{ url: `/brand/duukar-icon-64.png?v=${ICON_VERSION}`, type: "image/png", sizes: "64x64" }],
-    apple: [{ url: `/apple-icon?v=${ICON_VERSION}`, type: "image/png" }],
-  },
+  icons: tabIcons(false),
   robots: {
     index: true,
     follow: true,
@@ -97,8 +94,8 @@ const metadata: Metadata = {
   },
 };
 
-// Care is Eagle Info's own shop: its tab says Eagle Info Solutions, not the
-// product name (components/layout/SiteBrand.tsx).
+// Care is Eagle Info's own shop: its tab says Eagle Info Solutions and shows
+// Eagle's badge, not the product's name and mark (components/layout/SiteBrand.tsx).
 export async function generateMetadata(): Promise<Metadata> {
   if (!isCareDomain(await visitorHost())) {
     // The Duukar site: share links and their picture (lib/brand/share-images.ts)
@@ -118,6 +115,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: { ...metadata.openGraph, title: name, siteName: name, images: [CARE_SHARE_IMAGE] },
     twitter: { ...metadata.twitter, title: name, images: [CARE_SHARE_IMAGE] },
     appleWebApp: { capable: true, title: name, statusBarStyle: "black" },
+    icons: tabIcons(true),
   };
 }
 

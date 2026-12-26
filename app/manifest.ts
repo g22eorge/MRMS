@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
 
-import { ICON_VERSION } from "@/lib/brand/icon-version";
+import { installedAppIcons } from "@/lib/brand/site-icons";
 import { isCareDomain } from "@/lib/org";
 
 /**
@@ -24,10 +24,6 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     display: "standalone",
     background_color: "#000000",
     theme_color: "#000000",
-    icons: [
-      { src: `/pwa-icon/192?v=${ICON_VERSION}`, sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: `/pwa-icon/512?v=${ICON_VERSION}`, sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: `/pwa-icon/512?v=${ICON_VERSION}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
+    icons: installedAppIcons(care),
   };
 }

@@ -535,7 +535,7 @@ function DuukarSaasLanding({ live, audiences }: { live: readonly { key: string; 
       <script type="application/ld+json" dangerouslySetInnerHTML={ldJson(DUUKAR_LD)} />
       <nav className="dl-nav">
         <div className="dl-container dl-nav__row">
-          <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={237} height={29} priority style={{ width: 237, height: 29 }} />
+          <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
               Start free
@@ -904,13 +904,11 @@ export default async function Page() {
       <div className="mx-auto max-w-[1120px] px-5 sm:px-10">
         <div className="flex items-center justify-between gap-4 pt-5">
           <div className="flex items-center gap-3">
-            {/* The square brand mark, inverted for the dark ground — the asset
-                is black-on-white. /eagle-info-logo.png is the full wordmark on a
-                black plate at 1024x410; squeezed into a square it was illegible
-                and duplicated the name set beside it. */}
+            {/* The badge alone: the name is set beside it, so the full
+                wordmark here would say it twice. */}
             <Image
               src="/eagle-info-logo-icon.png" alt="" width={224} height={224}
-              className="h-12 w-12 shrink-0 invert" priority
+              className="h-12 w-12 shrink-0" priority
             />
             <span>
               <b className="block font-cond text-[25px] font-bold uppercase leading-none tracking-[0.02em]">

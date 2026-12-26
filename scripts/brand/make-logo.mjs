@@ -5,8 +5,9 @@ import fs from "node:fs";
 const require = createRequire(process.cwd() + "/");
 const sharp = require("sharp");
 const out = process.argv[2];
-const GOLD = "#A4803F";
-const INK = { light: "#14171C", dark: "#ECEFF5" };
+// Two golds: a deeper one holds against paper, a brighter one against black.
+const GOLD = { light: "#B98424", dark: "#EBB04B" };
+const INK = { light: "#14171C", dark: "#F4F6FA" };
 
 // Letters: one stroke weight, wide, cut flat at the cap line and the base line.
 const H = 100, W = 26; // cap height, stroke weight
@@ -36,16 +37,16 @@ function word(text, colourAt, triAt) {
   return { w: x - GAP + PAD, body: `<g clip-path="url(#caps)">${body}</g>` };
 }
 
-// The mark: the Duuka D, kept from the Duuka ProMax logo. The bowl is ink,
-// its top end cut one way and its bottom end the other; the stem is split
-// off as a gold bar leaning with the bottom cut. Measured from the original
-// 264x179 file and drawn here so it stays sharp at any size.
+// The mark: the Duukar D (redrawn 2026-12-26). The bowl is one even stroke, 44
+// thick, round a true half circle. Its two ends are cut at the slope of the
+// gold bar, and the bar stands 22 clear of the bowl on every side, so the D
+// still reads at 16 pixels and in one colour.
 const PAGE = { light: "#FFFFFF", dark: "#0F1115" };
-function mark(ink) {
-  const w = 264, h = 180;
+function mark(tone) {
+  const w = 232, h = 180;
   const body =
-    `<path d="M46,0 H175 A87,90 0 0 1 175,180 H79 L103,144 H172 A49,54 0 0 0 172,36 H73 Z" fill="${ink}"/>` +
-    `<path d="M62,84 H113 L52,180 H0 Z" fill="${GOLD}"/>`;
+    `<path d="M46,0 H142 A90,90 0 0 1 142,180 H78 L106.16,136 H142 A46,46 0 0 0 142,44 H74.16 Z" fill="${INK[tone]}"/>` +
+    `<path d="M72.96,66 H128.96 L56,180 H0 Z" fill="${GOLD[tone]}"/>`;
   return { w, h, body };
 }
 
@@ -57,8 +58,8 @@ const files = {};
 for (const tone of ["light", "dark"]) {
   const ink = INK[tone];
   // The name in ink, with the gold triangle inside the A, as Duuka ProMax had it.
-  const wd = word("DUUKAR", () => ink, () => GOLD);
-  const mk = mark(ink);
+  const wd = word("DUUKAR", () => ink, () => GOLD[tone]);
+  const mk = mark(tone);
   // lockup: the mark beside the name on one line, the name centred on the mark
   { const mh = 140, s = mh / mk.h, gap = 36, w = Math.ceil(mk.w * s + gap + wd.w), h = mh;
     files[`duukar-lockup-${tone}`] = { w, h, svg: svg(w, h, `<g transform="scale(${s})">${mk.body}</g><g transform="translate(${mk.w * s + gap},${(mh - H) / 2})">${wd.body}</g>`) }; }
@@ -68,7 +69,7 @@ for (const tone of ["light", "dark"]) {
   files[`duukar-mark-${tone}`] = { w: mk.w, h: mk.h, svg: svg(mk.w, mk.h, mk.body) };
 }
 // browser-tab icon: the D on a dark tile, as the Duuka icon was.
-{ const S = 64, mk = mark(INK.dark), s = 44 / mk.w;
+{ const S = 64, mk = mark("dark"), s = 52 / mk.w;
   files["duukar-icon-64"] = { w: S, h: S, scale: 1, svg: svg(S, S, `<rect width="${S}" height="${S}" rx="14" fill="${PAGE.dark}"/><g transform="translate(${(S - mk.w * s) / 2},${(S - mk.h * s) / 2}) scale(${s})">${mk.body}</g>`) }; }
 
 const sizes = {};

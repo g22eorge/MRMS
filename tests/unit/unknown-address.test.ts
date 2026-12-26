@@ -19,6 +19,9 @@ function topSegments(dir: string): string[] {
   return found;
 }
 
+// A redirect's first word is a section. A file, like /favicon.ico, is not.
+const SOURCE = /source:\s*"\/([a-z0-9-]+)(?=["/:])/g;
+
 describe("which addresses the app serves", () => {
   it("knows every section folder under app/", () => {
     const missing = topSegments("app").filter((segment) => !KNOWN_TOP_SEGMENTS.has(segment));
@@ -27,7 +30,7 @@ describe("which addresses the app serves", () => {
 
   it("knows every redirect source in next.config", () => {
     const config = readFileSync(readdirSync(".").find((f) => f.startsWith("next.config."))!, "utf8");
-    const sources = [...config.matchAll(/source:\s*"\/([a-z0-9-]+)/g)].map((m) => m[1]);
+    const sources = [...config.matchAll(SOURCE)].map((m) => m[1]);
     expect(sources.length).toBeGreaterThan(3);
     expect(sources.filter((segment) => !KNOWN_TOP_SEGMENTS.has(segment))).toEqual([]);
   });
@@ -35,7 +38,7 @@ describe("which addresses the app serves", () => {
   it("lists nothing the app does not serve", () => {
     const real = new Set(topSegments("app"));
     const config = readFileSync(readdirSync(".").find((f) => f.startsWith("next.config."))!, "utf8");
-    for (const m of config.matchAll(/source:\s*"\/([a-z0-9-]+)/g)) real.add(m[1]);
+    for (const m of config.matchAll(SOURCE)) real.add(m[1]);
     expect([...KNOWN_TOP_SEGMENTS].filter((segment) => !real.has(segment))).toEqual([]);
   });
 

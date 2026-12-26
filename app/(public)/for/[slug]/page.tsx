@@ -174,7 +174,7 @@ export default async function AudiencePage({ params }: Props) {
       <header className="dl-nav">
         <div className="dl-container dl-nav__row">
           <Link href="/" aria-label="Duukar home">
-            <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={237} height={29} priority style={{ width: 237, height: 29 }} />
+            <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
           </Link>
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">Start free</Link>

@@ -140,6 +140,17 @@ const nextConfig: NextConfig = {
       { source: "/app", destination: "/dashboard", permanent: false },
     ];
   },
+  async rewrites() {
+    return {
+      // app/favicon.ico is Duukar's. Care is Eagle Info's own shop and shows
+      // Eagle's (lib/brand/site-icons.ts holds the rest of each site's icons).
+      beforeFiles: [
+        { source: "/favicon.ico", has: [{ type: "host", value: "care\\..*" }], destination: "/brand/eagle-favicon.ico" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     // Common headers for every route. X-Frame-Options is applied separately
     // below so that same-origin document previews (an <iframe> embedding our own

@@ -26,9 +26,9 @@ export type LogoVariant = "lockup" | "stack" | "mark";
 
 /** Pixel size of each file; the ratio sets the width for a given height. */
 const SIZE: Record<LogoVariant, { width: number; height: number }> = {
-  lockup: { width: 2288, height: 280 },
+  lockup: { width: 2238, height: 280 },
   stack: { width: 1804, height: 692 },
-  mark: { width: 528, height: 360 },
+  mark: { width: 464, height: 360 },
 };
 
 type Props = {
@@ -38,8 +38,8 @@ type Props = {
   priority?: boolean;
 };
 
-/** Eagle Info Solutions' wordmark, for the care site (scripts/brand/make-eagle-logo.mjs). */
-const EAGLE_SIZE = { width: 866, height: 152 };
+/** Eagle Info Solutions' badge and name, for the care site (scripts/brand/make-eagle-logo.mjs). */
+const EAGLE_SIZE = { width: 1200, height: 208 };
 
 function LogoImage({ tone, height = 40, variant = "stack", className = "", priority = false }: Props & { tone: "light" | "dark" }) {
   const site = useSite();

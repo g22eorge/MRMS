@@ -22,7 +22,7 @@ export default function AppleIcon() {
           justifyContent: "center",
         }}
       >
-        <img src={brandMark} alt="" width={96} height={(96 * BRAND_MARK_SIZE.height) / BRAND_MARK_SIZE.width} />
+        <img src={brandMark} alt="" width={108} height={(108 * BRAND_MARK_SIZE.height) / BRAND_MARK_SIZE.width} />
       </div>
     ),
     size,
