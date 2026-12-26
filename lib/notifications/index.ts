@@ -16,14 +16,22 @@ import { alertStaff, alertUsers } from "@/lib/notifications/staff-alerts";
 import {
   cancelReadyForPickupNudges,
   clientStatusWhatsAppEnabled,
+  closeWaitingShortUpdates,
   getCommunicationPolicyForStatus,
   scheduleReadyForPickupEmailNudges,
   scheduleReadyForPickupNudges,
   sendClientEmailForStatusChange,
   sendClientPaymentConfirmation,
   sendClientWhatsAppForStatusChange,
+  sendShortStatusUpdate,
   OUTSOURCING_STATUSES,
 } from "@/lib/notifications/client-messages";
+import { SHORT_PICKUP_REMINDER_HOURS, shortUpdatesFor } from "@/lib/notifications/short-updates";
+
+/** One reminder for a job, even when it comes back to Ready. */
+async function remindedToCollect(orgId: string, jobId: string): Promise<boolean> {
+  return (await prisma.outboundMessage.count({ where: { orgId, jobId, type: "READY_FOR_PICKUP_NUDGE_1", status: "SENT" } })) > 0;
+}
 
 export {
   getUnreadNotifications,
@@ -56,6 +64,7 @@ export async function notifyStatusChange(
   if (oldStatus === JobStatus.READY_FOR_PICKUP && newStatus !== JobStatus.READY_FOR_PICKUP) {
     await cancelReadyForPickupNudges(orgId, jobId, "BOTH");
   }
+  if (oldStatus !== newStatus) await closeWaitingShortUpdates(orgId, jobId).catch((error) => console.error("[notifications] closing waiting client messages failed", { jobId, error }));
 
   const title = "Status Changed";
   // A trade (lib/trades) names its stages in its own words; repair keeps its codes.
@@ -88,6 +97,19 @@ export async function notifyStatusChange(
   if (OUTSOURCING_STATUSES.has(newStatus)) return;
 
   const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
+
+  // The short set: only what the client needs, on one channel. The switch
+  // above turns all of it off, email included.
+  const updates = await shortUpdatesFor(orgId);
+  if (updates) {
+    if (!clientWhatsApp) return;
+    await sendShortStatusUpdate({ orgId, jobId, jobNumber, oldStatus, newStatus, updates });
+    if (updates.pickupReminder && newStatus === JobStatus.READY_FOR_PICKUP && !(await remindedToCollect(orgId, jobId))) {
+      await scheduleReadyForPickupNudges({ orgId, jobId, jobNumber, nudge1Hours: policy?.nudge1Hours ?? SHORT_PICKUP_REMINDER_HOURS, nudge2Hours: null, templateKey: null });
+    }
+    return;
+  }
+
   if (clientWhatsApp && policy?.whatsappEnabled) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus, newStatus, templateKey: policy.templateKey ?? null });
   } else if (clientWhatsApp) {
@@ -132,6 +154,11 @@ export async function notifyStatusChange(
  */
 export async function notifyStageChange(orgId: string, jobId: string, jobNumber: string, status: JobStatus) {
   if (OUTSOURCING_STATUSES.has(status)) return;
+  const updates = await shortUpdatesFor(orgId);
+  if (updates) {
+    if (await clientStatusWhatsAppEnabled(orgId)) await sendShortStatusUpdate({ orgId, jobId, jobNumber, oldStatus: status, newStatus: status, updates });
+    return;
+  }
   const policy = await getCommunicationPolicyForStatus(orgId, status);
   if (await clientStatusWhatsAppEnabled(orgId)) {
     await sendClientWhatsAppForStatusChange({ orgId, jobId, jobNumber, oldStatus: status, newStatus: status, templateKey: null });

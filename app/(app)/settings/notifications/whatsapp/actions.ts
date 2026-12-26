@@ -4,6 +4,7 @@ import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 import { revalidateCommunicationsWhatsapp } from "@/lib/communications/revalidate";
 import { connectWhatsAppNumber, getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { SHORT_UPDATE_KINDS, offersShortUpdates } from "@/lib/notifications/short-updates";
 import { whatsAppTestMessage } from "@/lib/notifications/whatsapp-test-message";
 import { getOrgWhatsAppConfig, saveOrgWhatsAppConfig, deleteOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { prisma } from "@/lib/prisma";
@@ -217,8 +218,12 @@ export async function setClientStatusWhatsAppAction(
   assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
 
   const enabled = formData.get("clientStatusWhatsApp") === "on";
-  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true } });
-  await prisma.organization.update({ where: { id: orgId }, data: { clientStatusWhatsApp: enabled } });
+  const before = await prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, clientUpdateKinds: true, tradeKey: true } });
+  // Which ones: only those a client needs, each with its own tick, or every stage.
+  const kinds = offersShortUpdates(before?.tradeKey)
+    ? { only: formData.get("onlyNeeded") === "on", ...Object.fromEntries(SHORT_UPDATE_KINDS.map((k) => [k.key, formData.get(`kind_${k.key}`) === "on"])) }
+    : undefined;
+  await prisma.organization.update({ where: { id: orgId }, data: { clientStatusWhatsApp: enabled, ...(kinds ? { clientUpdateKinds: kinds } : {}) } });
   await writeSystemAuditEvent({
     orgId,
     actorUserId: user.id,
@@ -226,8 +231,8 @@ export async function setClientStatusWhatsAppAction(
     entityId: orgId,
     action: "CLIENT_STATUS_WHATSAPP_SET",
     summary: enabled ? "Client WhatsApp status updates turned on" : "Client WhatsApp status updates turned off",
-    before: { clientStatusWhatsApp: before?.clientStatusWhatsApp ?? null },
-    after: { clientStatusWhatsApp: enabled },
+    before: { clientStatusWhatsApp: before?.clientStatusWhatsApp ?? null, clientUpdateKinds: before?.clientUpdateKinds ?? null },
+    after: { clientStatusWhatsApp: enabled, clientUpdateKinds: kinds ?? before?.clientUpdateKinds ?? null },
   }).catch(() => null);
 
   revalidateCommunicationsWhatsapp();

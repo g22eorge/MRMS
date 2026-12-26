@@ -114,6 +114,9 @@ model Organization {
   // used otherwise. Staff notification preferences used to decide this
   // instead (ADR-007).
   clientStatusWhatsApp             Boolean @default(true)
+  /// The short set of client messages (lib/notifications/short-updates): which
+  /// kinds go. Empty: the client is told every stage.
+  clientUpdateKinds                Json?
   /// Meta-approved marketing template campaigns use for people who have not
   /// written in the last 24 hours. Its body takes two values: name, message.
   campaignWhatsAppTemplate         String?

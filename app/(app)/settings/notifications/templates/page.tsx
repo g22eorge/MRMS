@@ -3,6 +3,7 @@
 // across the app.
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { JobStatus, OutboundMessageChannel, OutboundMessageType, Prisma } from "@prisma/client";
@@ -12,6 +13,7 @@ import { assertOrgCanMutate } from "@/lib/org-write";
 import { prisma } from "@/lib/prisma";
 import { extractTemplateVariables, keepVariableOrder } from "@/lib/notifications/templates";
 import { OUTSOURCING_STATUSES, clientStatusWhatsAppEnabled } from "@/lib/notifications/client-messages";
+import { SHORT_PICKUP_REMINDER_HOURS, shortUpdatesFor, statusUpdateKind } from "@/lib/notifications/short-updates";
 import { UI_JOB_STATUSES, normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
 import { revalidateCommunicationsTemplates } from "@/lib/communications/revalidate";
@@ -458,6 +460,7 @@ export default async function NotificationTemplatesPage({
   }
 
   const clientWhatsApp = await clientStatusWhatsAppEnabled(orgId);
+  const shortUpdates = await shortUpdatesFor(orgId);
   const policyByStatus = new Map<string, (typeof policies)[number]>(
     policies.map((p) => [normalizeJobStatus(p.status as unknown as LegacyJobStatus), p])
   );
@@ -719,6 +722,11 @@ export default async function NotificationTemplatesPage({
       <FoldSection id="policies" title="When to message customers" hint="for each job stage">
         <div className={cardClass}>
           <p className={cardHead}>When to message customers</p>
+          {shortUpdates ? (
+            <p className="border-b border-[var(--line)] px-4 py-3 text-[0.8125rem] text-[var(--ink-muted)]">
+              Clients get only what they need. Choose those messages in <Link href={COMMUNICATIONS_ROUTES.whatsapp} className="text-[var(--accent)] hover:underline">WhatsApp settings</Link>; of the choices below, only the hours of the first reminder still count.
+            </p>
+          ) : null}
           {UI_JOB_STATUSES.map((status, si) => {
             const p = policyByStatus.get(status) ?? {
               status: status as unknown as JobStatus,
@@ -736,14 +744,19 @@ export default async function NotificationTemplatesPage({
             // WhatsApp), ticked here or not; the tick only picks the message.
             // Nothing goes while the repair is outsourced (AJ1d).
             const outsourced = OUTSOURCING_STATUSES.has(status as unknown as JobStatus);
-            const clientGets = outsourced ? [] : [
+            // Where only what a client needs is sent, the stage decides by itself.
+            const kind = statusUpdateKind("READY_FOR_PICKUP", status as unknown as JobStatus);
+            const clientGets = outsourced ? [] : shortUpdates ? [clientWhatsApp && kind && shortUpdates[kind] ? "WhatsApp" : null].filter(Boolean) : [
               clientWhatsApp ? `WhatsApp${p.whatsappEnabled && p.templateKey ? ` ("${templateName(p.templateKey)}")` : ""}` : null,
               p.emailEnabled ? "email" : null,
             ].filter(Boolean);
+            const reminderHours = !shortUpdates
+              ? p.nudge1Hours
+              : status === "READY_FOR_PICKUP" && clientWhatsApp && shortUpdates.pickupReminder ? p.nudge1Hours ?? SHORT_PICKUP_REMINDER_HOURS : null;
             const summary = [
               `Client: ${clientGets.length > 0 ? clientGets.join(", ") : "nothing"}`,
               p.dashboardEnabled ? "staff dashboard" : null,
-              p.nudge1Hours ? `reminder after ${p.nudge1Hours} hours` : null,
+              reminderHours ? `reminder after ${reminderHours} hours` : null,
             ].filter(Boolean).join(" · ");
             const pid = (name: string) => `policy-${status}-${name}`;
 

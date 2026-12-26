@@ -25,10 +25,13 @@ import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { approvedWording, renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { automaticSendAt, statusMessageSendAt } from "@/lib/notifications/client-send-window";
-import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { cancelScheduledMessages, closeReplacedMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatMoney } from "@/lib/currency";
 import { portalStatusLabel } from "@/lib/portal/status-label";
+import { CREDIT_NOTE_AMOUNT_SELECT, jobAmountOwed } from "@/lib/commercial/amount-owed";
+import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
+import { shortUpdatesFor, statusUpdateKind, statusUpdateWords, type ShortUpdates, type StatusUpdateKind } from "@/lib/notifications/short-updates";
 
 export async function getCommunicationPolicyForStatus(orgId: string, status: JobStatus) {
   try {
@@ -207,6 +210,91 @@ function appendClientLinks(body: string, complaintUrl: string, ratingUrl: string
   return signedBy(`${main}\n\n${extra.join("\n\n")}`, signed ? name : "");
 }
 
+/** Kept with the message, so the same one is not sent twice for a job. */
+function shortMark(short: { kind: StatusUpdateKind; amount: string | null } | undefined) {
+  return short ? { shortUpdate: `${short.kind}:${short.amount ?? ""}` } : {};
+}
+
+/** What the client owes on a job now, in words, and whether it has a price at all. */
+async function jobMoneyWords(orgId: string, jobId: string, kind: StatusUpdateKind): Promise<{ amount: string | null; priced: boolean }> {
+  if (kind === "delay") return { amount: null, priced: false };
+  const [org, job] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: orgId }, select: { baseCurrency: true } }),
+    prisma.job.findFirst({
+      where: { id: jobId, orgId },
+      select: {
+        clientBill: true,
+        clientPaid: true,
+        invoice: { select: { status: true, totalAmount: true, paidAmount: true, currency: true, exchangeRateToBase: true, creditNotes: { select: CREDIT_NOTE_AMOUNT_SELECT } } },
+      },
+    }),
+  ]);
+  if (!job) return { amount: null, priced: false };
+  const currency = org?.baseCurrency ?? "UGX";
+  // An invoice raised for a deposit keeps its first total until the job is
+  // done; the bill is what the client agreed to.
+  const invoice = job.invoice && job.clientBill !== null && job.invoice.totalAmount < job.clientBill ? { ...job.invoice, totalAmount: job.clientBill } : job.invoice;
+  const amount = kind === "approval" ? job.clientBill ?? 0 : jobAmountOwed({ clientBill: job.clientBill, clientPaid: job.clientPaid }, invoice, currency);
+  return { amount: amount > 0 ? formatMoney(amount, currency) : null, priced: job.clientBill !== null };
+}
+
+/**
+ * The job moved on: a short message still waiting for the morning says
+ * something that is no longer so (the answer came, the device went home).
+ */
+export async function closeWaitingShortUpdates(orgId: string, jobId: string): Promise<void> {
+  const waiting = await prisma.outboundMessage.findMany({
+    where: { orgId, jobId, status: { in: ["PENDING", "FAILED"] }, lockedAt: null, templateVars: { contains: '"shortUpdate":"' } },
+    select: { id: true },
+  });
+  if (waiting.length > 0) await closeReplacedMessages(waiting.map((m) => m.id));
+}
+
+/**
+ * The short set for a change of status (lib/notifications/short-updates): at
+ * most one message, on one channel, and never the same one twice for a job.
+ * WhatsApp first; email only for a client WhatsApp cannot reach, with no
+ * number or who replied STOP.
+ */
+export async function sendShortStatusUpdate(input: {
+  orgId: string;
+  jobId: string;
+  jobNumber: string;
+  oldStatus: JobStatus;
+  newStatus: JobStatus;
+  updates: ShortUpdates;
+}): Promise<void> {
+  const { orgId, jobId, updates } = input;
+  const kind = statusUpdateKind(input.oldStatus, input.newStatus);
+  if (!kind || !updates[kind]) return;
+
+  const money = await jobMoneyWords(orgId, jobId, kind);
+  // One delay notice for a job. A price, or an amount to pay, is said again
+  // only when it is not the one last said.
+  const last = await prisma.outboundMessage.findFirst({
+    where: { orgId, jobId, status: { notIn: ["DEAD", "PREVIEW"] }, templateVars: { contains: `"shortUpdate":"${kind}:` } },
+    orderBy: { createdAt: "desc" },
+    select: { templateVars: true },
+  });
+  if (last && (kind === "delay" || last.templateVars?.includes(`"shortUpdate":"${kind}:${money.amount ?? ""}"`))) return;
+
+  const client = await prisma.client.findFirst({ where: { orgId, jobs: { some: { id: jobId } } }, select: { phone: true } });
+  // Told as Ready even when the job went straight to Completed.
+  const newStatus = kind === "ready" ? JobStatus.READY_FOR_PICKUP : input.newStatus;
+  const view = await loadJobClientView(orgId, jobId, newStatus);
+  const message = {
+    orgId,
+    jobId,
+    jobNumber: input.jobNumber,
+    oldStatus: input.oldStatus,
+    newStatus,
+    templateKey: null,
+    short: { kind, amount: money.amount, words: statusUpdateWords(kind, view.statusLabel, money) },
+  };
+  if (client?.phone && !(await askedToStop(orgId, client.phone))) await sendClientWhatsAppForStatusChange(message);
+  else await sendClientEmailForStatusChange(message);
+}
+
 export async function sendClientWhatsAppForStatusChange(input: {
   orgId: string;
   jobId: string;
@@ -214,6 +302,8 @@ export async function sendClientWhatsAppForStatusChange(input: {
   oldStatus: JobStatus;
   newStatus: JobStatus;
   templateKey: string | null;
+  /** The short set (short-updates): its own words in place of the stage, and what they were about. */
+  short?: { kind: StatusUpdateKind; words: string; amount: string | null };
 }) {
   const client = await prisma.client
     .findFirst({
@@ -245,7 +335,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
   // (lib/trades): "Ready for your fitting" rather than a repair status.
   const view = await loadJobClientView(input.orgId, input.jobId, input.newStatus);
   const work = view.words.work;
-  const newStatusLabel = view.statusLabel;
+  const newStatusLabel = input.short?.words ?? view.statusLabel;
   const blocks = [`Hi ${client.fullName}, an update on your ${work}, job ${input.jobNumber}: ${newStatusLabel}.`];
   if (trackingUrl) blocks.push(`Track your ${work} live: ${trackingUrl}`);
   if (ratingUrl) blocks.push(`How did we do? Rate your ${work}, it takes a few seconds: ${ratingUrl}`);
@@ -270,6 +360,7 @@ export async function sendClientWhatsAppForStatusChange(input: {
     // 4 or 5.
     reviewUrl: ratingUrl,
     trackingUrl,
+    ...shortMark(input.short),
   };
 
   const rendered = await renderCommunicationTemplate({
@@ -318,6 +409,8 @@ export async function notifyClientJobCreated(input: {
   if (!input.phone) return;
   // The same switch as status updates (ADR-007): off means no client WhatsApp.
   if (!(await clientStatusWhatsAppEnabled(input.orgId))) return;
+  const updates = await shortUpdatesFor(input.orgId);
+  if (updates && !updates.received) return;
   const numbers = [input.jobNumber, ...(input.alsoJobNumbers ?? [])];
   const jobNumber = numbers.length > 1 ? `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}` : input.jobNumber;
   const trackingUrl = (await trackingLinksEnabledForOrg(input.orgId))
@@ -336,7 +429,7 @@ export async function notifyClientJobCreated(input: {
         : `Hi ${input.customerName}, we have your ${item}. Its job number is ${input.jobNumber}.`,
   ];
   if (trackingUrl) fallbackBlocks.push(`Track your ${work} live: ${trackingUrl}`);
-  fallbackBlocks.push(`We will message you as the ${work} moves on.`);
+  fallbackBlocks.push(updates ? "We will message you when it is ready." : `We will message you as the ${work} moves on.`);
 
   const rendered = await renderCommunicationTemplate({
     orgId: input.orgId,
@@ -377,6 +470,8 @@ export async function sendClientPaymentConfirmation(input: {
   amount: number;
   currency: string;
 }) {
+  const updates = await shortUpdatesFor(input.orgId);
+  if (updates && (!updates.payment || !(await clientStatusWhatsAppEnabled(input.orgId)))) return;
   const client = await prisma.client
     .findFirst({
       where: { orgId: input.orgId, jobs: { some: { id: input.jobId } } },
@@ -535,6 +630,8 @@ export async function sendClientEmailForStatusChange(input: {
   oldStatus: JobStatus;
   newStatus: JobStatus;
   templateKey: string | null;
+  /** The short set (short-updates): its own words in place of the stage, and what they were about. */
+  short?: { kind: StatusUpdateKind; words: string; amount: string | null };
 }) {
   const client = await prisma.client
     .findFirst({
@@ -562,7 +659,7 @@ export async function sendClientEmailForStatusChange(input: {
     oldStatus: input.oldStatus,
     newStatus: input.newStatus,
     oldStatusLabel: portalStatusLabel(input.oldStatus),
-    newStatusLabel: view.statusLabel,
+    newStatusLabel: input.short?.words ?? view.statusLabel,
     companyName,
     // Available to custom/policy templates as {{complaintUrl}} / {{ratingUrl}} / {{trackingUrl}}.
     complaintUrl,
@@ -572,6 +669,7 @@ export async function sendClientEmailForStatusChange(input: {
     // 4 or 5.
     reviewUrl: ratingUrl,
     trackingUrl,
+    ...shortMark(input.short),
   };
 
   const fallbackSubject = `Your ${work}, job ${input.jobNumber}: ${vars.newStatusLabel}`;

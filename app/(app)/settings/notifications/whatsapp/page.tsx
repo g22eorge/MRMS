@@ -10,6 +10,7 @@ import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
 import { WhatsAppConnectPanel } from "@/components/settings/WhatsAppConnectPanel";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
 import { CampaignTemplateForm } from "@/components/settings/CampaignTemplateForm";
+import { SHORT_UPDATE_KINDS, offersShortUpdates, readShortUpdates, storedKinds } from "@/lib/notifications/short-updates";
 import { ClientWhatsAppSwitch } from "@/components/settings/ClientWhatsAppSwitch";
 import { TradeTemplatesCard } from "@/components/settings/TradeTemplatesCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -29,7 +30,7 @@ export default async function WhatsAppSettingsPage() {
     getOrgWhatsAppConfig(orgId),
     whatsappConfigSummaryForOrg(orgId),
     assessWhatsAppRenewal(orgId),
-    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true, tradeKey: true, tradeWhatsAppTemplates: true } }),
+    prisma.organization.findUnique({ where: { id: orgId }, select: { clientStatusWhatsApp: true, clientUpdateKinds: true, campaignWhatsAppTemplate: true, campaignWhatsAppTemplateLanguage: true, tradeKey: true, tradeWhatsAppTemplates: true } }),
   ]);
   const health = summary.configured ? await whatsappHealthCheckForOrg(orgId) : null;
 
@@ -120,7 +121,11 @@ export default async function WhatsAppSettingsPage() {
       </div>
       ) : configForm}
 
-      <ClientWhatsAppSwitch enabled={orgFlags?.clientStatusWhatsApp ?? true} />
+      <ClientWhatsAppSwitch
+        enabled={orgFlags?.clientStatusWhatsApp ?? true}
+        onlyNeeded={readShortUpdates(orgFlags?.clientUpdateKinds) !== null}
+        kinds={offersShortUpdates(orgFlags?.tradeKey) ? SHORT_UPDATE_KINDS.map((k) => ({ key: k.key, label: k.label, note: k.note, on: storedKinds(orgFlags?.clientUpdateKinds)[k.key] })) : []}
+      />
 
       {/* A business in a trade (lib/trades) submits its own trade's templates. */}
       {orgFlags?.tradeKey && orgFlags.tradeKey !== DEFAULT_TRADE_KEY ? <TradeTemplatesCard approved={orgFlags.tradeWhatsAppTemplates} /> : null}
