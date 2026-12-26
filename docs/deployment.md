@@ -432,6 +432,7 @@ entry that is set replaces any value `ENV_CI` has:
 | `OPS_ALERT_EMAIL` | variable |
 | `WHATSAPP_WEBHOOK_APP_SECRET` | secret, the Meta app's App secret; without it care refuses incoming WhatsApp messages |
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | secret, any word; the same word goes in Verify token on the app's Webhook page at Meta |
+| `PLATFORM_ADMIN_EMAIL` | secret, who may open the platform console; the rights follow the address, so change it when that admin's email changes |
 
 They take effect on the next deploy.
 
