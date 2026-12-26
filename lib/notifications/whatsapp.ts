@@ -82,25 +82,10 @@ async function getConfigForOrg(orgId?: string): Promise<WhatsAppConfig | null> {
   // The env account is Eagle's own line, and only Eagle's organisation may
   // fall back to it. Which deployment happens to be running the code says
   // nothing about whose message it is: the worker, the scheduler and the retry
-  // job serve every organisation from the care process.
-  if (orgId === EIS_ORG_ID) return getConfig();
-  // A send that names another organisation never uses Eagle's line. A send
-  // that names none is an older call made on Eagle's own deployment.
-  if (!orgId && (await isCareDeployment())) return getConfig();
-  return null;
-}
-
-async function isCareDeployment(): Promise<boolean> {
-  // Loaded lazily, as lib/platform-admin.ts does, so this module does not pull
-  // in request handling where it is only used for sending.
-  const deployment = await import("@/lib/deployment-context");
-  try {
-    return (await deployment.getDeploymentContext()).mode === "CARE_SINGLE_TENANT";
-  } catch {
-    // No request (worker, scheduler): decide from the configured host alone.
-    const host = deployment.pickDeploymentHost?.([process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL], null);
-    return deployment.resolveDeploymentContext?.(host ?? null).mode === "CARE_SINGLE_TENANT";
-  }
+  // job serve every organisation from the care process. A business without a
+  // number of its own, or a message that names no business, has no line at all
+  // (owner, 2026-12-26: Eagle's number never writes to another shop's clients).
+  return orgId === EIS_ORG_ID ? getConfig() : null;
 }
 
 export async function getWhatsAppConfigForOrg(orgId?: string): Promise<WhatsAppConfig | null> {

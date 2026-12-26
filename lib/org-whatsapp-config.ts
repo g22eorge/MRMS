@@ -137,6 +137,8 @@ export async function saveOrgWhatsAppConfig(
 ): Promise<void> {
   const phoneNumberId = config.phoneNumberId.trim() || null;
   if (phoneNumberId) {
+    // Eagle's number may be in the server's settings only, where the lookup below does not see it.
+    if (orgId !== EIS_ORG_ID && phoneNumberId === process.env.WHATSAPP_PHONE_NUMBER_ID?.trim()) throw new WhatsAppNumberTaken();
     const holder = await prisma.orgWhatsAppConfig.findUnique({ where: { phoneNumberId }, select: { orgId: true } });
     if (holder && holder.orgId !== orgId) throw new WhatsAppNumberTaken();
   }

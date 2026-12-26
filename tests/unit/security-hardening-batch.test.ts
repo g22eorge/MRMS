@@ -80,15 +80,12 @@ describe("mutating routes check the org can write", () => {
 });
 
 describe("org WhatsApp does not borrow Eagle's env account", () => {
-  it("getConfigForOrg falls back only for care", () => {
+  // What it does is tested in whatsapp-number-one-org.test.ts.
+  it("only Eagle's organisation falls back to it, on any deployment", () => {
     const s = src("lib/notifications/whatsapp.ts");
-    const fn = s.slice(s.indexOf("async function getConfigForOrg"), s.indexOf("async function isCareDeployment"));
-    // A send naming another organisation never reaches the env account, on
-    // any deployment: the worker and retry job serve every organisation.
-    expect(fn).toContain("if (orgId === EIS_ORG_ID) return getConfig();");
-    expect(fn).toContain("if (!orgId && (await isCareDeployment())) return getConfig();");
-    expect(fn).not.toContain("orgId === EIS_ORG_ID ||");
-    expect(fn).toMatch(/return null;\n\}/);
+    const fn = s.slice(s.indexOf("async function getConfigForOrg"), s.indexOf("export async function getWhatsAppConfigForOrg"));
+    expect(fn).toContain("return orgId === EIS_ORG_ID ? getConfig() : null;");
+    expect(fn.match(/getConfig\(\)/g)).toHaveLength(1);
   });
 });
 

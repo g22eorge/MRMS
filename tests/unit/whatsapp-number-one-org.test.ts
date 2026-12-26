@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
+import { EIS_ORG_ID } from "@/lib/org";
+import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 import { findOrgIdByWhatsAppPhoneNumberId, getOrgWhatsAppConfig, saveOrgWhatsAppConfig, setOrgAtSenderId, WhatsAppNumberTaken } from "@/lib/org-whatsapp-config";
 import { setupTestDb, teardownTestDb, createOrg } from "./helpers";
 
@@ -94,5 +96,25 @@ test("a sealed key that cannot be opened is kept, not erased, when settings are 
     expect(keepUnreadable("plain-old", "")).toBe("");
   } finally {
     process.env.BETTER_AUTH_SECRET = saved;
+  }
+});
+
+test("Eagle's own number sends for Eagle only: a shop without one has no line, and cannot take it (owner, 2026-12-26)", async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { WHATSAPP_BUSINESS_NUMBER: "+256700000000", WHATSAPP_ACCESS_TOKEN: "EAAG-eagle-token-value", WHATSAPP_PHONE_NUMBER_ID: "990000000000001" });
+  try {
+    // From either site: the scheduler sends for every shop from care's process.
+    for (const url of ["https://care.eagleinfosolutions.com", "https://duukar.com"]) {
+      process.env.BETTER_AUTH_URL = process.env.NEXT_PUBLIC_APP_URL = url;
+      expect(await getWhatsAppConfigForOrg(second)).toBeNull();
+      expect(await getWhatsAppConfigForOrg(undefined)).toBeNull();
+      expect((await getWhatsAppConfigForOrg(EIS_ORG_ID))?.phoneNumberId).toBe("990000000000001");
+    }
+    await expect(saveOrgWhatsAppConfig(second, config("990000000000001"))).rejects.toBeInstanceOf(WhatsAppNumberTaken);
+  } finally {
+    for (const key of ["WHATSAPP_BUSINESS_NUMBER", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL"]) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
   }
 });
