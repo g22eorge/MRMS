@@ -8,6 +8,8 @@ import {
   resolveLinkedDocumentRecipient,
   type DocumentRecipient,
 } from "@/lib/notifications/share-document";
+import { approvedWording } from "@/lib/notifications/templates";
+import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -123,8 +125,10 @@ async function dispatchQuoteFollowUp(params: {
   });
   const companyName = await businessNameFor(params.orgId);
 
+  // Someone who replied STOP on WhatsApp is followed up by email, or not at all.
+  const stopped = await askedToStop(params.orgId, params.recipient.phone);
   let channel: "whatsapp" | "email" | null = null;
-  if (params.recipient.phone) {
+  if (params.recipient.phone && !stopped) {
     await sendMessage({
       channel: "WHATSAPP",
       orgId: params.orgId,
@@ -132,6 +136,14 @@ async function dispatchQuoteFollowUp(params: {
       to: params.recipient.phone,
       type: OutboundMessageType.JOB_STATUS_UPDATE,
       body: signedBy(copy.whatsappBody, companyName),
+      // The approved message names the amount, so a quote without one goes as text.
+      ...(typeof params.totalAmount === "number"
+        ? await approvedWording(params.orgId, "QUOTATION_FOLLOW_UP", {
+            customerName: params.recipient.fullName,
+            quote: params.quoteLabel ?? `quotation ${params.quoteNumber}`,
+            amount: formatMoney(params.totalAmount, params.currency),
+          })
+        : null),
     });
     channel = "whatsapp";
   } else if (params.recipient.email) {
@@ -151,7 +163,7 @@ async function dispatchQuoteFollowUp(params: {
       targetType: params.targetType,
       targetId: params.targetId,
       quoteNumber: params.quoteNumber,
-      error: "No phone or email for recipient",
+      error: stopped ? "The client replied STOP on WhatsApp and has no email. Call them." : "No phone or email for recipient",
     };
   }
 

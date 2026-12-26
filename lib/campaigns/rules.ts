@@ -8,18 +8,20 @@ import { normalizeUgPhone } from "@/lib/phone";
 /** Added under SMS and WhatsApp text so a person knows how to stop them. */
 export const OPT_OUT_LINE = "Reply STOP to stop these offers.";
 
-export const OPT_OUT_CONFIRMATION = "You will not get any more offers from us. Reply START to get them again.";
-export const OPT_IN_CONFIRMATION = "You will get our offers again. Reply STOP to stop them.";
+export const OPT_OUT_CONFIRMATION = "You will not get any more offers from us. Messages about your own repairs and bills still come. Reply STOP ALL to stop those too, or START to get offers again.";
+export const STOP_ALL_CONFIRMATION = "We will not send you automatic WhatsApp messages any more, not even when a repair is ready. Reply START to get them again.";
+export const OPT_IN_CONFIRMATION = "You will get our WhatsApp messages again. Reply STOP to stop them.";
 
-const STOP = new Set(["stop", "stop all", "unsubscribe", "opt out", "optout", "no more"]);
+const STOP = new Set(["stop", "unsubscribe", "opt out", "optout", "no more"]);
 const START = new Set(["start", "subscribe", "opt in", "optin"]);
 
 /**
- * STOP or START when the whole reply is that word, and nothing else. "Please
+ * STOP, STOP ALL or START when the whole reply is that word, and nothing else. "Please
  * stop by tomorrow" is a customer talking, not an opt-out.
  */
-export function campaignKeyword(text: string | null | undefined): "STOP" | "START" | null {
+export function campaignKeyword(text: string | null | undefined): "STOP" | "STOP ALL" | "START" | null {
   const word = (text ?? "").toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (word === "stop all") return "STOP ALL";
   if (STOP.has(word)) return "STOP";
   if (START.has(word)) return "START";
   return null;

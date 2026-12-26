@@ -7,6 +7,7 @@ import { whatsappConfigSummaryForOrg, whatsappHealthCheckForOrg } from "@/lib/no
 import { assessWhatsAppRenewal } from "@/lib/notifications/whatsapp-renewal";
 import { getOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { WhatsAppConfigForm } from "@/components/settings/WhatsAppConfigForm";
+import { WhatsAppConnectPanel } from "@/components/settings/WhatsAppConnectPanel";
 import { WhatsAppTestPanel } from "@/components/settings/WhatsAppTestPanel";
 import { CampaignTemplateForm } from "@/components/settings/CampaignTemplateForm";
 import { ClientWhatsAppSwitch } from "@/components/settings/ClientWhatsAppSwitch";
@@ -125,6 +126,10 @@ export default async function WhatsAppSettingsPage() {
       {orgFlags?.tradeKey && orgFlags.tradeKey !== DEFAULT_TRADE_KEY ? <TradeTemplatesCard approved={orgFlags.tradeWhatsAppTemplates} /> : null}
 
       <CampaignTemplateForm name={orgFlags?.campaignWhatsAppTemplate ?? null} language={orgFlags?.campaignWhatsAppTemplateLanguage ?? null} />
+
+      {summary.configured && renewal.offerConnect ? (
+        <WhatsAppConnectPanel number={healthData?.display_phone_number ?? summary.businessNumber ?? ""} />
+      ) : null}
 
       {/* Send test — only if connected */}
       {summary.configured ? (

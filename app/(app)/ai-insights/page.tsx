@@ -21,6 +21,7 @@ import { branchWhere } from "@/lib/branches/scope";
 import { formatMoneyCompact } from "@/lib/currency";
 import { formatEATMediumDate } from "@/lib/date-eat";
 import { getOrgModules } from "@/lib/module-access";
+import { whatsAppTrouble } from "@/lib/notifications/whatsapp-renewal";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { getCurrentUserRole } from "@/lib/session";
 
@@ -169,15 +170,16 @@ export default async function AiInsightsPage() {
   if (!user.orgId) redirect("/dashboard");
 
   // ADR-012: a person limited to a branch gets that branch's figures.
-  const [data, modules, started, sw] = await Promise.all([
+  const [data, modules, started, sw, trouble] = await Promise.all([
     buildBusinessDataPack(user.orgId, new Date(), branchWhere(user)),
     getOrgModules(user.orgId) as Promise<Set<string>>,
     hasAnyRecords(user.orgId),
     loadScreenWords(user.orgId),
+    whatsAppTrouble(user.orgId),
   ]);
   const { currency } = data;
 
-  const findings = findingsFor(data, modules, user);
+  const findings = findingsFor({ ...data, whatsAppTrouble: trouble }, modules, user);
 
   return (
     <InsightsWorkspace

@@ -39,7 +39,7 @@ mock.module("resend", () => ({
 
 const { uploadJobImage } = await import("@/lib/blob-storage");
 const { sendEmail } = await import("@/lib/notifications/email");
-const { sendWhatsAppTemplateMessage } = await import("@/lib/notifications/whatsapp");
+const { connectWhatsAppNumber, sendWhatsAppTemplateMessage } = await import("@/lib/notifications/whatsapp");
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 const photo = () => new File([PNG], "front.png", { type: "image/png" });
@@ -120,6 +120,25 @@ describe("a WhatsApp message is handed to the provider", () => {
       language: { code: "en" },
       components: [{ type: "body", parameters: [{ type: "text", text: "Asha" }, { type: "text", text: "JOB-1" }] }],
     });
+  });
+
+  it("puts the PDF on top of an approved message that carries one", async () => {
+    answerWith(200, { messages: [{ id: "wamid.2" }] });
+    await sendWhatsAppTemplateMessage("0772000111", "invoice_ready_v1", "en", ["Asha", "INV-1"], config, { mediaId: "media.1", filename: "invoice.pdf" });
+    expect(JSON.parse(String(calls[0].init.body)).template.components).toEqual([
+      { type: "header", parameters: [{ type: "document", document: { id: "media.1", filename: "invoice.pdf" } }] },
+      { type: "body", parameters: [{ type: "text", text: "Asha" }, { type: "text", text: "INV-1" }] },
+    ]);
+  });
+
+  it("connects a number: registers it with its PIN, then brings its replies here", async () => {
+    answerWith(200, { success: true });
+    expect(await connectWhatsAppNumber({ ...config!, businessAccountId: "WABA" }, "123456")).toEqual({ ok: true, replies: true });
+    expect(calls.map((c) => c.url)).toEqual(["https://graph.facebook.com/v21.0/PHONE_ID/register", "https://graph.facebook.com/v21.0/WABA/subscribed_apps"]);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ messaging_product: "whatsapp", pin: "123456" });
+    answerWith(400, { error: { message: "Two step verification PIN Mismatch", code: 133005 } });
+    expect(await connectWhatsAppNumber(config!, "123456")).toMatchObject({ ok: false, errorCode: "133005" });
+    expect(calls).toHaveLength(1);
   });
 
   it("reports the provider's refusal and its code, so the outbox can show why", async () => {

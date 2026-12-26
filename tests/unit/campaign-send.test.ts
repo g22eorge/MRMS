@@ -25,6 +25,9 @@ const restoreProviders = setMessageProvidersForTests({
 const { sendCampaignBatch, sendDueCampaigns } = await import("@/lib/campaigns/send");
 const { campaignReplyReceived } = await import("@/lib/campaigns/replies");
 const { OPT_OUT_LINE } = await import("@/lib/campaigns/rules");
+const { askedToStop, importOptOuts, resumeWhatsApp } = await import("@/lib/notifications/whatsapp-opt-out");
+const { ASKED_TO_STOP } = await import("@/lib/notifications/whatsapp-opt-out-rules");
+const { sendMessage } = await import("@/lib/notifications/whatsapp-outbox");
 const { setupTestDb, teardownTestDb, createOrg, createUser, mainBranch } = await import("./helpers");
 
 type Db = Awaited<ReturnType<typeof setupTestDb>>;
@@ -126,7 +129,7 @@ test("someone who replied STOP is never messaged again, and START lets them back
   const first = await campaignFor("SMS", [{ phone: to, name: "Eve" }]);
   await sendCampaignBatch(orgId, first.campaign.id);
 
-  expect(await campaignReplyReceived({ orgId, from: international(to), body: "Stop", at: new Date() })).toBe("opted-out");
+  expect(await campaignReplyReceived({ orgId, from: international(to), body: "Stop", at: new Date() })).toBe("stopped");
   expect(await statuses(first.campaign.id)).toEqual(["OPTED_OUT"]);
   expect((await db.client.findUniqueOrThrow({ where: { id: first.clients[0].id } })).campaignOptOutAt).not.toBeNull();
 
@@ -159,8 +162,45 @@ test("a reply in another organisation does not touch this one's contacts", async
   await sendCampaignBatch(orgId, campaign.id);
   const other = await createOrg(db, `campaign-other-${Date.now()}`);
 
-  expect(await campaignReplyReceived({ orgId: other.id, from: international(to), body: "STOP", at: new Date() })).toBe("none");
+  // Kept for the other business by number, though the person is no client there.
+  expect(await campaignReplyReceived({ orgId: other.id, from: international(to), body: "STOP", at: new Date() })).toBe("stopped");
+  expect(await askedToStop(other.id, to)).toBe(true);
+  expect(await askedToStop(orgId, to)).toBe(false);
   expect(await statuses(campaign.id)).toEqual(["SENT"]);
+});
+
+test("STOP to a WhatsApp offer stops offers only; a second STOP stops repair messages too, and START brings both back", async () => {
+  const to = phone();
+  const { campaign } = await campaignFor("WHATSAPP", [{ phone: to, name: "Ida" }]);
+  await db.inboundMessage.create({ data: { orgId, wamid: `w-${to}`, from: international(to), body: "hello", timestamp: new Date() } });
+  await sendCampaignBatch(orgId, campaign.id);
+  const reply = (body: string) => campaignReplyReceived({ orgId, from: international(to), body, at: new Date() });
+  const repairUpdate = () => sendMessage({ channel: "WHATSAPP", orgId, to, body: "Your device is ready", type: "JOB_STATUS_UPDATE" });
+
+  expect(await reply("STOP")).toBe("opted-out");
+  expect((await repairUpdate()).status).toBe("SENT");
+
+  expect(await reply("STOP")).toBe("stopped");
+  expect(calls.at(-1)?.body).toContain("not even when a repair is ready");
+  const held = await repairUpdate();
+  expect(held).toMatchObject({ status: "FAILED", error: ASKED_TO_STOP });
+  expect(await db.outboundMessage.findUniqueOrThrow({ where: { id: held.outboxId } })).toMatchObject({ status: "DEAD", attemptCount: 0, lastAttemptAt: null });
+  // A person's own reply still goes.
+  expect((await sendMessage({ channel: "WHATSAPP", orgId, to, body: "It is ready, shall I bring it?", type: "STAFF_REPLY" })).status).toBe("SENT");
+
+  expect(await reply("START")).toBe("opted-in");
+  expect((await repairUpdate()).status).toBe("SENT");
+});
+
+test("a list of opt-outs from elsewhere: added once, offers off, and START after it is not undone by a second import", async () => {
+  const to = phone();
+  const client = await db.client.create({ data: { orgId, fullName: "Jon", phone: to } });
+  expect(await importOptOuts(orgId, [to, international(to), "n/a 12"], "Broadcast log")).toEqual({ added: 1, known: 0, unreadable: 1 });
+  expect(await askedToStop(orgId, to)).toBe(true);
+  expect((await db.client.findUniqueOrThrow({ where: { id: client.id } })).campaignOptOutAt).not.toBeNull();
+  await resumeWhatsApp(orgId, to);
+  expect(await importOptOuts(orgId, [to], "Broadcast log")).toMatchObject({ added: 0, known: 1 });
+  expect(await askedToStop(orgId, to)).toBe(false);
 });
 
 test("a scheduled campaign goes out when its time has come, once", async () => {

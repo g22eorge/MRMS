@@ -6,6 +6,7 @@ import { getAiSettings } from "@/lib/ai-governance";
 import { buildBusinessDataPack } from "@/lib/ai/business-metrics";
 import { findingsFor } from "@/lib/ai/findings";
 import { hasAnyRecords } from "@/lib/ai/has-records";
+import { whatsAppTrouble } from "@/lib/notifications/whatsapp-renewal";
 import { keepBranchLink } from "@/lib/reports/branch-view";
 
 const frame = "mb-5 flex min-h-[3.25rem] flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-[var(--dc-line)] bg-[var(--dc-panel)] px-4 py-3";
@@ -28,7 +29,9 @@ async function load({ orgId, modules, branch, viewer }: Props) {
   const settings = await getAiSettings(orgId);
   if (!settings.aiEnabled || !settings.insightsEnabled) return null;
   const started = await hasAnyRecords(orgId);
-  const first = started ? findingsFor(await buildBusinessDataPack(orgId, new Date(), branch), modules, viewer)[0] : undefined;
+  if (!started) return { started, first: undefined };
+  const [data, trouble] = await Promise.all([buildBusinessDataPack(orgId, new Date(), branch), whatsAppTrouble(orgId)]);
+  const first = findingsFor({ ...data, whatsAppTrouble: trouble }, modules, viewer)[0];
   return { started, first };
 }
 

@@ -153,6 +153,44 @@ export async function whatsappHealthCheck(): Promise<{ ok: boolean; error?: stri
   return healthCheckWithConfig(config);
 }
 
+/**
+ * Connect the business's number to this system at Meta: register it for
+ * sending with its 6 digit PIN (which this sets when the number has none),
+ * then have its replies and delivery reports come here. The PIN goes to Meta
+ * once and is never kept.
+ */
+export async function connectWhatsAppNumber(
+  config: WhatsAppConfig,
+  pin: string,
+): Promise<{ ok: true; replies: boolean } | { ok: false; error: string; errorCode?: string }> {
+  const call = async (path: string, body?: Record<string, string>) => {
+    try {
+      const response = await fetch(`https://graph.facebook.com/v21.0/${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.accessToken}`, "Content-Type": "application/json" },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { success?: boolean; error?: { message?: string; code?: number | string; error_user_msg?: string } }
+        | null;
+      if (response.ok && data?.success !== false) return { ok: true as const };
+      const err = data?.error;
+      return {
+        ok: false as const,
+        errorCode: err?.code != null ? String(err.code) : undefined,
+        error: err?.error_user_msg || err?.message || `Meta returned ${response.status}`,
+      };
+    } catch (error) {
+      return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  const registered = await call(`${config.phoneNumberId}/register`, { messaging_product: "whatsapp", pin });
+  if (!registered.ok) return registered;
+  if (!config.businessAccountId) return { ok: true, replies: false };
+  return { ok: true, replies: (await call(`${config.businessAccountId}/subscribed_apps`)).ok };
+}
+
 export async function sendCustomWhatsAppMessage(
   to: string,
   message: string,
@@ -170,22 +208,21 @@ export async function sendWhatsAppTemplateMessage(
   templateName: string,
   languageCode: string,
   variables: string[],
-  cfg?: WhatsAppConfig
+  cfg?: WhatsAppConfig,
+  /** A file already uploaded to Meta, for a template with a Document header. */
+  document?: { mediaId: string; filename: string },
 ): Promise<{ success: boolean; messageId?: string; error?: string; errorCode?: string }> {
   const config = cfg ?? getConfig();
   if (!config) return { success: false, error: "WhatsApp not configured" };
 
   const normalizedPhone = normalizeWhatsAppRecipient(to);
 
-  const components =
-    variables.length > 0
-      ? [
-          {
-            type: "body",
-            parameters: variables.map((v) => ({ type: "text", text: v })),
-          },
-        ]
-      : [];
+  const components = [
+    ...(document
+      ? [{ type: "header", parameters: [{ type: "document", document: { id: document.mediaId, filename: document.filename } }] }]
+      : []),
+    ...(variables.length > 0 ? [{ type: "body", parameters: variables.map((v) => ({ type: "text", text: v })) }] : []),
+  ];
 
   try {
     const response = await fetch(

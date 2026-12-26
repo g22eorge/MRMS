@@ -34,13 +34,19 @@ export type EmailMessage = {
   attachments?: { filename: string; content: Buffer }[];
 };
 
+/** An approved message that carries a PDF. */
+export type PdfTemplate = { name: string; language: string; params: string[] };
+
 export interface MessageProviders {
   /** The org's WhatsApp account, or null when it is not set up. */
   whatsappConfigFor(orgId?: string): Promise<WhatsAppConfig | null>;
   sendWhatsAppText(to: string, body: string, cfg: WhatsAppConfig | undefined): Promise<ProviderResult>;
   sendWhatsAppTemplate(to: string, name: string, language: string, params: string[], cfg: WhatsAppConfig | undefined): Promise<ProviderResult>;
-  /** Upload a PDF and send it as a document, with the caption under it. */
-  sendWhatsAppPdf(to: string, file: { filename: string; content: Buffer }, caption: string, cfg: WhatsAppConfig): Promise<ProviderResult>;
+  /**
+   * Upload a PDF and send it as a document, with the caption under it. With a
+   * template, it goes as that approved message with the PDF on top instead.
+   */
+  sendWhatsAppPdf(to: string, file: { filename: string; content: Buffer }, caption: string, cfg: WhatsAppConfig, template?: PdfTemplate | null): Promise<ProviderResult>;
   emailConfigured(): boolean;
   sendEmail(message: EmailMessage): Promise<ProviderResult>;
   /** One SMS through the org's sender, counted against its allowance. */
@@ -51,9 +57,12 @@ export const metaAndResend: MessageProviders = {
   whatsappConfigFor: (orgId) => getWhatsAppConfigForOrg(orgId),
   sendWhatsAppText: (to, body, cfg) => sendCustomWhatsAppMessage(to, body, cfg),
   sendWhatsAppTemplate: (to, name, language, params, cfg) => sendWhatsAppTemplateMessage(to, name, language, params, cfg),
-  async sendWhatsAppPdf(to, file, caption, cfg) {
+  async sendWhatsAppPdf(to, file, caption, cfg, template) {
     const upload = await uploadWhatsAppMedia(file.content, file.filename, "application/pdf", cfg);
     if (!upload.ok) return { success: false, error: upload.error };
+    if (template) {
+      return sendWhatsAppTemplateMessage(to, template.name, template.language, template.params, cfg, { mediaId: upload.mediaId, filename: file.filename });
+    }
     return sendWhatsAppDocument(to, upload.mediaId, file.filename, caption, cfg);
   },
   emailConfigured: () => emailIsConfigured(),

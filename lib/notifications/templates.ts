@@ -137,3 +137,22 @@ export async function renderCommunicationTemplate(input: {
     metaParamValues,
   };
 }
+
+/** A message as its Meta approved wording, ready to spread into sendMessage. */
+export type ApprovedWording = { body: string; metaTemplateName: string; metaTemplateLanguage: string; metaTemplateVars: string | null };
+
+/**
+ * The business's own approved WhatsApp wording for this message, or null
+ * while it has none switched on: the caller then sends its plain text, which
+ * reaches only a client who wrote in the last 24 hours.
+ */
+export async function approvedWording(orgId: string, key: string, variables: Record<string, string | number | null | undefined>): Promise<ApprovedWording | null> {
+  const rendered = await renderCommunicationTemplate({ orgId, key, channel: "WHATSAPP", variables });
+  if (!rendered.usedTemplate || !rendered.metaTemplateName) return null;
+  return {
+    body: rendered.body,
+    metaTemplateName: rendered.metaTemplateName,
+    metaTemplateLanguage: rendered.metaLanguageCode,
+    metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
+  };
+}

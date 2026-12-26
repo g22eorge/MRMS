@@ -2,7 +2,7 @@
 
 import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 import { revalidateCommunicationsWhatsapp } from "@/lib/communications/revalidate";
-import { getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
+import { connectWhatsAppNumber, getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { getOrgWhatsAppConfig, saveOrgWhatsAppConfig, deleteOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { prisma } from "@/lib/prisma";
@@ -48,6 +48,42 @@ export async function sendTestWhatsAppAction(
   if (result.status !== "SENT") return { ok: false, error: result.error ?? "Send failed." };
   const row = await prisma.outboundMessage.findUnique({ where: { id: result.outboxId }, select: { providerMessageId: true } });
   return { ok: true, messageId: row?.providerMessageId ?? "", to, from: whatsappCfg.businessNumber };
+}
+
+export type ConnectNumberResult = { ok: true; replies: boolean } | { ok: false; error: string };
+
+/**
+ * Register the business's number with Meta and bring its replies here. The
+ * administrator types the PIN; it is passed on once, never stored or logged.
+ */
+export async function connectWhatsAppNumberAction(_prev: ConnectNumberResult | null, formData: FormData): Promise<ConnectNumberResult> {
+  const { user, orgId, org } = await requireOrgSession();
+  if (user.role !== "ADMIN") return { ok: false, error: "Forbidden" };
+  assertOrgCanMutate({ access: org.access, userRole: user.role, userAccessMode: user.accessMode, kind: "GENERAL" });
+
+  const pin = String(formData.get("pin") ?? "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(pin)) return { ok: false, error: "The PIN is 6 digits." };
+  const config = await getWhatsAppConfigForOrg(orgId);
+  if (!config) return { ok: false, error: "Save the connection details first." };
+
+  const result = await connectWhatsAppNumber(config, pin);
+  if (!result.ok) {
+    const hint =
+      result.errorCode === "133005" ? " This is not the PIN set for the number. Change it in WhatsApp Manager, Phone numbers, Two-step verification." :
+      result.errorCode === "133016" ? " Meta allows only a few tries. Try again later." :
+      "";
+    return { ok: false, error: `${result.error}${hint}` };
+  }
+  await recordAudit({
+    orgId,
+    actorUserId: user.id,
+    entityType: "OrgWhatsAppConfig",
+    entityId: orgId,
+    action: "WHATSAPP_NUMBER_CONNECTED",
+    summary: `WhatsApp number ${config.businessNumber} connected with Meta`,
+  });
+  revalidateCommunicationsWhatsapp();
+  return { ok: true, replies: result.replies };
 }
 
 export async function saveWhatsAppConfigAction(

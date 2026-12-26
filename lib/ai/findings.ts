@@ -42,21 +42,31 @@ export type FindingFigures = {
     "overdueInvoices" | "overdueInvoicesTotal" | "overdueSupplierBills" | "payables" | "cashReceived" | "cashReceivedPrevToDate" | "cashMarginSignal"
   >;
   inventory: Pick<BusinessDataPack["inventory"], "lowStockParts">;
+  /** Why no WhatsApp reaches a client now (lib/notifications/whatsapp-renewal), or nothing. */
+  whatsAppTrouble?: string | null;
 };
 
 const ORDER: Finding["severity"][] = ["critical", "serious", "warning"];
 const are = (n: number) => (n === 1 ? "is" : "are");
 const have = (n: number) => (n === 1 ? "has" : "have");
 
-/** Worst first. Within a level, the order written here: money owed leads. */
+/** Worst first. Within a level, the order written here: stopped messages, then money owed. */
 export function businessFindings(
-  { currency, repairs, finance, inventory }: FindingFigures,
+  { currency, repairs, finance, inventory, whatsAppTrouble }: FindingFigures,
   /** "December", when the figures are for a month that is over. */
   closedMonth?: string,
 ): Finding[] {
   const incomeDrop = finance.cashReceivedPrevToDate > 0 ? -pctChange(finance.cashReceived, finance.cashReceivedPrevToDate) : 0;
   const money = (n: number) => formatMoneyCompact(n, currency);
   const all: Array<Finding | null> = [
+    // First: while it lasts no client hears that a job is ready or an invoice
+    // is due. It once went unseen from September to November.
+    whatsAppTrouble ? {
+      key: "whatsapp-stopped", severity: "critical",
+      text: `${whatsAppTrouble}.`,
+      todo: "Clients may be missing messages. Fix this, and call the ones who are waiting to hear.",
+      href: "/settings/notifications/whatsapp", linkLabel: "See WhatsApp settings",
+    } : null,
     finance.overdueInvoices ? {
       key: "overdue-invoices", severity: "critical",
       text: `${plural(finance.overdueInvoices, "invoice")} ${are(finance.overdueInvoices)} overdue, ${money(finance.overdueInvoicesTotal)} in all.`,

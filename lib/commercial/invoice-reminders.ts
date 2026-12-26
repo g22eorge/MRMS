@@ -10,6 +10,9 @@ import {
   resolveLinkedDocumentRecipient,
 } from "@/lib/notifications/share-document";
 import { startOfDay } from "@/lib/notifications/payment-reminder-schedule";
+import { formatEATDocDate } from "@/lib/date-eat";
+import { approvedWording } from "@/lib/notifications/templates";
+import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { prisma } from "@/lib/prisma";
 
@@ -144,11 +147,8 @@ export async function dispatchOverdueInvoiceReminder(
     };
   }
 
-  const daysOverdue = computeInvoiceDaysOverdue({
-    dueDate: invoice.dueDate,
-    issuedAt: invoice.issuedAt,
-    paymentTermsDays: await paymentTermsDaysFor(orgId),
-  });
+  const paymentTermsDays = await paymentTermsDaysFor(orgId);
+  const daysOverdue = computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt, paymentTermsDays });
   if (daysOverdue <= 0) {
     return {
       ok: false,
@@ -187,6 +187,7 @@ export async function dispatchOverdueInvoiceReminder(
   }
 
   const currency = invoice.currency ?? "UGX";
+  const companyName = await businessNameFor(orgId);
   // Not the /api/... PDF: that only opens for someone signed in as staff.
   const portalUrl = await customerPortalLink(orgId, recipient);
   const copy = buildOverdueReminderMessages({
@@ -201,8 +202,10 @@ export async function dispatchOverdueInvoiceReminder(
   // Logged as an invoice reminder on the invoice, with no ladder rung, so the
   // automatic schedule's once-a-day check sees it and does not chase the same
   // client again that day (finding 67).
+  // Someone who replied STOP on WhatsApp is reminded by email, or not at all.
+  const stopped = await askedToStop(orgId, recipient.phone);
   let channel: "whatsapp" | "email" | null = null;
-  if (recipient.phone) {
+  if (recipient.phone && !stopped) {
     await sendMessage({
       channel: "WHATSAPP",
       orgId,
@@ -210,7 +213,14 @@ export async function dispatchOverdueInvoiceReminder(
       invoiceId: invoice.id,
       to: recipient.phone,
       type: OutboundMessageType.INVOICE_REMINDER,
-      body: signedBy(copy.whatsappBody, await businessNameFor(orgId)),
+      body: signedBy(copy.whatsappBody, companyName),
+      ...(await approvedWording(orgId, "PAYMENT_REMINDER_OVERDUE", {
+        customerName: recipient.fullName,
+        companyName,
+        invoiceNumber: invoice.invoiceNumber,
+        amount: formatMoney(balance, currency),
+        dueDate: formatEATDocDate(invoiceDueDate(invoice, paymentTermsDays)),
+      })),
     });
     channel = "whatsapp";
   } else if (recipient.email) {
@@ -221,7 +231,7 @@ export async function dispatchOverdueInvoiceReminder(
       invoiceId: invoice.id,
       to: recipient.email,
       subject: copy.emailSubject,
-      body: signedBy(copy.emailBody, await businessNameFor(orgId)),
+      body: signedBy(copy.emailBody, companyName),
       type: OutboundMessageType.INVOICE_REMINDER,
     });
     channel = "email";
@@ -230,7 +240,7 @@ export async function dispatchOverdueInvoiceReminder(
       ok: false,
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
-      error: "No phone or email for client",
+      error: stopped ? "The client replied STOP on WhatsApp and has no email. Call them." : "No phone or email for client",
     };
   }
 

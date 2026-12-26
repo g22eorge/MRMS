@@ -6,7 +6,7 @@ import { generateInvoiceBuffer } from "@/lib/pdf/generate-invoice";
 import { generateJobCardBuffer } from "@/lib/pdf/generate-job-card";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
 import { issueJobQuotation } from "@/lib/commercial/job-quotation";
-import { messageProviders } from "@/lib/notifications/providers";
+import { messageProviders, type PdfTemplate } from "@/lib/notifications/providers";
 import { prisma } from "@/lib/prisma";
 import { jobHistoryWrite } from "@/lib/audit/record";
 
@@ -104,6 +104,19 @@ async function generateDocumentBuffer(
   }
 }
 
+/** The approved message a PDF row goes as, or null when it goes with a plain caption. */
+export function pdfTemplateOf(row: { metaTemplateName?: string | null; metaTemplateLanguage?: string | null; metaTemplateVars?: string | null }): PdfTemplate | null {
+  if (!row.metaTemplateName) return null;
+  let params: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.metaTemplateVars ?? "[]");
+    if (Array.isArray(parsed)) params = parsed.map(String);
+  } catch {
+    // Sent with no values: Meta then refuses it and the row says why.
+  }
+  return { name: row.metaTemplateName, language: row.metaTemplateLanguage ?? "en", params };
+}
+
 type DocumentDeliveryResult = {
   success: boolean;
   messageId?: string;
@@ -117,6 +130,9 @@ export async function deliverWhatsAppPdfDocument(row: {
   jobId: string | null;
   to: string;
   templateVars: string | null;
+  metaTemplateName?: string | null;
+  metaTemplateLanguage?: string | null;
+  metaTemplateVars?: string | null;
 }): Promise<DocumentDeliveryResult> {
   if (!row.jobId) {
     return { success: false, error: "Missing jobId for PDF document delivery" };
@@ -142,6 +158,7 @@ export async function deliverWhatsAppPdfDocument(row: {
     { filename: safePdfFilename(vars.filename || generated.filename), content: generated.buffer },
     vars.caption,
     cfg,
+    pdfTemplateOf(row),
   );
   if (!send.success) {
     return {

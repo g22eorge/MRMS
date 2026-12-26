@@ -181,6 +181,7 @@ model Organization {
   warrantyClaims          WarrantyClaim[]
   paymentReminderSettings PaymentReminderSettings?
   followUpSettings        FollowUpSettings?
+  whatsAppOptOuts         WhatsAppOptOut[]
   // ADR-002 critical subset: financial/inventory rows with required orgId get a
   // real DB FK (Cascade, matching Invoice/Payment/Sale) instead of app-only scoping.
   receipts                Receipt[]
@@ -2684,6 +2685,21 @@ model OrgUsageSnapshot {
 
   @@unique([orgId, periodKey, metric])
   @@index([orgId, metric, capturedAt])
+}
+
+/// A number that asked for no automatic WhatsApp (STOP), client or not.
+/// START sets resumedAt; the row stays as the record.
+model WhatsAppOptOut {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// Digits, country code first, as WhatsApp gives it.
+  phone     String
+  source    String
+  stoppedAt DateTime     @default(now())
+  resumedAt DateTime?
+
+  @@unique([orgId, phone])
 }
 
 model CustomerConsent {

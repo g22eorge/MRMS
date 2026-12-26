@@ -33,6 +33,7 @@ import {
   notifyPayoutGenerated,
   notifyStageChange,
 } from "@/lib/notifications";
+import { approvedWording } from "@/lib/notifications/templates";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import type { WhatsAppDocumentKind } from "@/lib/notifications/whatsapp-document-outbox";
 import { generateQuotationBuffer } from "@/lib/pdf/generate-quotation";
@@ -1320,9 +1321,18 @@ async function sendPdfViaWhatsApp(opts: {
   auditAction: string;
   auditDetail: Record<string, string>;
   orgId: string;
+  /** The approved message the PDF goes with, and its values. */
+  approved?: { key: string; variables: Record<string, string> };
 }): Promise<{ success: boolean; error?: string }> {
+  const wording = opts.approved ? await approvedWording(opts.orgId, opts.approved.key, {
+    customerName: (await prisma.job.findFirst({ where: { id: opts.jobId, orgId: opts.orgId }, select: { client: { select: { fullName: true } } } }))?.client.fullName ?? "there",
+    ...opts.approved.variables,
+  }) : null;
   const sent = await sendMessage({
     channel: "WHATSAPP",
+    metaTemplateName: wording?.metaTemplateName,
+    metaTemplateLanguage: wording?.metaTemplateLanguage,
+    metaTemplateVars: wording?.metaTemplateVars,
     orgId: opts.orgId,
     to: opts.clientPhone,
     body: opts.outboxBody,
@@ -1423,6 +1433,7 @@ export async function sendQuotationViaWhatsAppAction(
     staffRole: user.role,
     auditAction: "QUOTATION_SENT_WHATSAPP",
     auditDetail: { quotationNumber: result.quotationNumber },
+    approved: { key: "QUOTATION_READY", variables: { quoteNumber: result.quotationNumber } },
   });
 }
 
@@ -1536,6 +1547,7 @@ export async function sendInvoiceViaWhatsAppAction(
     staffRole: user.role,
     auditAction: "INVOICE_SENT_WHATSAPP",
     auditDetail: { invoiceNumber: result.invoiceNumber },
+    approved: { key: "INVOICE_READY", variables: { invoiceNumber: result.invoiceNumber } },
   });
 }
 

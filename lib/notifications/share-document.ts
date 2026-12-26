@@ -7,7 +7,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { formatMoney, normalizeCurrency } from "@/lib/currency";
 import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
 import { formatEATDocDate, formatEATDocDateTime } from "@/lib/date-eat";
-import { renderCommunicationTemplate } from "@/lib/notifications/templates";
+import { approvedWording } from "@/lib/notifications/templates";
 import { getClientStatement } from "@/lib/commercial/statements";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { renderDeliveryNotePdf, renderInvoicePdf, renderQuotationPdf } from "@/lib/pdf/document-renderers";
@@ -113,6 +113,11 @@ async function sendDocumentAsPDF(params: {
   /** The email subject: what the document is, not the WhatsApp caption. */
   subject: string;
   jobId?: string | null;
+  /** The approved WhatsApp message this document goes with, and its values. */
+  approved?: { key: string; variables: Record<string, string> };
+  /** A monthly statement: whose it is and for which month, so it goes once. */
+  clientId?: string;
+  reminderStage?: string;
 }): Promise<boolean> {
   const to = params.channel === "whatsapp" ? params.recipient.phone : params.recipient.email;
   if (!to) return false;
@@ -122,11 +127,16 @@ async function sendDocumentAsPDF(params: {
     to,
     type: OutboundMessageType.JOB_STATUS_UPDATE,
     jobId: params.jobId ?? undefined,
+    clientId: params.clientId,
+    reminderStage: params.reminderStage,
     attachment: { file: { filename: params.filename, content: params.buffer } },
   };
+  const wording = params.approved && params.channel === "whatsapp"
+    ? await approvedWording(params.orgId, params.approved.key, params.approved.variables)
+    : null;
   const result = await sendMessage(
     params.channel === "whatsapp"
-      ? { channel: "WHATSAPP", ...common, body }
+      ? { channel: "WHATSAPP", ...common, body, ...wording }
       : { channel: "EMAIL", ...common, subject: params.subject, body },
   ).catch(() => null);
   return result?.status === "SENT";
@@ -515,10 +525,6 @@ async function dispatchDocumentShare(params: {
   emailBody: string;
   /** Defaults to JOB_STATUS_UPDATE, which is what the job-linked shares use. */
   type?: OutboundMessageType;
-  /** Set when the message must survive a closed WhatsApp session window. */
-  metaTemplateName?: string | null;
-  metaTemplateLanguage?: string | null;
-  metaTemplateVars?: string | null;
 }): Promise<boolean> {
   const messageType = params.type ?? OutboundMessageType.JOB_STATUS_UPDATE;
   const companyName = await businessNameFor(params.orgId);
@@ -536,9 +542,6 @@ async function dispatchDocumentShare(params: {
       to: params.recipient.phone,
       type: messageType,
       body: signedBy(params.whatsappBody, companyName),
-      metaTemplateName: params.metaTemplateName ?? null,
-      metaTemplateLanguage: params.metaTemplateLanguage ?? null,
-      metaTemplateVars: params.metaTemplateVars ?? null,
     });
     return true;
   }
@@ -655,6 +658,7 @@ export async function shareReceiptDocument(params: {
       caption: `Hi ${recipient.fullName}, ${receiptFor}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       subject: source ? `Receipt for ${source}` : `Receipt ${receiptName}`,
       jobId: payment.invoice?.job?.id,
+      approved: { key: "RECEIPT_READY", variables: { customerName: recipient.fullName, amount: formatMoney(payment.amount, payment.currency) } },
     });
     if (sent) return true;
   }
@@ -920,6 +924,7 @@ async function deliverInvoice(params: InvoiceShare): Promise<boolean> {
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       subject: `Invoice ${invoice.invoiceNumber}`,
       jobId: invoice.job?.id,
+      approved: { key: "INVOICE_READY", variables: { customerName: recipient.fullName, invoiceNumber: invoice.invoiceNumber } },
     });
     if (sent) return true;
   }
@@ -993,6 +998,7 @@ export async function shareQuotationDocument(params: {
       caption: `Hi ${recipient.fullName}, ${intro}\n\n${amountLine}${pdfUrl ? `\nView it here: ${pdfUrl}` : ""}`,
       subject: `Quotation ${quotation.quoteNumber}`,
       jobId: quotation.job?.id,
+      approved: { key: "QUOTATION_READY", variables: { customerName: recipient.fullName, quoteNumber: quotation.quoteNumber } },
     });
     if (sent) return true;
   }
@@ -1062,23 +1068,22 @@ export async function shareStatementDocument(params: {
 
   const oldest = statement.lines.at(0)?.date ?? null;
 
-  // Rendered through the approved template for the same reason the per-invoice
-  // reminders are: a statement is business-initiated, so outside the 24-hour
-  // window free-form text is accepted by Meta and delivered to nobody. Falls
-  // back to the hand-written body when no template is active.
-  const rendered = await renderCommunicationTemplate({
-    orgId: params.orgId,
-    key: "PAYMENT_REMINDER_STATEMENT",
-    channel: params.channel === "whatsapp" ? "WHATSAPP" : "EMAIL",
-    variables: {
-      customerName: client.fullName,
-      companyName: await businessNameFor(params.orgId),
-      documentCount: String(statement.lines.length),
-      amount: balance,
-      oldestDate: oldest ? formatEATDocDate(oldest) : "—",
-    },
-    fallback: { body: "" },
-  });
+  // A statement is sent by the business first, so outside the 24 hours it needs
+  // the approved message, which carries the PDF and speaks of unpaid invoices:
+  // a settled account goes with the plain caption.
+  const owes = statement.totals.outstanding > 0 && oldest !== null;
+  const approved = owes
+    ? {
+        key: "PAYMENT_REMINDER_STATEMENT",
+        variables: {
+          customerName: client.fullName,
+          companyName: await businessNameFor(params.orgId),
+          documentCount: String(statement.lines.length),
+          amount: balance,
+          oldestDate: formatEATDocDate(oldest),
+        },
+      }
+    : undefined;
   const portalUrl = await customerPortalLink(params.orgId, recipient);
   const docCount = statement.lines.length;
   const intro = statement.totals.outstanding > 0
@@ -1096,6 +1101,9 @@ export async function shareStatementDocument(params: {
       filename: `statement-${client.fullName.replace(/\s+/g, "-")}-${balance}.pdf`,
       caption: `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
       subject: `Statement of account — balance ${balance}`,
+      approved,
+      clientId: params.clientId,
+      reminderStage: params.reminderStage,
     });
     if (sent) return true;
   }
@@ -1110,10 +1118,7 @@ export async function shareStatementDocument(params: {
     recipient,
     clientId: params.clientId,
     reminderStage: params.reminderStage,
-    metaTemplateName: rendered.metaTemplateName,
-    metaTemplateLanguage: rendered.metaLanguageCode,
-    metaTemplateVars: rendered.metaParamValues.length > 0 ? JSON.stringify(rendered.metaParamValues) : null,
-    whatsappBody: rendered.body || `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
+    whatsappBody: `Hi ${recipient.fullName}, here is your statement of account.\n\n${intro}${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,
     type: OutboundMessageType.INVOICE_REMINDER,
     emailSubject: `Statement of account — balance ${balance}`,
     emailBody: `Hi ${recipient.fullName},\n\nHere is your statement of account.\n\n${intro}\n${portalUrl ? `\nView and download it here: ${portalUrl}` : ""}`,

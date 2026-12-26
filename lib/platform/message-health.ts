@@ -1,6 +1,7 @@
 import type { OutboundMessageChannel } from "@prisma/client";
 
 import { withoutAddresses } from "@/lib/error-events";
+import { ASKED_TO_STOP } from "@/lib/notifications/whatsapp-opt-out-rules";
 import { EIS_ORG_ID } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 
@@ -30,7 +31,7 @@ export type MessageHealth = {
 };
 
 /** A fault of the account itself, so one failure is proof enough. */
-const ACCOUNT_FAULT = /133010|account not registered|api key is invalid|domain is not verified|not configured|not set up/i;
+const ACCOUNT_FAULT = /133010|account not registered|131042|api key is invalid|domain is not verified|not configured|not set up/i;
 /** Anything else may be one wrong address or number, so it takes several messages in a row. */
 const IN_A_ROW = 3;
 
@@ -38,6 +39,7 @@ const IN_A_ROW = 3;
 export function failureReason(error: string | null): string {
   const text = error ?? "";
   if (/133010|account not registered/i.test(text)) return "The WhatsApp number is not registered with Meta.";
+  if (/131042/.test(text)) return "Meta could not charge the WhatsApp card.";
   if (/api key is invalid/i.test(text)) return "The Resend key is wrong or was removed.";
   if (/domain is not verified/i.test(text)) return "The sending address is not verified with Resend.";
   if (/not configured|not set up/i.test(text)) return "Not set up.";
@@ -87,7 +89,7 @@ export async function loadMessageHealth(now = new Date()): Promise<MessageHealth
         -- deleted). One that was never tried, or was withdrawn, did not fail.
         AND ("status"::text = 'SENT' OR ("status"::text IN ('FAILED', 'DEAD')
           AND ("attemptCount" > 0 OR "lastAttemptAt" IS NOT NULL)
-          AND coalesce("lastError", '') NOT IN ('Job deleted', 'Request deleted', 'Job moved to another client', 'Replaced by a later status change')))
+          AND coalesce("lastError", '') NOT IN ('Job deleted', 'Request deleted', 'Job moved to another client', 'Replaced by a later status change', ${ASKED_TO_STOP})))
     ), n AS (
       SELECT m.*, max(at) FILTER (WHERE NOT bad) OVER (PARTITION BY "orgId", channel) AS last_ok FROM m
     )

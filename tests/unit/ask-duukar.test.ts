@@ -26,6 +26,12 @@ describe("what needs attention", () => {
     expect(businessFindings(quiet)).toEqual([]);
   });
 
+  test("stopped WhatsApp comes first, to an administrator, who can fix it", () => {
+    const stopped = { ...busy, whatsAppTrouble: "The WhatsApp number is not connected, so nothing is being sent" };
+    expect(findingsFor(stopped, ALL, admin)[0].key).toBe("whatsapp-stopped");
+    expect(findingsFor(stopped, ALL, { role: "FINANCE", permissions: [] }).map((f) => f.key)).not.toContain("whatsapp-stopped");
+  });
+
   test("worst first, money owed at the top, and it states what is overdue rather than everything owed", () => {
     const found = businessFindings(busy);
     expect(found[0].key).toBe("overdue-invoices");

@@ -8,6 +8,7 @@ import { eatDateKey, formatEATMediumDate } from "@/lib/date-eat";
 import { previousDayRange } from "@/lib/date-ranges";
 import { sendMorningSummary } from "@/lib/email";
 import { getOrgModules } from "@/lib/module-access";
+import { whatsAppTrouble } from "@/lib/notifications/whatsapp-renewal";
 import { prisma } from "@/lib/prisma";
 import { linkOriginForOrg } from "@/lib/org-links";
 import { DEFAULT_ZONE } from "@/lib/zoned-time";
@@ -62,7 +63,7 @@ export async function runMorningSummaryForOrg(orgId: string, now = new Date()): 
   const closedMonth = today.endsWith("-01")
     ? new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: DEFAULT_ZONE }).format(yesterday.end)
     : undefined;
-  const findings = findingsFor(data, modules, { role: "ADMIN", permissions: [] }, closedMonth).slice(0, 3);
+  const findings = findingsFor({ ...data, whatsAppTrouble: await whatsAppTrouble(orgId) }, modules, { role: "ADMIN", permissions: [] }, closedMonth).slice(0, 3);
   // On a Monday, the week's new clients and the ones who have stopped coming.
   const week = new Date(`${today}T12:00:00Z`).getUTCDay() === 1 ? clientWeek(await stagedClients(orgId, now), now) : null;
   const clients = week && week.newThisWeek + week.quietThisWeek > 0 ? week : undefined;

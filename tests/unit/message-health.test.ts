@@ -39,6 +39,7 @@ describe("whether a business's messages go out", () => {
 
   it("gives the reason in plain words and never an address or a number", () => {
     expect(failureReason("(#133010) Account not registered")).toContain("not registered with Meta");
+    expect(failureReason('{"code":131042,"title":"Business eligibility payment issue"}')).toBe("Meta could not charge the WhatsApp card.");
     expect(failureReason("The duukar.com domain is not verified")).toContain("not verified");
     expect(failureReason("Cannot send to jane@example.com or +256700123456")).toBe("Cannot send to (address) or (number)");
     expect(withoutAddresses("<jane@example.com>")).toBe("<(address)>");

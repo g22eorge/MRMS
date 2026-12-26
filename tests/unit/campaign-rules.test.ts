@@ -18,6 +18,7 @@ describe("what a reply to a campaign means", () => {
     expect(campaignKeyword("STOP")).toBe("STOP");
     expect(campaignKeyword(" stop. ")).toBe("STOP");
     expect(campaignKeyword("Unsubscribe!")).toBe("STOP");
+    expect(campaignKeyword("Stop all.")).toBe("STOP ALL");
   });
 
   test("START alone opts back in", () => {

@@ -17,6 +17,11 @@ const TEMPLATE_NAMES: Record<string, string> = {
   PAYMENT_REMINDER_UPCOMING: "Payment due soon",
   PAYMENT_REMINDER_OVERDUE: "Payment overdue",
   PAYMENT_REMINDER_STATEMENT: "Statement of what is owed",
+  PAYMENT_RECEIVED: "Payment received",
+  INVOICE_READY: "Invoice, with the PDF",
+  QUOTATION_READY: "Quotation, with the PDF",
+  QUOTATION_FOLLOW_UP: "Quotation, asking if they want to go ahead",
+  RECEIPT_READY: "Receipt, with the PDF",
 };
 
 export function templateName(key: string | null | undefined): string {

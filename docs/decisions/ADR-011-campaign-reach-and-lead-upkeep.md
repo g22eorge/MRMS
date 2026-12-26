@@ -21,6 +21,11 @@ stale only when someone said so, and carried a score nobody calculated.
   it. Repair updates, invoices and receipts still reach them. Free text on
   WhatsApp ends with "Reply STOP to stop these offers." Marking a contact
   Opted out by hand does the same to the person.
+  *Changed by the owner, 2026-12-26:* STOP in answer to an
+  offer still stops offers only. STOP in answer to a repair or payment
+  message, a second STOP, or STOP ALL stops everything the system sends by
+  itself on WhatsApp; a person's reply and a document staff send still go.
+  START undoes both. The numbers are in `WhatsAppOptOut`, client or not.
 - **Outside the 24 hours, an approved template.** The organisation names a
   Meta marketing template (Settings, Notifications, WhatsApp) with two
   blanks: the name, then the message. Without one those contacts are left

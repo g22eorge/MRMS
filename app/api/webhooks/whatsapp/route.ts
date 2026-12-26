@@ -7,7 +7,7 @@ import { findOrgIdByWhatsAppPhoneNumberId } from "@/lib/org-whatsapp-config";
 import { recordProviderDeliveryStatus } from "@/lib/notifications/whatsapp-outbox";
 import { FINISHED_JOB_STATUSES } from "@/lib/job-status";
 import { campaignReplyReceived } from "@/lib/campaigns/replies";
-import { phoneSpellings } from "@/lib/campaigns/rules";
+import { campaignKeyword, phoneSpellings } from "@/lib/campaigns/rules";
 import { branchLimit } from "@/lib/branches/scope";
 import { alertUsers } from "@/lib/notifications/staff-alerts";
 import { NotificationType, type Role } from "@prisma/client";
@@ -203,11 +203,15 @@ async function handleInboundMessage(msg: MetaMessage, orgId: string): Promise<vo
 
   if (!seenBefore) {
     // Never let campaign bookkeeping lose the message, which is already stored.
-    await campaignReplyReceived({ orgId, from, body, at: timestamp }).catch((err) => {
+    const outcome = await campaignReplyReceived({ orgId, from, body, at: timestamp }).catch((err) => {
       console.error("[whatsapp webhook] campaign reply handling failed:", err);
+      return null;
     });
-    const word = (body ?? "").trim().toUpperCase();
-    if (word !== "STOP" && word !== "START") {
+    if (outcome === "stopped" && client) {
+      await alertReply({ orgId, clientId: client.id, job, from, body: "Replied STOP: no more automatic WhatsApp. Call them about their repair instead." }).catch((err) => {
+        console.error("[whatsapp webhook] reply alert failed:", err);
+      });
+    } else if (campaignKeyword(body) === null) {
       await alertReply({ orgId, clientId: client?.id ?? null, job, from, body: body ?? mediaCaption ?? (mediaType ? `(${mediaType})` : "") }).catch((err) => {
         console.error("[whatsapp webhook] reply alert failed:", err);
       });

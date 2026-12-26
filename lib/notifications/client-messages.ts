@@ -23,7 +23,7 @@ import { JobStatus, OutboundMessageType } from "@prisma/client";
 
 import { EIS_ORG_ID } from "@/lib/org";
 import { normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
-import { renderCommunicationTemplate } from "@/lib/notifications/templates";
+import { approvedWording, renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { automaticSendAt, statusMessageSendAt } from "@/lib/notifications/client-send-window";
 import { cancelScheduledMessages, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { businessNameFor, signedBy } from "@/lib/notifications/client-words";
@@ -392,8 +392,10 @@ export async function sendClientPaymentConfirmation(input: {
   // the two meant a database blip read as "this customer has no number".
   if (!client?.phone) return;
 
+  const amount = formatMoney(input.amount, input.currency);
+  const approved = await approvedWording(input.orgId, "PAYMENT_RECEIVED", { customerName: client.fullName, amount, jobNumber: input.jobNumber });
   const body = signedBy(
-    `Hi ${client.fullName}, we have received your payment of ${formatMoney(input.amount, input.currency)} for job ${input.jobNumber}. Thank you.`,
+    `Hi ${client.fullName}, we have received your payment of ${amount} for job ${input.jobNumber}. Thank you.`,
     await businessNameFor(input.orgId),
   );
 
@@ -414,6 +416,7 @@ export async function sendClientPaymentConfirmation(input: {
     type: OutboundMessageType.JOB_STATUS_UPDATE,
     jobId: input.jobId,
     provider: "meta",
+    ...approved,
   }).catch((err) => {
     console.error(`[payment-confirmation] job ${input.jobNumber}: nothing was queued, so no outbox row exists to inspect:`, err);
     return null;

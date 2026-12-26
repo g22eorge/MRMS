@@ -1,6 +1,8 @@
 import { describe, it, expect, mock } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { ASKED_TO_STOP } from "@/lib/notifications/whatsapp-opt-out-rules";
+
 /**
  * The app cannot monitor a Meta subscription because Meta exposes nothing to
  * read — it only fails sends. This is the module that turns that failure trail
@@ -12,6 +14,11 @@ type FakeRow = {
   lastErrorCode: string | null;
   lastError: string | null;
   lastAttemptAt: Date | null;
+  sentAt?: Date;
+  metaTemplateName?: string;
+  providerDeliveryStatus?: string;
+  providerDeliveryErrorCode?: string;
+  providerDeliveryError?: string;
 };
 
 let configured = true;
@@ -35,7 +42,7 @@ mock.module("@/lib/prisma", () => ({
   },
 }));
 
-const { assessWhatsAppRenewal } = await import("@/lib/notifications/whatsapp-renewal");
+const { assessWhatsAppRenewal, whatsAppTrouble } = await import("@/lib/notifications/whatsapp-renewal");
 
 describe("it is silent when WhatsApp is healthy", () => {
   it("reports ok with no headline when configured and nothing has failed", async () => {
@@ -63,13 +70,13 @@ describe("it names the reason when Meta is rejecting sends", () => {
     return { status: "FAILED", lastErrorCode: `API_ERROR_${code}`, lastError: error, lastAttemptAt: new Date() };
   }
 
-  it("calls out a payment / top-up problem", async () => {
+  it("calls out a refused card", async () => {
     configured = true;
     healthOk = true;
-    outboxRows = [failedRow("131055", "WhatsApp API error: 400 {\"error\":{\"code\":131055,...}}")];
+    outboxRows = [failedRow("131042", "WhatsApp API error: 400 {\"error\":{\"code\":131042,...}}")];
     const r = await assessWhatsAppRenewal("org_1");
     expect(r.status).toBe("broken");
-    expect(r.headline).toContain("payment or top-up");
+    expect(r.headline).toContain("could not charge your card");
   });
 
   it("calls out a dead token", async () => {
@@ -79,11 +86,21 @@ describe("it names the reason when Meta is rejecting sends", () => {
     expect(r.headline).toContain("token");
   });
 
-  it("calls out verification", async () => {
-    outboxRows = [failedRow("131047", "WhatsApp API error: 400 {\"error\":{\"code\":131047}}")];
+  it("calls out a refused card that Meta reports only later, on a message it had accepted", async () => {
+    outboxRows = [{
+      status: "SENT", lastErrorCode: null, lastError: null, lastAttemptAt: new Date(), sentAt: new Date(), metaTemplateName: "job_created_v2",
+      providerDeliveryStatus: "failed", providerDeliveryErrorCode: "131042", providerDeliveryError: '{"code":131042,"title":"Business eligibility payment issue"}',
+    }];
     const r = await assessWhatsAppRenewal("org_1");
     expect(r.status).toBe("broken");
-    expect(r.headline).toContain("verification");
+    expect(r.headline).toContain("could not charge your card");
+    expect(await whatsAppTrouble("org_1")).toBe(r.headline);
+  });
+
+  it("reads the code from the text of an approved message's refusal", async () => {
+    // These rows were saved as SEND_ERROR, so their cause was never named.
+    outboxRows = [{ status: "FAILED", lastErrorCode: "SEND_ERROR", lastError: 'WhatsApp template API error: 400 {"error":{"message":"(#131042) Business eligibility payment issue"', lastAttemptAt: new Date() }];
+    expect((await assessWhatsAppRenewal("org_1")).headline).toContain("could not charge your card");
   });
 
   it("names an unknown Meta code instead of guessing at the cause", async () => {
@@ -110,39 +127,57 @@ describe("a recipient-level failure is not dressed up as a renewal", () => {
     expect(r.headline).not.toContain("Meta");
   });
 
-  it("leaves an unregistered business number (133010) out of the banner", async () => {
-    configured = true;
-    healthOk = true;
-    // 133010 "Account not registered" is the business's own number; the owner
-    // registers it with WhatsApp directly, so the settings page shows no banner
-    // for it. The outbox still lists and retries these rows.
-    outboxRows = [
-      {
-        status: "FAILED",
-        lastErrorCode: "API_ERROR_133010",
-        lastError: 'WhatsApp API error: 400 {"error":{"message":"(#133010) Account not registered","code":133010}}',
-        lastAttemptAt: new Date(),
-      },
-    ];
+  it("does the same for a client who has not written in 24 hours (131047)", async () => {
+    outboxRows = [{ status: "FAILED", lastErrorCode: "API_ERROR_131047", lastError: "(#131047) Re-engagement message", lastAttemptAt: new Date() }];
     const r = await assessWhatsAppRenewal("org_1");
-    expect(r.status).toBe("ok");
-    expect(r.headline).toBeNull();
+    expect(r.status).toBe("attention");
+    expect(await whatsAppTrouble("org_1")).toBeNull();
   });
 
-  it("also recognises it from the error text when the row has no code", async () => {
+  it("does not count a message held back because the client replied STOP", async () => {
+    outboxRows = [{ status: "DEAD", lastErrorCode: null, lastError: ASKED_TO_STOP, lastAttemptAt: new Date() }];
+    expect((await assessWhatsAppRenewal("org_1")).status).toBe("ok");
+  });
+});
+
+describe("a number that is not connected (133010) is said, not hidden", () => {
+  // Every message failed this way from September to November 2026 and nothing said so.
+  const when = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
+  const refused = (hoursAgo: number, code: string | null = "API_ERROR_133010"): FakeRow => ({
+    status: "FAILED", lastErrorCode: code, lastAttemptAt: when(hoursAgo),
+    lastError: 'Media upload failed: 400 {"error":{"message":"(#133010) Account not registered","code":133010}}',
+  });
+  const went = (hoursAgo: number, metaTemplateName?: string): FakeRow => ({ status: "SENT", lastErrorCode: null, lastError: null, lastAttemptAt: when(hoursAgo), sentAt: when(hoursAgo), metaTemplateName });
+
+  it("says it with the code, and from the text alone", async () => {
+    for (const row of [refused(1), refused(1, null)]) {
+      outboxRows = [row];
+      const r = await assessWhatsAppRenewal("org_1");
+      expect(r.status).toBe("broken");
+      expect(r.headline).toContain("number is not connected");
+    }
+  });
+
+  it("goes away once a message has gone out", async () => {
+    outboxRows = [went(1), refused(5)];
+    expect(await whatsAppTrouble("org_1")).toBeNull();
+    outboxRows = [went(9), refused(5)];
+    expect(await whatsAppTrouble("org_1")).toContain("not connected");
+  });
+
+  it("keeps a refused card up while only free replies go", async () => {
+    const card = { ...refused(5, "API_ERROR_131042"), lastError: "(#131042)" };
+    outboxRows = [went(1), card];
+    expect(await whatsAppTrouble("org_1")).toContain("could not charge");
+    outboxRows = [went(1, "job_created_v2"), card];
+    expect(await whatsAppTrouble("org_1")).toBeNull();
+  });
+
+  it("says nothing to a business that never connected WhatsApp", async () => {
+    configured = false;
+    outboxRows = [refused(1)];
+    expect(await whatsAppTrouble("org_1")).toBeNull();
     configured = true;
-    healthOk = true;
-    // Shared PDFs saved only the error text.
-    outboxRows = [
-      {
-        status: "DEAD",
-        lastErrorCode: null,
-        lastError: 'Media upload failed: 400 {"error":{"message":"(#133010) Account not registered","code":133010}}',
-        lastAttemptAt: new Date(),
-      },
-    ];
-    const r = await assessWhatsAppRenewal("org_1");
-    expect(r.status).toBe("ok");
   });
 });
 
@@ -170,5 +205,25 @@ describe("it is shown where someone would otherwise assume it works", () => {
     const src = readFileSync("components/jobs/JobDetailTabs.tsx", "utf8");
     expect(src).toContain("OutboxStatusBadge");
     expect(src).toContain("m.status !== \"SENT\" && m.lastError");
+  });
+});
+
+describe("it offers to connect the number only while that is what is missing", () => {
+  const row = (status: string, code: string | null): FakeRow => ({ status, lastErrorCode: code, lastError: code, lastAttemptAt: new Date(), sentAt: status === "SENT" ? new Date() : undefined });
+  const offered = async (...rows: FakeRow[]) => {
+    configured = healthOk = true;
+    outboxRows = rows;
+    return (await assessWhatsAppRenewal("org_1")).offerConnect;
+  };
+
+  it("for a new number, and when Meta says it is not registered", async () => {
+    expect(await offered()).toBe(true);
+    expect(await offered(row("FAILED", "API_ERROR_133010"))).toBe(true);
+    configured = false;
+    expect((await assessWhatsAppRenewal("org_1")).offerConnect).toBe(false);
+  });
+
+  it("not once messages go out", async () => {
+    expect(await offered(row("SENT", null))).toBe(false);
   });
 });

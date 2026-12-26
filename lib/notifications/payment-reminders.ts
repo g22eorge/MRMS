@@ -10,6 +10,7 @@ import { getClientStatement } from "@/lib/commercial/statements";
 import { shareStatementDocument } from "@/lib/notifications/share-document";
 import { renderCommunicationTemplate } from "@/lib/notifications/templates";
 import { businessNameFor } from "@/lib/notifications/client-words";
+import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import {
   REMINDER_LADDER,
@@ -259,9 +260,10 @@ export async function runPaymentReminders(params: {
 
       // One channel, not both. Two copies of the same chase reads as a machine
       // losing track of itself.
-      const channel = invoice.client.phone ? "whatsapp" : invoice.client.email ? "email" : null;
+      const stopped = await askedToStop(params.orgId, invoice.client.phone);
+      const channel = invoice.client.phone && !stopped ? "whatsapp" : invoice.client.email ? "email" : null;
       if (!channel) {
-        push("skipped", "client has neither phone nor email");
+        push("skipped", stopped ? "client replied STOP on WhatsApp and has no email" : "client has neither phone nor email");
         continue;
       }
 
@@ -368,7 +370,8 @@ export async function runPaymentReminders(params: {
 
   for (const [clientId, triggeredBy] of statementClients) {
     const already = await prisma.outboundMessage.findFirst({
-      where: { orgId: params.orgId, clientId, reminderStage: period, status: { not: "PREVIEW" } },
+      // A statement that could not go is tried again the next day.
+      where: { orgId: params.orgId, clientId, reminderStage: period, status: { notIn: ["PREVIEW", "DEAD"] } },
       select: { id: true },
     });
     if (already) continue;
@@ -377,9 +380,10 @@ export async function runPaymentReminders(params: {
       where: { id: clientId, orgId: params.orgId },
       select: { fullName: true, phone: true, email: true },
     });
-    const channel = client?.phone ? "whatsapp" : client?.email ? "email" : null;
+    const stopped = await askedToStop(params.orgId, client?.phone);
+    const channel = client?.phone && !stopped ? "whatsapp" : client?.email ? "email" : null;
     if (!client || !channel) {
-      results.push({ invoiceId: clientId, invoiceNumber: triggeredBy, stage: period, action: "skipped", reason: "client has neither phone nor email" });
+      results.push({ invoiceId: clientId, invoiceNumber: triggeredBy, stage: period, action: "skipped", reason: stopped ? "client replied STOP on WhatsApp and has no email" : "client has neither phone nor email" });
       continue;
     }
 

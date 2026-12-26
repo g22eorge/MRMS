@@ -13,8 +13,11 @@ import {
   isWhatsAppPdfDocumentRow,
   isEmailPdfDocumentRow,
   parseWhatsAppDocumentVars,
+  pdfTemplateOf,
   type WhatsAppDocumentVars,
 } from "@/lib/notifications/whatsapp-document-outbox";
+import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
+import { ASKED_TO_STOP, heldByStop } from "@/lib/notifications/whatsapp-opt-out-rules";
 import { whatsappErrorCode } from "@/lib/notifications/meta-error";
 import { safePdfFilename } from "@/lib/pdf/pdf-response";
 import { RepairRequestAlertEmail } from "@/emails/RepairRequestAlertEmail";
@@ -203,7 +206,7 @@ async function sendFileNow(
   } else {
     const cfg = await messageProviders().whatsappConfigFor(input.orgId);
     sent = cfg
-      ? await messageProviders().sendWhatsAppPdf(to, { filename, content: file.content }, input.body, cfg)
+      ? await messageProviders().sendWhatsAppPdf(to, { filename, content: file.content }, input.body, cfg, input.channel === "WHATSAPP" ? pdfTemplateOf(input) : null)
       : { success: false, error: "WhatsApp not configured", errorCode: "NOT_CONFIGURED" };
   }
 
@@ -273,6 +276,16 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
   if (!row) return { ok: false, error: "Not found" } satisfies DeliveryResult;
   if (row.status === "SENT" || row.status === "DEAD") return { ok: true, skipped: true } satisfies DeliveryResult;
   if (row.nextAttemptAt && row.nextAttemptAt > new Date()) return { ok: true, deferred: true } satisfies DeliveryResult;
+
+  // Checked when it goes, not when it is written: a reminder may have waited
+  // for days. Never tried, so it does not count as a failed message.
+  if (row.channel === "WHATSAPP" && row.orgId && heldByStop(row, WHATSAPP_PDF_DOCUMENT_KEY) && (await askedToStop(row.orgId, row.to))) {
+    await prisma.outboundMessage.updateMany({
+      where: { id, orgId: row.orgId, status: { in: ["PENDING", "FAILED"] } },
+      data: { status: "DEAD", lastError: ASKED_TO_STOP, lockedAt: null },
+    });
+    return { ok: false, error: ASKED_TO_STOP } satisfies DeliveryResult;
+  }
 
   // Config check first (avoid spinning retries when not configured)
   const whatsappCfg = row.channel === "WHATSAPP" ? await messageProviders().whatsappConfigFor(row.orgId ?? undefined) : null;
@@ -399,9 +412,7 @@ export async function deliverOutboundMessage(id: string): Promise<DeliveryResult
       nextAttemptAt: computeNextAttempt(attempt),
       lastErrorCode:
         row.channel === "WHATSAPP"
-          ? result.error?.startsWith("WhatsApp API error")
-            ? `API_ERROR_${metaCode ?? "UNKNOWN"}`
-            : "SEND_ERROR"
+          ? whatsappErrorCode(metaCode, result.error)
           : row.channel === "SMS"
             ? "SMS_ERROR"
             : "EMAIL_ERROR",
