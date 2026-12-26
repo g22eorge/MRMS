@@ -8,10 +8,11 @@ import { readFileSync } from "node:fs";
 
 import { setMessageProvidersForTests } from "@/lib/notifications/providers";
 
+let refuse = false;
 const restoreProviders = setMessageProvidersForTests({
   whatsappConfigFor: async () => ({ businessNumber: "+256700000000", provider: "meta", accessToken: "test-token-value", phoneNumberId: "123456789" }),
   sendWhatsAppText: async () => ({ success: true, messageId: "wamid.t" }),
-  sendWhatsAppTemplate: async () => ({ success: true, messageId: "wamid.tpl" }),
+  sendWhatsAppTemplate: async () => (refuse ? { success: false, error: "refused", errorCode: "131026" } : { success: true, messageId: "wamid.tpl" }),
   sendSms: async () => ({ success: true, messageId: "sms1" }),
   emailConfigured: () => false,
   sendEmail: async () => ({ success: true, messageId: "em1" }),
@@ -149,6 +150,24 @@ describe("who is told", () => {
     expect(await rows(s.phone)).toHaveLength(2);
   });
 
+  test("switched off, one still waiting stops too", async () => {
+    const s = await shop();
+    await setShopMessage("ACCOUNT_READY", true);
+    const row = await prisma.outboundMessage.create({ data: { orgId: EIS_ORG_ID, channel: "WHATSAPP", status: "PENDING", type: "SHOP_NOTICE", to: intl(s.phone), body: "x", templateKey: "SHOP_ACCOUNT_READY", nextAttemptAt: new Date(Date.now() + DAY) } });
+    await setShopMessage("ACCOUNT_READY", false);
+    expect((await prisma.outboundMessage.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("DEAD");
+  });
+
+  test("a message WhatsApp refuses does not count as told", async () => {
+    const s = await shop();
+    await setShopMessage("ACCOUNT_READY", true);
+    refuse = true;
+    const told = await sendShopNotice(s.id, "ACCOUNT_READY").finally(() => { refuse = false; });
+    const [row] = await rows(s.phone);
+    // Outside 8 AM to 8 PM it waits for the morning instead of being tried.
+    expect(told).toBe(row.status === "PENDING" ? 1 : 0);
+  });
+
   test("a shop that does not exist breaks nothing", async () => {
     await setShopMessage("FREE_PLAN", true);
     expect(await sendShopNotice("org_not_there", "FREE_PLAN")).toBe(0);
@@ -166,6 +185,7 @@ describe("what sets each off", () => {
     const over = await shop({ billingStatus: "TRIALING", trialEndsAt: at(-0.5) });
     const shut = await shop({ billingStatus: "PAST_DUE", planRenewsAt: at(-7.5) });
     const longAgo = await shop({ billingStatus: "PAST_DUE", planRenewsAt: at(-60) });
+    const foundLate = await shop({ planRenewsAt: at(-7.5) });
     const oldTrial = await shop({ billingStatus: "TRIALING", trialEndsAt: at(-60) });
     const free = await shop({ plan: "STARTER", billingStatus: "TRIALING", trialEndsAt: at(-0.5) });
 
@@ -176,6 +196,8 @@ describe("what sets each off", () => {
     expect(await names(due.phone)).toEqual(["duukar_payment_due_v1"]);
     expect(await names(late.phone)).toEqual(["duukar_payment_overdue_v1"]);
     expect(JSON.parse((await rows(late.phone))[0].metaTemplateVars!).slice(2)).toEqual(["09 Mar 2027", "16 Mar 2027"]);
+    // A sweep that did not run for a week does not promise days already gone.
+    expect(await names(foundLate.phone)).toEqual(["duukar_read_only_v1"]);
     expect(await names(over.phone)).toEqual(["duukar_trial_ended_v1"]);
     expect(await names(shut.phone)).toEqual(["duukar_read_only_v1"]);
     for (const quiet of [longAgo, oldTrial, free]) expect(await names(quiet.phone)).toEqual([]);
@@ -205,7 +227,11 @@ describe("what sets each off", () => {
     const noon = new Date("2027-01-16T09:00:00Z");
     const words = plannedWorkWords({ day: "2027-01-17", from: "22:00", to: "23:30" }, noon);
     expect(words).toEqual({ ok: true, values: { day: "Sunday 17 January", from: "10 PM", to: "11:30 PM" } });
-    if (words.ok) expect(await sendPlannedWork(words.values)).toBeGreaterThanOrEqual(1);
+    if (words.ok) {
+      expect((await sendPlannedWork(words.values)).told).toBeGreaterThanOrEqual(1);
+      // Pressed twice, sent once.
+      expect(await sendPlannedWork(words.values)).toEqual({ told: 0, failed: 0 });
+    }
     expect(await names(s.phone)).toEqual(["duukar_planned_work_v1"]);
     expect(await names(closed.phone)).toEqual([]);
 

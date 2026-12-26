@@ -6,6 +6,7 @@ import { starterPriceItems } from "@/lib/trades/workspace";
 import { modulesGainedOnSwitch, priceListIsUntouchedStarter } from "@/lib/trades/trade-switch";
 import { revalidateTag } from "next/cache";
 import { moveToFreePlan } from "@/lib/billing/free-plan";
+import { getOrgAccess } from "@/lib/billing-access";
 import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { redirect } from "next/navigation";
 
@@ -177,7 +178,7 @@ export async function toggleOrgActive(formData: FormData) {
   const orgId = formData.get("orgId") as string;
   const isActive = formData.get("isActive") === "true";
   if (!orgId) return;
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } });
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, plan: true, billingStatus: true, trialEndsAt: true, planRenewsAt: true, planCancelledAt: true } });
   // Reactivating cancels a pending deletion request; deactivating leaves any
   // request as it is.
   await prisma.organization.update({
@@ -196,7 +197,9 @@ export async function toggleOrgActive(formData: FormData) {
     before: { isActive },
     after: { isActive: !isActive },
   });
-  await sendShopNotice(orgId, isActive ? "ACCOUNT_PAUSED" : "ACCOUNT_OPEN");
+  // "Open again" only when it is: an unpaid plan stays read-only after this.
+  if (isActive) await sendShopNotice(orgId, "ACCOUNT_PAUSED");
+  else if (org && !getOrgAccess({ ...org, isActive: true }).isSuspended) await sendShopNotice(orgId, "ACCOUNT_OPEN");
   revalidatePlatformOrgAndHome(orgId);
   redirect(flash(PLATFORM_ROUTES.org(orgId, "settings"), `${org?.name ?? "Business"} ${isActive ? "deactivated" : "reactivated"}`));
 }

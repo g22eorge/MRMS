@@ -9,6 +9,7 @@ import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { sanitizeText } from "@/lib/sanitize";
+import { whatsappKey } from "@/lib/campaigns/rules";
 import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { signUpEmailCheckOn } from "@/lib/auth/sign-up-email-check";
 import { getCurrentUserRole } from "@/lib/session";
@@ -83,6 +84,9 @@ export async function createOrganization(
   const { businessName, slug, modules: pickedModules } = parsed.data;
   // Optional: Duukar's own messages about the account go to it.
   const phone = sanitizeText(String(formData.get("phone") ?? "")).trim().slice(0, 30);
+  if (phone && !/^\d{10,15}$/.test(whatsappKey(phone) ?? "")) {
+    return { error: "That WhatsApp number does not look right. Write it like 0772 123 456, or leave it empty." };
+  }
 
   // Check slug uniqueness.
   const slugTaken = await prisma.organization.findUnique({ where: { slug } });

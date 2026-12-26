@@ -143,11 +143,10 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     for (const admin of admins) {
       void sendPaymentFailedAlert(admin.email, admin.name, org.name);
     }
-    if (org.planRenewsAt) {
-      await sendShopNotice(org.id, "PAYMENT_LATE", {
-        date: formatEATDocDate(org.planRenewsAt),
-        until: formatEATDocDate(new Date(org.planRenewsAt.getTime() + RENEWAL_GRACE_DAYS * DAY_MS)),
-      });
+    const until = org.planRenewsAt && new Date(org.planRenewsAt.getTime() + RENEWAL_GRACE_DAYS * DAY_MS);
+    // Found late, with the days of full use already over: step 4 says that instead.
+    if (org.planRenewsAt && until && until > now) {
+      await sendShopNotice(org.id, "PAYMENT_LATE", { date: formatEATDocDate(org.planRenewsAt), until: formatEATDocDate(until) });
     }
 
     result.markedPastDue++;

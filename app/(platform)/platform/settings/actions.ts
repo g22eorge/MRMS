@@ -303,15 +303,18 @@ export async function sendPlannedWorkAction(formData: FormData) {
   const text = (name: string) => String(formData.get(name) ?? "").trim();
   const words = plannedWorkWords({ day: text("day"), from: text("from"), to: text("to") });
   if (!words.ok) redirect(flashError(SHOP_MESSAGES_PLACE, words.problem));
-  const told = await sendPlannedWork(words.values);
+  const { told, failed } = await sendPlannedWork(words.values);
+  const notReached = failed > 0 ? `, ${failed} not reached` : "";
   await writeSystemAuditEvent({
     actorUserId: admin.id,
     entityType: "PlatformSetting",
     entityId: "shop-whatsapp:PLANNED_WORK",
     action: "PLANNED_WORK_TOLD",
-    summary: `Planned work on ${words.values.day}, ${words.values.from} to ${words.values.to}: ${told} businesses told`,
+    summary: `Planned work on ${words.values.day}, ${words.values.from} to ${words.values.to}: ${told} businesses told${notReached}`,
   });
   redirect(told > 0
-    ? flash(SHOP_MESSAGES_PLACE, `${told} business${told === 1 ? "" : "es"} told`)
-    : flashError(SHOP_MESSAGES_PLACE, "Nobody was told. Check that the message is on and that businesses have a number."));
+    ? flash(SHOP_MESSAGES_PLACE, `${told} business${told === 1 ? "" : "es"} told${notReached}`)
+    : flashError(SHOP_MESSAGES_PLACE, failed > 0
+      ? `WhatsApp refused the message to ${failed} business${failed === 1 ? "" : "es"}. The outbox says why.`
+      : "Nobody new was told. Either everyone has heard about this work already, or no business has a number."));
 }
