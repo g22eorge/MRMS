@@ -43,9 +43,9 @@ You can choose in Settings, under Billing. Your records stay with you either way
 ```
 Duukar: your free trial has ended.
 
-Hello {{1}}, the free trial for {{2}} ended on {{3}}. All your records are safe and you can still read them. To add new ones, please choose a plan or carry on with the free one.
+Hello {{1}}, the free trial for {{2}} ended on {{3}}. Your records are safe and you can still read them, but you cannot add new ones for now.
 
-You can do this in Settings, under Billing. Reply here if you need help.
+Full use comes back when you update your account in Settings, under Billing. Please reply to this message if you need help.
 ```
 
 ## Payment due soon

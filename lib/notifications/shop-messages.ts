@@ -39,7 +39,7 @@ export const SHOP_MESSAGES = {
     name: "duukar_trial_ended_v1",
     label: "Trial ended",
     when: "The morning after it ends",
-    body: "Duukar: your free trial has ended.\n\nHello {person}, the free trial for {business} ended on {date}. All your records are safe and you can still read them. To add new ones, please choose a plan or carry on with the free one.\n\nYou can do this in Settings, under Billing. Reply here if you need help.",
+    body: "Duukar: your free trial has ended.\n\nHello {person}, the free trial for {business} ended on {date}. Your records are safe and you can still read them, but you cannot add new ones for now.\n\nFull use comes back when you update your account in Settings, under Billing. Please reply to this message if you need help.",
     samples: { date: "15 Jan 2027" },
   },
   PAYMENT_DUE: {
