@@ -10,7 +10,7 @@ import { JobStatus, OutboundMessageChannel, OutboundMessageType, Prisma } from "
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
 import { prisma } from "@/lib/prisma";
-import { extractTemplateVariables } from "@/lib/notifications/templates";
+import { extractTemplateVariables, keepVariableOrder } from "@/lib/notifications/templates";
 import { OUTSOURCING_STATUSES, clientStatusWhatsAppEnabled } from "@/lib/notifications/client-messages";
 import { UI_JOB_STATUSES, normalizeJobStatus, type JobStatus as LegacyJobStatus } from "@/lib/job-status";
 import { COMMUNICATIONS_ROUTES } from "@/lib/communications/routes";
@@ -190,18 +190,18 @@ export default async function NotificationTemplatesPage({
       redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Invalid+template+update`);
     }
 
-    const vars = extractTemplateVariables(`${parsed.data.subject ?? ""}\n${parsed.data.body}`);
     const metaName = parsed.data.metaTemplateName ?? null;
     const metaLang = metaName ? (parsed.data.metaLanguageCode || "en") : null;
 
     // Verify template belongs to this org
     const existing = await prisma.communicationTemplate.findFirst({
       where: { id: parsed.data.id, orgId: updateOrgId },
-      select: { id: true },
+      select: { id: true, variables: true },
     }).catch(readFailed("(app)/settings/notifications/templates/page.tsx", null));
     if (!existing) {
       redirect(`${COMMUNICATIONS_ROUTES.templates}?error=Template+not+found`);
     }
+    const vars = keepVariableOrder(existing.variables, extractTemplateVariables(`${parsed.data.subject ?? ""}\n${parsed.data.body}`));
 
     let saved = false;
     try {

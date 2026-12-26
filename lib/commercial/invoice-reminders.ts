@@ -10,7 +10,7 @@ import {
   resolveLinkedDocumentRecipient,
 } from "@/lib/notifications/share-document";
 import { startOfDay } from "@/lib/notifications/payment-reminder-schedule";
-import { formatEATDocDate } from "@/lib/date-eat";
+import { eatDateKey, formatEATDocDate } from "@/lib/date-eat";
 import { approvedWording } from "@/lib/notifications/templates";
 import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
@@ -111,6 +111,21 @@ export function buildOverdueReminderMessages(args: {
   };
 }
 
+/** The same for an invoice that is not late yet: it says when it is due, and asks for nothing sooner. */
+export function buildUpcomingReminderMessages(args: {
+  recipientName: string;
+  invoiceNumber: string;
+  balance: number;
+  currency: string;
+  dueLabel: string;
+  portalUrl?: string | null;
+}): { whatsappBody: string; emailSubject: string; emailBody: string } {
+  const body =
+    `Hello ${args.recipientName},\n\nInvoice ${args.invoiceNumber} for ${formatMoney(args.balance, args.currency)} is due on ${args.dueLabel}.` +
+    `${args.portalUrl ? `\nView it in your portal: ${args.portalUrl}` : ""}\n\nIf you have already paid, thank you, and please ignore this message.`;
+  return { whatsappBody: body, emailSubject: `Invoice ${args.invoiceNumber} is due on ${args.dueLabel}`, emailBody: body };
+}
+
 /**
  * Only an issued invoice is chased. A DRAFT has not been sent to the customer
  * and is not owed; PAID and VOID have nothing to collect.
@@ -136,6 +151,8 @@ export async function dispatchOverdueInvoiceReminder(
   invoice: InvoiceReminderRow,
   actorUserId?: string,
   baseCurrency?: string,
+  /** A person chose this one invoice: it may go before the due date, in words that say so. */
+  options: { beforeDue?: boolean } = {},
 ): Promise<ReminderDispatchResult> {
   const balance = outstandingBalance(invoice, baseCurrency ?? (await orgBaseCurrency(orgId)));
   if (balance <= 0 || !isRemindableInvoiceStatus(invoice.status)) {
@@ -148,8 +165,11 @@ export async function dispatchOverdueInvoiceReminder(
   }
 
   const paymentTermsDays = await paymentTermsDaysFor(orgId);
-  const daysOverdue = computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt, paymentTermsDays });
-  if (daysOverdue <= 0) {
+  // By the calendar, not by 24 hours: the day after the due day is late already.
+  const dueAt = invoiceDueDate(invoice, paymentTermsDays);
+  const beforeDue = eatDateKey(new Date()) <= eatDateKey(dueAt);
+  const daysOverdue = Math.max(beforeDue ? 0 : 1, computeInvoiceDaysOverdue({ dueDate: invoice.dueDate, issuedAt: invoice.issuedAt, paymentTermsDays }));
+  if (beforeDue && !options.beforeDue) {
     return {
       ok: false,
       invoiceId: invoice.id,
@@ -190,14 +210,11 @@ export async function dispatchOverdueInvoiceReminder(
   const companyName = await businessNameFor(orgId);
   // Not the /api/... PDF: that only opens for someone signed in as staff.
   const portalUrl = await customerPortalLink(orgId, recipient);
-  const copy = buildOverdueReminderMessages({
-    recipientName: recipient.fullName,
-    invoiceNumber: invoice.invoiceNumber,
-    balance,
-    currency,
-    daysOverdue,
-    portalUrl,
-  });
+  const dueLabel = formatEATDocDate(dueAt);
+  const words = { recipientName: recipient.fullName, invoiceNumber: invoice.invoiceNumber, balance, currency, portalUrl };
+  const copy = beforeDue
+    ? buildUpcomingReminderMessages({ ...words, dueLabel })
+    : buildOverdueReminderMessages({ ...words, daysOverdue });
 
   // Logged as an invoice reminder on the invoice, with no ladder rung, so the
   // automatic schedule's once-a-day check sees it and does not chase the same
@@ -214,12 +231,12 @@ export async function dispatchOverdueInvoiceReminder(
       to: recipient.phone,
       type: OutboundMessageType.INVOICE_REMINDER,
       body: signedBy(copy.whatsappBody, companyName),
-      ...(await approvedWording(orgId, "PAYMENT_REMINDER_OVERDUE", {
+      ...(await approvedWording(orgId, beforeDue ? "PAYMENT_REMINDER_UPCOMING" : "PAYMENT_REMINDER_OVERDUE", {
         customerName: recipient.fullName,
         companyName,
         invoiceNumber: invoice.invoiceNumber,
         amount: formatMoney(balance, currency),
-        dueDate: formatEATDocDate(invoiceDueDate(invoice, paymentTermsDays)),
+        dueDate: dueLabel,
       })),
     });
     channel = "whatsapp";
@@ -249,8 +266,8 @@ export async function dispatchOverdueInvoiceReminder(
     actorUserId: actorUserId ?? null,
     entityType: "Invoice",
     entityId: invoice.id,
-    action: "OVERDUE_REMINDER_SENT",
-    summary: `Overdue reminder sent for ${invoice.invoiceNumber} via ${channel}`,
+    action: beforeDue ? "PAYMENT_REMINDER_SENT" : "OVERDUE_REMINDER_SENT",
+    summary: `${beforeDue ? "Reminder" : "Overdue reminder"} sent for ${invoice.invoiceNumber} via ${channel}`,
     after: { channel, daysOverdue, balance },
   }).catch(() => null);
 
@@ -274,7 +291,7 @@ export async function sendOverdueInvoiceReminder(params: {
   if (!invoice) {
     return { ok: false, invoiceId: params.invoiceId, error: "Invoice not found" };
   }
-  return dispatchOverdueInvoiceReminder(params.orgId, invoice, params.actorUserId);
+  return dispatchOverdueInvoiceReminder(params.orgId, invoice, params.actorUserId, undefined, { beforeDue: true });
 }
 
 export type BucketReminderScope = {

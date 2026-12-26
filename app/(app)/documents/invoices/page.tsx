@@ -923,6 +923,7 @@ export default async function InvoicesPage({
                   isPaid: inv.isPaid,
                   isVoid: inv.isVoid,
                   isOverdue,
+                  canRemind: inv.status === "ISSUED" && inv.isOwed && inv.balance > 0,
                   statusLabel,
                   owed: !inv.isPaid && inv.status !== "VOID" && inv.balance > 0 ? formatMoney(inv.balance, invoiceCurrency) : null,
                   statusBadge: <StatusBadge tone={toneFor(INV_STATUS_TONES, statusLabel)}>{statusLabel}</StatusBadge>,
@@ -977,7 +978,9 @@ export default async function InvoicesPage({
                       org-guarded feature became unreachable and nothing said so.
                       The AI insights page tells the reader their invoices are
                       overdue; this is the control that acts on it. */}
-                  {row.isOverdue && canManageInvoicePayments ? (
+                  {/* Not only the late ones: a client can be reminded before the due
+                      date too, and that message says when it is due. */}
+                  {row.canRemind && canManageInvoicePayments ? (
                     <InvoiceOverdueReminderButton invoiceId={row.id} context={reminderContext} compact />
                   ) : null}
                   <MenuSection label="Danger zone" />

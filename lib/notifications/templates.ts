@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 import { TRADE_META_LANGUAGE, tradeMetaParams, tradeMetaTemplateFor } from "@/lib/notifications/trade-meta-templates";
 
+/**
+ * The blanks in a message, each once, in the order they first stand in it.
+ * That order is Meta's {{1}}, {{2}} and so on: they were sorted by name here,
+ * so a WhatsApp message saved in Settings sent its words in the wrong blanks.
+ */
 export function extractTemplateVariables(text: string): string[] {
   const set = new Set<string>();
   const re = /\{([a-zA-Z0-9_]+)\}/g;
@@ -11,7 +16,22 @@ export function extractTemplateVariables(text: string): string[] {
     const key = match[1];
     if (key) set.add(key);
   }
-  return [...set].sort();
+  return [...set];
+}
+
+/**
+ * The order to keep when a message is edited: the stored one while it still
+ * names the same blanks, since a message can be approved at Meta with its
+ * blanks in another order than its text here.
+ */
+export function keepVariableOrder(stored: string | null | undefined, found: string[]): string[] {
+  try {
+    const before: unknown = JSON.parse(stored ?? "[]");
+    if (Array.isArray(before) && before.length === found.length && found.every((name) => before.includes(name))) return before.map(String);
+  } catch {
+    // Not a list: take the order in the text.
+  }
+  return found;
 }
 
 export function renderTemplateText(text: string, variables: Record<string, string | number | null | undefined>): string {
