@@ -1,0 +1,4 @@
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico?24b8025f1f1cfe20" type="image/x-icon" sizes="16x16">
+<link rel="icon" href="/brand/duukar-icon-64.png?v=5" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/apple-icon?v=5" type="image/png">
