@@ -21,6 +21,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { useSite } from "@/components/layout/SiteBrand";
+import { LOGO_VERSION } from "@/lib/brand/icon-version";
 
 export type LogoVariant = "lockup" | "stack" | "mark";
 
@@ -50,7 +51,7 @@ function LogoImage({ tone, height = 40, variant = "stack", className = "", prior
     const w = Math.round((h * EAGLE_SIZE.width) / EAGLE_SIZE.height);
     return (
       <Image
-        src={`/brand/eagle-lockup-${tone}.png`}
+        src={`/brand/eagle-lockup-${tone}.png?v=${LOGO_VERSION}`}
         alt="Eagle Info Solutions"
         width={w}
         height={h}
@@ -64,7 +65,7 @@ function LogoImage({ tone, height = 40, variant = "stack", className = "", prior
   const width = Math.round((height * size.width) / size.height);
   return (
     <Image
-      src={`/brand/duukar-${variant}-${tone}.png`}
+      src={`/brand/duukar-${variant}-${tone}.png?v=${LOGO_VERSION}`}
       alt="Duukar"
       width={width}
       height={height}

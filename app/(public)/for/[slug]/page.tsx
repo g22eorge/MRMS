@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 
 import dashboardShot from "@/public/landing/dashboard.png";
 import tradesDashboardShot from "@/public/landing/dashboard-trades.png";
+import { LOGO_VERSION } from "@/lib/brand/icon-version";
 import { commercialOrigin, isCommercialHost } from "@/lib/commercial-domain";
 import { duukarAudienceShareImage } from "@/lib/brand/share-images";
 import type { Audience } from "@/lib/duukar-audiences";
@@ -174,7 +175,7 @@ export default async function AudiencePage({ params }: Props) {
       <header className="dl-nav">
         <div className="dl-container dl-nav__row">
           <Link href="/" aria-label="Duukar home">
-            <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
+            <Image src={`/brand/duukar-lockup-light.png?v=${LOGO_VERSION}`} alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
           </Link>
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">Start free</Link>

@@ -117,6 +117,9 @@ const nextConfig: NextConfig = {
     // 2026-12-20). Each action still checks its own file size.
     serverActions: { bodySizeLimit: "3mb" },
   },
+  // Every picture of ours, with or without a version after it: logos carry one
+  // (LOGO_VERSION), and Next refuses a version unless this is set.
+  images: { localPatterns: [{ pathname: "/**" }] },
   async redirects() {
     // Communications is absorbed into Settings → Communications; the real pages
     // live under /settings/notifications/*. The /communications/* routes are

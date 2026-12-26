@@ -10,6 +10,7 @@ import dashboardShot from "@/public/landing/dashboard.png";
 import tradesDashboardShot from "@/public/landing/dashboard-trades.png";
 import phoneShot from "@/public/landing/phone.png";
 import portalShot from "@/public/landing/portal.png";
+import { LOGO_VERSION } from "@/lib/brand/icon-version";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -535,7 +536,7 @@ function DuukarSaasLanding({ live, audiences }: { live: readonly { key: string; 
       <script type="application/ld+json" dangerouslySetInnerHTML={ldJson(DUUKAR_LD)} />
       <nav className="dl-nav">
         <div className="dl-container dl-nav__row">
-          <Image src="/brand/duukar-lockup-light.png" alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
+          <Image src={`/brand/duukar-lockup-light.png?v=${LOGO_VERSION}`} alt="Duukar" width={232} height={29} priority style={{ width: 232, height: 29 }} />
           <div className="dl-nav__actions">
             <Link href="/register" className="dl-btn dl-btn--small dl-nav__start">
               Start free
@@ -907,7 +908,7 @@ export default async function Page() {
             {/* The badge alone: the name is set beside it, so the full
                 wordmark here would say it twice. */}
             <Image
-              src="/eagle-info-logo-icon.png" alt="" width={224} height={224}
+              src={`/eagle-info-logo-icon.png?v=${LOGO_VERSION}`} alt="" width={224} height={224}
               className="h-12 w-12 shrink-0" priority
             />
             <span>
