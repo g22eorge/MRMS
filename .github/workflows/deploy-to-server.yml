@@ -263,6 +263,10 @@ jobs:
             # 80/443 — eaglestays is live on the same machine.
             $DOCKER compose pull
 
+            # A backup before anything changes: the scheduled one can be a day
+            # old. If it fails, the deploy stops here with the old app running.
+            DOCKER="$DOCKER" ./scripts/backup-db.sh
+
             # Migrate BEFORE touching the app. `up` recreates the app containers
             # first and only then waits on `migrate`, so a migration that fails
             # inside `up` leaves nothing serving (it did, on 2026-12-03). Run
