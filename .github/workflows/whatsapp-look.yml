@@ -1,0 +1,45 @@
+# One-off: pictures of the WhatsApp screens, on made-up data. Never merged.
+name: WhatsApp screens
+on:
+  push:
+    branches: [whatsapp-look]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env:
+      DATABASE_URL: postgresql://mrms:mrms_ci@localhost:5432/mrms_scratch?schema=public
+      BETTER_AUTH_SECRET: "test-only-not-a-real-secret-for-ci-builds-only"
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:4173
+      BETTER_AUTH_URL: http://127.0.0.1:4173
+      NODE_OPTIONS: --max-old-space-size=6144
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: mrms, POSTGRES_PASSWORD: mrms_ci, POSTGRES_DB: mrms_scratch }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U mrms -d mrms_scratch" --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with: { bun-version: latest }
+      # Nothing here may reach Meta.
+      - run: echo "127.0.0.1 graph.facebook.com" | sudo tee -a /etc/hosts
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run prisma:generate
+      - run: ALLOW_DESTRUCTIVE_SEED=1 bun run seed
+      - run: NEXT_DIST_DIR=.next-e2e bun run build
+      - run: bunx playwright test tests/e2e/whatsapp-look.spec.ts
+        env: { E2E_BASE_URL: "http://127.0.0.1:4173", E2E_SKIP_BUILD: "1" }
+      - if: always()
+        run: |
+          test -d look || exit 0
+          git checkout --orphan whatsapp-look-pictures
+          git rm -rq --cached .
+          git add -f look
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of made-up data"
+          git push -qf origin whatsapp-look-pictures
