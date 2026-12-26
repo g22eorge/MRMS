@@ -30,8 +30,9 @@ steps below are done unless listed under "Still open".
 
 - Turso `eagle-prod-merged` still exists and is writable by anything holding
   its credentials. Keep it about seven days from 2026-11-22, then retire it.
-- WhatsApp: the business number is not registered with Meta (error 133010);
-  `WHATSAPP_WEBHOOK_APP_SECRET`, Resend and Pesapal are unset in `ENV_CI`.
+- WhatsApp: `WHATSAPP_WEBHOOK_APP_SECRET` is unset, so care receives no replies
+  or delivery reports. It has its own repository secret (`docs/deployment.md`).
+- Resend and Pesapal are unset in `ENV_CI`.
 - The restore drill in `docs/deployment.md` has not been run on the server.
 - `upgrade-insecure-requests` has not been restored in the CSP.
 - `commercial` has not been synced with `main`.

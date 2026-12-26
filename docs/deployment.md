@@ -430,6 +430,8 @@ entry that is set replaces any value `ENV_CI` has:
 | `BACKUP_S3_SECRET_ACCESS_KEY` | secret |
 | `BACKUP_AGE_RECIPIENT` | variable, the `age1...` public key |
 | `OPS_ALERT_EMAIL` | variable |
+| `WHATSAPP_WEBHOOK_APP_SECRET` | secret, the Meta app's App secret; without it care refuses incoming WhatsApp messages |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | secret, any word; the same word goes in Verify token on the app's Webhook page at Meta |
 
 They take effect on the next deploy.
 

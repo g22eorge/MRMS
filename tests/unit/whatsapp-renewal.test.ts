@@ -165,6 +165,16 @@ describe("a number that is not connected (133010) is said, not hidden", () => {
     expect(await whatsAppTrouble("org_1")).toContain("not connected");
   });
 
+  it("leaves no warning about the messages it stopped, only about ones that failed alone", async () => {
+    outboxRows = [went(1), refused(5), refused(30)];
+    expect((await assessWhatsAppRenewal("org_1")).status).toBe("ok");
+    const alone = { ...refused(6, "API_ERROR_131047"), lastError: "(#131047) Re-engagement message" };
+    outboxRows = [went(1), refused(5), alone];
+    const r = await assessWhatsAppRenewal("org_1");
+    expect(r.headline).toContain("1 WhatsApp message failed");
+    expect(r.sampleError).toContain("131047");
+  });
+
   it("keeps a refused card up while only free replies go", async () => {
     const card = { ...refused(5, "API_ERROR_131042"), lastError: "(#131042)" };
     outboxRows = [went(1), card];

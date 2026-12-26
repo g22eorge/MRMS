@@ -105,6 +105,11 @@ jobs:
           BACKUP_S3_SECRET_ACCESS_KEY_VAR: ${{ vars.BACKUP_S3_SECRET_ACCESS_KEY || secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
           BACKUP_AGE_RECIPIENT_VAR: ${{ vars.BACKUP_AGE_RECIPIENT || secrets.BACKUP_AGE_RECIPIENT }}
           OPS_ALERT_EMAIL_VAR: ${{ vars.OPS_ALERT_EMAIL || secrets.OPS_ALERT_EMAIL }}
+          # What care needs to receive WhatsApp messages: the Meta app's secret,
+          # and the word Meta repeats when the callback address is saved.
+          # Secrets only, never repository variables.
+          WHATSAPP_WEBHOOK_APP_SECRET_VAR: ${{ secrets.WHATSAPP_WEBHOOK_APP_SECRET }}
+          WHATSAPP_WEBHOOK_VERIFY_TOKEN_VAR: ${{ secrets.WHATSAPP_WEBHOOK_VERIFY_TOKEN }}
         run: |
           {
             # Keys a repository variable sets are dropped from ENV_CI first, so
@@ -116,7 +121,7 @@ jobs:
             [ -n "$PESAPAL_ENV_VAR" ] && drop="$drop|^PESAPAL_ENV="
             [ -n "$REPAIR_REQUEST_ALERT_EMAIL_VAR" ] && drop="$drop|^REPAIR_REQUEST_ALERT_EMAIL="
             [ -n "$CLAUDE_CONNECTOR_KEY_VAR" ] && drop="$drop|^CLAUDE_CONNECTOR_(KEY|ORG_ID|HOST)="
-            own_keys='TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY BACKUP_REMOTE BACKUP_S3_PROVIDER BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_AGE_RECIPIENT OPS_ALERT_EMAIL'
+            own_keys='TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY BACKUP_REMOTE BACKUP_S3_PROVIDER BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_AGE_RECIPIENT OPS_ALERT_EMAIL WHATSAPP_WEBHOOK_APP_SECRET WHATSAPP_WEBHOOK_VERIFY_TOKEN'
             for key in $own_keys; do
               val=$(printenv "${key}_VAR" || true)
               [ -n "$val" ] && drop="$drop|^${key}="

@@ -4,6 +4,7 @@ import { DEFAULT_TRADE_KEY } from "@/lib/trades/templates";
 import { revalidateCommunicationsWhatsapp } from "@/lib/communications/revalidate";
 import { connectWhatsAppNumber, getWhatsAppConfigForOrg } from "@/lib/notifications/whatsapp";
 import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { whatsAppTestMessage } from "@/lib/notifications/whatsapp-test-message";
 import { getOrgWhatsAppConfig, saveOrgWhatsAppConfig, deleteOrgWhatsAppConfig } from "@/lib/org-whatsapp-config";
 import { prisma } from "@/lib/prisma";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -35,11 +36,9 @@ export async function sendTestWhatsAppAction(
     channel: "WHATSAPP",
     orgId,
     to,
-    body: "hello_world template",
+    ...(await whatsAppTestMessage(orgId, user.name)),
     type: "ADMIN_TEST",
     provider: "meta",
-    metaTemplateName: "hello_world",
-    metaTemplateLanguage: "en_US",
     onFailure: "dead",
   });
 

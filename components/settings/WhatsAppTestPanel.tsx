@@ -28,9 +28,9 @@ export function WhatsAppTestPanel({ from, verifiedName }: Props) {
       <p className={cardHead}>Send a test message</p>
       <div className="space-y-3 px-4 py-3">
         <p className="text-[0.8125rem] text-[var(--ink-muted)]">
-          Sends the approved <span className="mono font-semibold text-[var(--ink)]">hello_world</span> message from{" "}
+          Sends a job update marked as a test from{" "}
           <span className="font-semibold text-[var(--ink)]">{from}</span>
-          {verifiedName ? ` (${verifiedName})` : ""} to a real number.
+          {verifiedName ? ` (${verifiedName})` : ""}. Use your own number, not a client&apos;s.
         </p>
 
         <form ref={formRef} action={action} className="space-y-3">

@@ -172,16 +172,19 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
     return { status: "broken", headline, detail, metaCodes, sampleError, latestFailureAt, failures: failed.length, offerConnect };
   }
 
-  if (failed.length > 0) {
+  // A fault with the account that messages have gone out after is fixed, and
+  // the ones it stopped are history. Only a message that failed on its own counts.
+  const alone = failed.filter((f) => !f.code || isOneMessageError(f.code));
+  if (alone.length > 0) {
     return {
       status: "attention",
-      headline: `${failed.length} WhatsApp message${failed.length === 1 ? "" : "s"} failed to send in the last 14 days`,
+      headline: `${alone.length} WhatsApp message${alone.length === 1 ? "" : "s"} failed to send in the last 14 days`,
       detail:
         "Messages are reaching the outbox but landing as failed, so they are not being delivered. The most recent error is shown below; open the outbox for the full list.",
       metaCodes,
-      sampleError,
-      latestFailureAt,
-      failures: failed.length,
+      sampleError: alone.find((f) => f.error)?.error ?? null,
+      latestFailureAt: alone[0]?.at ?? null,
+      failures: alone.length,
       offerConnect,
     };
   }
