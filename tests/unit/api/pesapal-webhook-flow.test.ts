@@ -95,6 +95,7 @@ mock.module("@/lib/prisma", () => ({
   },
 }));
 
+mock.module("@/lib/notifications/shop-notices", () => ({ sendShopNotice: async () => 0 }));
 mock.module("@/lib/platform-settings", () => ({
   getPlatformSetting: async () => null, // no override; fall back to PLAN_PRICES
 }));

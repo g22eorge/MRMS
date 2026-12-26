@@ -66,6 +66,7 @@ mock.module("@/lib/platform-admin", () => ({
 }));
 mock.module("better-auth/crypto", () => ({ hashPassword: async (value: string) => `hashed:${value.length}` }));
 mock.module("@/lib/commercial/audit", () => ({ writeSystemAuditEvent: async () => undefined }));
+mock.module("@/lib/notifications/shop-notices", () => ({ sendShopNotice: async () => 0 }));
 mock.module("@/lib/session", () => ({ getCurrentUserRole: async () => ({ session: null, user: null }) }));
 mock.module("@/lib/platform/revalidate", () => ({
   revalidatePlatformHome: () => undefined,

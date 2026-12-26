@@ -9,7 +9,7 @@
  */
 import { askedToStop } from "@/lib/notifications/whatsapp-opt-out";
 import { automaticSendAt, nextInWindow } from "@/lib/notifications/client-send-window";
-import { sendMessage } from "@/lib/notifications/whatsapp-outbox";
+import { closeWaitingOfKind, sendMessage } from "@/lib/notifications/whatsapp-outbox";
 import { SHOP_MESSAGES, SHOP_MESSAGE_KEYS, fillShopMessage, type ShopMessageKey } from "@/lib/notifications/shop-messages";
 import { whatsappKey } from "@/lib/campaigns/rules";
 import { eatDayStart } from "@/lib/date-eat";
@@ -29,12 +29,7 @@ export async function shopMessagesOn(): Promise<Set<ShopMessageKey>> {
 export async function setShopMessage(key: ShopMessageKey, on: boolean): Promise<void> {
   await setPlatformSetting(settingKey(key), on ? "on" : "off");
   // Off means off: one waiting for the morning or for another try stops too.
-  if (!on) {
-    await prisma.outboundMessage.updateMany({
-      where: { orgId: EIS_ORG_ID, templateKey: `SHOP_${key}`, status: { in: ["PENDING", "FAILED"] } },
-      data: { status: "DEAD", lastError: "This message was switched off before it went." },
-    });
-  }
+  if (!on) await closeWaitingOfKind(EIS_ORG_ID, `SHOP_${key}`, "This message was switched off before it went.");
 }
 
 /**

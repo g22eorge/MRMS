@@ -631,6 +631,14 @@ export async function closeReplacedMessages(ids: string[]): Promise<void> {
   });
 }
 
+/** Close every waiting message of one kind: its sender was switched off. */
+export async function closeWaitingOfKind(orgId: string, templateKey: string, reason: string): Promise<void> {
+  await prisma.outboundMessage.updateMany({
+    where: { orgId, templateKey, status: { in: ["PENDING", "FAILED"] } },
+    data: { status: "DEAD", lastError: reason },
+  });
+}
+
 export async function cancelScheduledMessages(filter: {
   orgId: string;
   jobId: string;
