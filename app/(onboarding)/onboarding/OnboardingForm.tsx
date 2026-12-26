@@ -400,6 +400,21 @@ export function OnboardingForm({ prices, trades = [] }: { prices: Record<string,
             </select>
           </div>
 
+          <div className="space-y-1.5">
+            <label htmlFor="phone" className="block text-sm font-medium text-[var(--ink)]">
+              Your WhatsApp number <span className="font-normal text-[var(--ink-muted)]">(optional)</span>
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              maxLength={30}
+              aria-describedby="phone-use"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            <p id="phone-use" className="text-xs text-[var(--ink-muted)]">We use it for messages about your account and payments. Reply STOP to end them.</p>
+          </div>
 
           {state.error && (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">

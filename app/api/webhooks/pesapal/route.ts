@@ -14,6 +14,9 @@ import { getTransactionStatus, parseMerchantRef, CURRENCY } from "@/lib/pesapal"
 import { verifyPaymentAgainstPlan, applyPaymentToOrg, reverseSubscriptionPayment } from "@/lib/billing/apply-payment";
 import { OrgPlan } from "@prisma/client";
 import { recordBillingEvent } from "@/lib/billing-events";
+import { formatMoney } from "@/lib/currency";
+import { formatEATDocDate } from "@/lib/date-eat";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { sendPaymentConfirmation, sendPaymentFailedAlert } from "@/lib/email";
 
 /**
@@ -140,11 +143,20 @@ export async function GET(req: NextRequest) {
       if (admin && application.applied) {
         void sendPaymentConfirmation(admin.email, admin.name, org.name, plan as OrgPlan, tx.amount, tx.currency);
       }
+      if (application.applied) {
+        void sendShopNotice(orgId, "PAYMENT_RECEIVED", { amount: formatMoney(tx.amount, tx.currency || "UGX"), date: formatEATDocDate(application.renewsAt) });
+      }
     } else if (tx.payment_status_description === "Failed" || tx.payment_status_description === "Reversed") {
       // A reversal of a payment that had extended the plan takes that period back.
       if (tx.payment_status_description === "Reversed") {
         // Taken back once, and recorded, by the subscription module.
-        await reverseSubscriptionPayment(orderTrackingId);
+        const reversal = await reverseSubscriptionPayment(orderTrackingId);
+        if (reversal.reversed && reversal.renewsAt) {
+          void sendShopNotice(orgId, "PAYMENT_RETURNED", { amount: formatMoney(tx.amount, tx.currency || "UGX"), date: formatEATDocDate(reversal.renewsAt) });
+        }
+      } else {
+        // Pesapal can send the same notification again; the shop hears once.
+        void sendShopNotice(orgId, "PAYMENT_FAILED", {}, { once: orderTrackingId });
       }
       void recordBillingEvent({
         orgId,

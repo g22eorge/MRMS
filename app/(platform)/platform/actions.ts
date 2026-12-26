@@ -6,6 +6,7 @@ import { starterPriceItems } from "@/lib/trades/workspace";
 import { modulesGainedOnSwitch, priceListIsUntouchedStarter } from "@/lib/trades/trade-switch";
 import { revalidateTag } from "next/cache";
 import { moveToFreePlan } from "@/lib/billing/free-plan";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { redirect } from "next/navigation";
 
 import { disconnectGoogle } from "@/lib/auth/google";
@@ -195,6 +196,7 @@ export async function toggleOrgActive(formData: FormData) {
     before: { isActive },
     after: { isActive: !isActive },
   });
+  await sendShopNotice(orgId, isActive ? "ACCOUNT_PAUSED" : "ACCOUNT_OPEN");
   revalidatePlatformOrgAndHome(orgId);
   redirect(flash(PLATFORM_ROUTES.org(orgId, "settings"), `${org?.name ?? "Business"} ${isActive ? "deactivated" : "reactivated"}`));
 }

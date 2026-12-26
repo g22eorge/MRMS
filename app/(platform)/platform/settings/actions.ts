@@ -11,6 +11,8 @@ import { revalidatePlatformSettings } from "@/lib/platform/revalidate";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 import { redirect } from "next/navigation";
 import { flash, flashError } from "@/lib/flash";
+import { SHOP_MESSAGES, isShopMessageKey } from "@/lib/notifications/shop-messages";
+import { plannedWorkWords, sendPlannedWork, setShopMessage } from "@/lib/notifications/shop-notices";
 import { isTradeRelease, setTradeRelease, tradeReleases } from "@/lib/trades/release";
 
 /**
@@ -273,4 +275,43 @@ export async function decideTradeLearningAction(formData: FormData) {
   });
   revalidatePlatformSettings();
   redirect(flash(`${PLATFORM_SETTINGS_PATH}#new-trades`, accept ? `${result.name} words updated for the next sign up` : "Change turned down"));
+}
+
+const SHOP_MESSAGES_PLACE = `${PLATFORM_SETTINGS_PATH}#shop-messages`;
+
+/** Switch one of Duukar's WhatsApp messages to businesses on or off. */
+export async function setShopMessageAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const key = String(formData.get("message") ?? "");
+  const on = formData.get("on") === "true";
+  if (!isShopMessageKey(key)) redirect(flashError(SHOP_MESSAGES_PLACE, "That message is not known."));
+  await setShopMessage(key, on);
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "PlatformSetting",
+    entityId: `shop-whatsapp:${key}`,
+    action: "PLATFORM_SETTINGS_SAVED",
+    summary: `WhatsApp to businesses, ${SHOP_MESSAGES[key].label}: switched ${on ? "on" : "off"}`,
+  });
+  revalidatePlatformSettings();
+  redirect(flash(SHOP_MESSAGES_PLACE, `${SHOP_MESSAGES[key].label} is ${on ? "on" : "off"}`));
+}
+
+/** Tell every business about planned work. */
+export async function sendPlannedWorkAction(formData: FormData) {
+  const admin = await requirePlatformAdmin();
+  const text = (name: string) => String(formData.get(name) ?? "").trim();
+  const words = plannedWorkWords({ day: text("day"), from: text("from"), to: text("to") });
+  if (!words.ok) redirect(flashError(SHOP_MESSAGES_PLACE, words.problem));
+  const told = await sendPlannedWork(words.values);
+  await writeSystemAuditEvent({
+    actorUserId: admin.id,
+    entityType: "PlatformSetting",
+    entityId: "shop-whatsapp:PLANNED_WORK",
+    action: "PLANNED_WORK_TOLD",
+    summary: `Planned work on ${words.values.day}, ${words.values.from} to ${words.values.to}: ${told} businesses told`,
+  });
+  redirect(told > 0
+    ? flash(SHOP_MESSAGES_PLACE, `${told} business${told === 1 ? "" : "es"} told`)
+    : flashError(SHOP_MESSAGES_PLACE, "Nobody was told. Check that the message is on and that businesses have a number."));
 }

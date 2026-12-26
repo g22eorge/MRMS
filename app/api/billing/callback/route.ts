@@ -13,6 +13,9 @@ import { getTransactionStatus, parseMerchantRef } from "@/lib/pesapal";
 import { OrgPlan } from "@prisma/client";
 import { sendPaymentConfirmation } from "@/lib/email";
 import { recordBillingEvent } from "@/lib/billing-events";
+import { formatMoney } from "@/lib/currency";
+import { formatEATDocDate } from "@/lib/date-eat";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { verifyPaymentAgainstPlan, applyPaymentToOrg } from "@/lib/billing/apply-payment";
 
 /**
@@ -102,6 +105,8 @@ export async function GET(req: NextRequest) {
     if (admin) {
       void sendPaymentConfirmation(admin.email, admin.name, updatedOrg.name, plan as OrgPlan, tx.amount, tx.currency);
     }
+
+    void sendShopNotice(orgId, "PAYMENT_RECEIVED", { amount: formatMoney(tx.amount, tx.currency || "UGX"), date: formatEATDocDate(application.renewsAt) });
 
     // Deliberately the same idempotency key the webhook uses, so the ledger
     // gets exactly one entry per transaction whichever path arrives first —

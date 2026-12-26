@@ -13,6 +13,7 @@ import { assertAccountCanWrite } from "@/lib/org-write";
 import { PLAN_LIMITS, PLAN_LABELS, countDocumentsThisMonth, countJobsThisMonth, getLimitsForOrg } from "@/lib/plan-limits";
 import { PlanBanner } from "@/components/shared/PlanBanner";
 import { getOrgAccess } from "@/lib/billing-access";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { moveToFreePlan, modulesOnFree } from "@/lib/billing/free-plan";
 import { transitionSubscription } from "@/lib/billing/subscription";
 import { submitOrder, getOrCreateIpnId, buildMerchantRef, CURRENCY } from "@/lib/pesapal";
@@ -32,7 +33,7 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 import { OverflowDangerAction } from "@/components/shared/OverflowDangerAction";
 import { FoldSection } from "@/components/shared/FoldSection";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
-import { formatEATDate } from "@/lib/date-eat";
+import { formatEATDate, formatEATDocDate } from "@/lib/date-eat";
 import { pageAdmits } from "@/lib/nav/page-guards";
 import { planChoice } from "@/lib/billing/plan-choice";
 
@@ -243,7 +244,12 @@ async function cancelPlan() {
   if (!can.manageUsers(user)) redirect("/settings/billing");
   assertAccountCanWrite(user.accessMode);
 
-  await transitionSubscription(orgId, { type: "CANCELLED" }, { actorUserId: user.id });
+  const cancelled = await transitionSubscription(orgId, { type: "CANCELLED" }, { actorUserId: user.id });
+  if (cancelled.status === "APPLIED") {
+    // Only a business with paid time left: the message says until when.
+    const until = cancelled.after.planRenewsAt;
+    if (until && until > new Date()) void sendShopNotice(orgId, "PLAN_CANCELLED", { date: formatEATDocDate(until) });
+  }
 
   revalidatePath("/settings/billing");
 }

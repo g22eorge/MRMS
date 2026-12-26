@@ -1665,6 +1665,8 @@ enum OutboundMessageType {
   /// A week or six months after a repair or sale (lib/follow-ups).
   CLIENT_FOLLOW_UP
   CLAIM_PACK_SENT
+  /// Duukar to a business that uses it, never to that business's clients.
+  SHOP_NOTICE
 }
 
 model Notification {

@@ -8,6 +8,8 @@ import { z } from "zod";
 import { OrgModule } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { sanitizeText } from "@/lib/sanitize";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { signUpEmailCheckOn } from "@/lib/auth/sign-up-email-check";
 import { getCurrentUserRole } from "@/lib/session";
 import { sendWelcomeEmail } from "@/lib/email";
@@ -79,6 +81,8 @@ export async function createOrganization(
   }
 
   const { businessName, slug, modules: pickedModules } = parsed.data;
+  // Optional: Duukar's own messages about the account go to it.
+  const phone = sanitizeText(String(formData.get("phone") ?? "")).trim().slice(0, 30);
 
   // Check slug uniqueness.
   const slugTaken = await prisma.organization.findUnique({ where: { slug } });
@@ -147,7 +151,7 @@ export async function createOrganization(
 
     await tx.user.update({
       where: { id: session.user.id },
-      data: { orgId: org.id, role: "ADMIN" },
+      data: { orgId: org.id, role: "ADMIN", ...(phone ? { phone } : {}) },
     });
 
     // The organisation's branding row. Document numbers are unique across
@@ -186,6 +190,7 @@ export async function createOrganization(
 
   // The welcome email carries the business's own repair request form, when it has one.
   if (created) {
+    void sendShopNotice(created, "ACCOUNT_READY");
     void publicRequestFormFor(created)
       .catch(() => null)
       .then((requestForm) =>

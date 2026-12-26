@@ -4,6 +4,7 @@ import { RENEWAL_GRACE_DAYS, RENEWAL_REMINDER_DAYS, TRIAL_REMINDER_DAYS } from "
 import { formatEATDocDate } from "@/lib/date-eat";
 import { sendRenewalReminder, sendTrialExpiryWarning, sendPaymentFailedAlert } from "@/lib/email";
 import { alertStaff } from "@/lib/notifications/staff-alerts";
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 const DAY_MS = 86_400_000;
@@ -59,6 +60,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     for (const admin of admins) {
       void sendTrialExpiryWarning(admin.email, admin.name, org.name, daysLeft);
     }
+    await sendShopNotice(org.id, "TRIAL_ENDING", { date: formatEATDocDate(org.trialEndsAt) });
 
     await writeSystemAuditEvent({
       orgId: org.id,
@@ -104,6 +106,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     for (const admin of admins) {
       void sendRenewalReminder(admin.email, org.name, org.plan, renewsOn, daysLeft);
     }
+    await sendShopNotice(org.id, "PAYMENT_DUE", { date: renewsOn });
 
     await writeSystemAuditEvent({
       orgId: org.id,
@@ -118,7 +121,7 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
   // ── 3. Renewal lapse → PAST_DUE ───────────────────────────────────────────
   const lapsed = await prisma.organization.findMany({
     where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "ACTIVE", planRenewsAt: { lt: now } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, planRenewsAt: true },
   });
 
   for (const org of lapsed) {
@@ -140,9 +143,34 @@ export async function runSubscriptionLifecycle(now: Date = new Date()): Promise<
     for (const admin of admins) {
       void sendPaymentFailedAlert(admin.email, admin.name, org.name);
     }
+    if (org.planRenewsAt) {
+      await sendShopNotice(org.id, "PAYMENT_LATE", {
+        date: formatEATDocDate(org.planRenewsAt),
+        until: formatEATDocDate(new Date(org.planRenewsAt.getTime() + RENEWAL_GRACE_DAYS * DAY_MS)),
+      });
+    }
 
     result.markedPastDue++;
   }
 
+  // ── 4. The day it became read-only, by WhatsApp ───────────────────────────
+  // A few days back, so a sweep that did not run is made up for, and no
+  // further, so switching the message on does not write to old accounts.
+  const since = (days: number) => new Date(now.getTime() - days * DAY_MS);
+  const [trialsOver, graceOver] = await Promise.all([
+    prisma.organization.findMany({
+      where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "TRIALING", trialEndsAt: { lt: now, gte: since(CATCH_UP_DAYS) } },
+      select: { id: true, trialEndsAt: true },
+    }),
+    prisma.organization.findMany({
+      where: { isActive: true, plan: { not: "STARTER" }, billingStatus: "PAST_DUE", planRenewsAt: { lt: since(RENEWAL_GRACE_DAYS), gte: since(RENEWAL_GRACE_DAYS + CATCH_UP_DAYS) } },
+      select: { id: true, planRenewsAt: true },
+    }),
+  ]);
+  for (const org of trialsOver) await sendShopNotice(org.id, "TRIAL_ENDED", { date: formatEATDocDate(org.trialEndsAt!) }, { once: `${org.id}:${org.trialEndsAt!.toISOString()}` });
+  for (const org of graceOver) await sendShopNotice(org.id, "READ_ONLY", {}, { once: `${org.id}:${org.planRenewsAt!.toISOString()}` });
+
   return result;
 }
+
+const CATCH_UP_DAYS = 3;

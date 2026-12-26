@@ -10,7 +10,8 @@ import { LeftoverFiles } from "@/components/platform/LeftoverFiles";
 import { Panel, platformSelectClass } from "@/components/platform/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { tradeReleases } from "@/lib/trades/release";
-import { decideTradeLearningAction, setNewTradeStatusAction, setTradeReleaseAction } from "./actions";
+import { ShopMessagesPanel } from "@/components/platform/ShopMessagesPanel";
+import { decideTradeLearningAction, sendPlannedWorkAction, setNewTradeStatusAction, setShopMessageAction, setTradeReleaseAction } from "./actions";
 import { learningsByTrade } from "@/lib/trades/trade-learning-server";
 import { describeSuggestion } from "@/lib/trades/trade-learning";
 import { listNewTrades } from "@/lib/trades/new-trade-server";
@@ -104,6 +105,8 @@ export default async function PlatformSettingsPage({ searchParams }: { searchPar
       <ATSmsPlatformSettingsForm configured={atConfigured} />
 
       <AnthropicSettingsForm configured={aiFormConfigured} />
+
+      <ShopMessagesPanel setMessage={setShopMessageAction} sendPlannedWork={sendPlannedWorkAction} />
 
       <Panel id="trades" title="Trades" description="Hidden: nobody can pick it. Pilot: only this console gives it to a business. Live: offered to everyone at sign up." flush>
         <DataTable

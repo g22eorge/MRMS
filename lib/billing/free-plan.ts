@@ -1,3 +1,4 @@
+import { sendShopNotice } from "@/lib/notifications/shop-notices";
 import type { OrgModule } from "@prisma/client";
 
 import { recordAudit } from "@/lib/audit/record";
@@ -30,7 +31,7 @@ export function modulesOnFree(granted: OrgModule[]) {
  */
 export async function moveToFreePlan(orgId: string, actorUserId: string | null, options: { now?: Date; byPlatform?: boolean } = {}) {
   const now = options.now ?? new Date();
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const moved = await transitionSubscription(orgId, options.byPlatform ? { type: "PLAN_SET", plan: "STARTER" } : { type: "MOVED_TO_FREE" }, { actorUserId, now, tx });
     if (moved.status !== "APPLIED") return moved;
 
@@ -48,4 +49,7 @@ export async function moveToFreePlan(orgId: string, actorUserId: string | null, 
     }
     return moved;
   });
+  // After the move is saved, so a move that failed tells nobody.
+  if (result.status === "APPLIED") void sendShopNotice(orgId, "FREE_PLAN");
+  return result;
 }
