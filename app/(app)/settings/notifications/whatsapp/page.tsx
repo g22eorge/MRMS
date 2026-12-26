@@ -79,6 +79,11 @@ export default async function WhatsAppSettingsPage() {
         >
           <p className="text-[0.8125rem] font-semibold">{renewal.headline}</p>
           {renewal.detail ? <p className="mt-1 text-[0.75rem] leading-relaxed opacity-90">{renewal.detail}</p> : null}
+          {renewal.notReached.map((n) => (
+            <p key={n.who} className="mt-1 text-[0.75rem] leading-relaxed [overflow-wrap:anywhere]">
+              <span className="font-semibold">{n.who}:</span> {n.why}
+            </p>
+          ))}
           {renewal.sampleError ? (
             <p
               className="mono mt-2 truncate text-[0.75rem] opacity-80"

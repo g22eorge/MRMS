@@ -89,3 +89,16 @@ const ONE_MESSAGE_ONLY = new Set([
 export function isOneMessageError(code: string): boolean {
   return ONE_MESSAGE_ONLY.has(code);
 }
+
+/** Why one message did not arrive and what to do about it, in plain words. Null for a code with nothing useful to add. */
+const ONE_MESSAGE_WORDS: Record<string, string> = {
+  "131026": "WhatsApp cannot reach this number. It may not be on WhatsApp. Call the client, or save another number.",
+  "131047": "The client has not written in the last 24 hours, so only an approved message can go.",
+  "131049": "WhatsApp held this message back so that the client does not get too many. Try again tomorrow.",
+  "131050": "The client asked WhatsApp for no more offers from you.",
+  "131021": "This is your own WhatsApp number, so it cannot get the message.",
+};
+
+export function oneMessageWords(code: string | null | undefined): string | null {
+  return code ? ONE_MESSAGE_WORDS[code] ?? null : null;
+}

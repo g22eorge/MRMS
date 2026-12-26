@@ -8,8 +8,9 @@
  * tell, in the system, that the WhatsApp connection needs attention (payment,
  * verification, token) rather than discovering it weeks later from a client.
  */
-import { isOneMessageError, metaErrorCodeFromText, whatsAppAccountFault } from "@/lib/notifications/meta-error";
+import { isOneMessageError, metaErrorCodeFromText, oneMessageWords, whatsAppAccountFault } from "@/lib/notifications/meta-error";
 import { ASKED_TO_STOP } from "@/lib/notifications/whatsapp-opt-out-rules";
+import { whatsappKey } from "@/lib/campaigns/rules";
 import { prisma } from "@/lib/prisma";
 import {
   whatsappConfigSummaryForOrg,
@@ -27,6 +28,8 @@ export type WhatsAppRenewalAssessment = {
   metaCodes: string[];
   /** The most recent failure's raw error text, for the admin to read. */
   sampleError: string | null;
+  /** The clients a message did not reach, newest first, one line each. */
+  notReached: { who: string; why: string }[];
   latestFailureAt: Date | null;
   /** WhatsApp outbox rows in FAILED or DEAD in the lookback window. */
   failures: number;
@@ -36,6 +39,12 @@ export type WhatsAppRenewalAssessment = {
 
 /** How far back to scan the outbox for send failures. */
 const LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+/** One client who could not be reached is news for a few days, then only a line in the outbox. */
+const ONE_MESSAGE_MS = 3 * 24 * 60 * 60 * 1000;
+/** How many of them the warning names. */
+const NAMED = 3;
+
+type Person = { fullName: string; phone: string | null } | null | undefined;
 
 type SendRow = {
   status: string;
@@ -47,9 +56,21 @@ type SendRow = {
   providerDeliveryStatus?: string | null;
   providerDeliveryErrorCode?: string | null;
   providerDeliveryError?: string | null;
+  to?: string;
+  client?: Person;
+  job?: { client: Person } | null;
+  invoice?: { client: Person } | null;
 };
 
-type Failure = { code: string | null; error: string | null; at: Date | null };
+type Failure = { code: string | null; error: string | null; at: Date | null; who: string | null };
+
+/** "Kenneth, 0772741700". A message about a job can go to staff, so the name is used only with its own number. */
+function whoFor(row: SendRow): string | null {
+  if (!row.to) return null;
+  const key = whatsappKey(row.to);
+  const person = [row.client, row.job?.client, row.invoice?.client].find((p) => p && key && whatsappKey(p.phone) === key);
+  return person ? `${person.fullName}, ${row.to}` : row.to;
+}
 
 /**
  * The failures among these rows. Meta refuses some messages at once, and
@@ -62,11 +83,11 @@ function failuresIn(rows: SendRow[]): Failure[] {
   return rows.flatMap((r) => {
     if ((r.status === "FAILED" || r.status === "DEAD") && r.lastAttemptAt && r.lastError !== ASKED_TO_STOP) {
       const saved = (r.lastErrorCode ?? "").replace(/^API_ERROR_/, "");
-      return [{ code: /^\d+$/.test(saved) ? saved : metaErrorCodeFromText(r.lastError), error: r.lastError, at: r.lastAttemptAt }];
+      return [{ code: /^\d+$/.test(saved) ? saved : metaErrorCodeFromText(r.lastError), error: r.lastError, at: r.lastAttemptAt, who: whoFor(r) }];
     }
     if (r.status === "SENT" && r.providerDeliveryStatus?.toLowerCase() === "failed") {
       const code = r.providerDeliveryErrorCode ?? metaErrorCodeFromText(r.providerDeliveryError);
-      return [{ code, error: r.providerDeliveryError ?? null, at: r.lastAttemptAt ?? r.sentAt ?? null }];
+      return [{ code, error: r.providerDeliveryError ?? null, at: r.lastAttemptAt ?? r.sentAt ?? null, who: whoFor(r) }];
     }
     return [];
   });
@@ -109,6 +130,7 @@ async function recentRows(orgId: string): Promise<SendRow[]> {
       select: {
         status: true, lastErrorCode: true, lastError: true, lastAttemptAt: true, sentAt: true, metaTemplateName: true,
         providerDeliveryStatus: true, providerDeliveryErrorCode: true, providerDeliveryError: true,
+        to: true, client: { select: { fullName: true, phone: true } }, job: { select: { client: { select: { fullName: true, phone: true } } } }, invoice: { select: { client: { select: { fullName: true, phone: true } } } },
       },
       orderBy: { createdAt: "desc" },
       take: 300,
@@ -138,6 +160,7 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
       detail: "Add your Meta details below. Until then every WhatsApp message fails.",
       metaCodes: [],
       sampleError: null,
+      notReached: [],
       latestFailureAt: null,
       failures: 0,
       offerConnect: false,
@@ -161,6 +184,7 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
       detail: health.error ?? null,
       metaCodes,
       sampleError,
+      notReached: [],
       latestFailureAt,
       failures: failed.length,
       offerConnect,
@@ -169,20 +193,27 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
 
   if (current) {
     const { headline, detail } = current.fault;
-    return { status: "broken", headline, detail, metaCodes, sampleError, latestFailureAt, failures: failed.length, offerConnect };
+    return { status: "broken", headline, detail, metaCodes, sampleError, notReached: [], latestFailureAt, failures: failed.length, offerConnect };
   }
 
   // A fault with the account that messages have gone out after is fixed, and
   // the ones it stopped are history. Only a message that failed on its own counts.
-  const alone = failed.filter((f) => !f.code || isOneMessageError(f.code));
+  const recently = Date.now() - ONE_MESSAGE_MS;
+  const alone = failed.filter((f) => (!f.code || isOneMessageError(f.code)) && (f.at?.getTime() ?? 0) >= recently);
   if (alone.length > 0) {
+    const explained = new Map<string, string>();
+    for (const f of alone) {
+      const why = oneMessageWords(f.code) ?? "WhatsApp did not deliver this message.";
+      if (f.who && !explained.has(f.who)) explained.set(f.who, why);
+    }
     return {
       status: "attention",
-      headline: `${alone.length} WhatsApp message${alone.length === 1 ? "" : "s"} failed to send in the last 14 days`,
-      detail:
-        "Messages are reaching the outbox but landing as failed, so they are not being delivered. The most recent error is shown below; open the outbox for the full list.",
+      headline: `${alone.length} WhatsApp message${alone.length === 1 ? "" : "s"} did not arrive`,
+      detail: `${health?.ok && !offerConnect ? "WhatsApp itself is working. " : ""}The full list is in the outbox.`,
       metaCodes,
-      sampleError: alone.find((f) => f.error)?.error ?? null,
+      // Only a failure with no plain words shows what Meta wrote.
+      sampleError: alone.find((f) => f.error && !(f.who && oneMessageWords(f.code)))?.error ?? null,
+      notReached: [...explained].slice(0, NAMED).map(([who, why]) => ({ who, why })),
       latestFailureAt: alone[0]?.at ?? null,
       failures: alone.length,
       offerConnect,
@@ -195,6 +226,7 @@ export async function assessWhatsAppRenewal(orgId: string): Promise<WhatsAppRene
     detail: null,
     metaCodes: [],
     sampleError: null,
+    notReached: [],
     latestFailureAt: null,
     failures: 0,
     offerConnect,

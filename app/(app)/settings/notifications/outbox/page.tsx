@@ -7,6 +7,7 @@ import { ConfirmSubmitButton } from "@/components/shared/ConfirmSubmitButton";
 
 import { Prisma, OutboundMessageChannel, OutboundMessageStatus, OutboundMessageType } from "@prisma/client";
 
+import { metaErrorCodeFromText, oneMessageWords } from "@/lib/notifications/meta-error";
 import { prisma } from "@/lib/prisma";
 import { requireOrgSession } from "@/lib/org-context";
 import { assertOrgCanMutate } from "@/lib/org-write";
@@ -137,6 +138,8 @@ export default async function OutboxPage({
         lastAttemptAt: true,
         createdAt: true,
         providerDeliveryStatus: true,
+        providerDeliveryErrorCode: true,
+        providerDeliveryError: true,
         lastErrorCode: true,
         lastError: true,
       },
@@ -275,6 +278,14 @@ export default async function OutboxPage({
 
   const messageKind = (r: (typeof rows)[number]) => `${CHANNEL_LABEL[r.channel] ?? plainCode(r.channel)}, ${plainCode(r.type).toLowerCase()}`;
   const deliveryWords = (value: string) => plainCode(value.toUpperCase());
+  // Why it did not arrive: refused at once, or accepted and reported later.
+  const problem = (r: (typeof rows)[number]) => {
+    const notDelivered = r.providerDeliveryStatus?.toLowerCase() === "failed";
+    const raw = r.lastError ?? (notDelivered ? r.providerDeliveryError ?? "Not delivered" : null);
+    if (!raw) return null;
+    const saved = r.lastError ? r.lastErrorCode?.replace(/^API_ERROR_/, "") : r.providerDeliveryErrorCode;
+    return { raw, words: oneMessageWords(saved) ?? oneMessageWords(metaErrorCodeFromText(raw)) ?? raw };
+  };
   const when = (r: (typeof rows)[number]) =>
     r.sentAt
       ? formatEATDateTime(r.sentAt)
@@ -324,8 +335,8 @@ export default async function OutboxPage({
                 {messageKind(r)}
                 {r.sentAt ? `, ${formatEATDateTime(r.sentAt)}` : ""}
               </p>
-              {r.lastError ? (
-                <p className="mt-0.5 line-clamp-2 text-[0.75rem] text-red-600 [overflow-wrap:anywhere] dark:text-red-400">{r.lastError}</p>
+              {problem(r) ? (
+                <p className="mt-0.5 line-clamp-4 text-[0.75rem] text-red-600 [overflow-wrap:anywhere] dark:text-red-400">{problem(r)?.words}</p>
               ) : null}
             </div>
             <div className="shrink-0">{renderRowActions(r)}</div>
@@ -363,11 +374,11 @@ export default async function OutboxPage({
           {
             key: "result",
             header: "What happened",
-            className: "max-w-[260px] truncate",
+            className: "max-w-[260px]",
             cell: (r) =>
-              r.lastError ? (
-                <span className="text-red-600 dark:text-red-400" title={`${r.lastErrorCode ? `[${r.lastErrorCode}] ` : ""}${r.lastError}`}>
-                  {r.lastError}
+              problem(r) ? (
+                <span className="line-clamp-4 text-red-600 [overflow-wrap:anywhere] dark:text-red-400" title={`${r.lastErrorCode ? `[${r.lastErrorCode}] ` : ""}${problem(r)?.raw}`}>
+                  {problem(r)?.words}
                 </span>
               ) : r.providerDeliveryStatus ? (
                 <span className={isGoodDelivery(r.providerDeliveryStatus) ? "text-emerald-600 dark:text-emerald-400" : "text-[var(--ink-muted)]"}>

@@ -19,6 +19,9 @@ type FakeRow = {
   providerDeliveryStatus?: string;
   providerDeliveryErrorCode?: string;
   providerDeliveryError?: string;
+  to?: string;
+  job?: { client: { fullName: string; phone: string } };
+  invoice?: { client: { fullName: string; phone: string } };
 };
 
 let configured = true;
@@ -93,6 +96,7 @@ describe("it names the reason when Meta is rejecting sends", () => {
     }];
     const r = await assessWhatsAppRenewal("org_1");
     expect(r.status).toBe("broken");
+    expect(r.notReached).toEqual([]);
     expect(r.headline).toContain("could not charge your card");
     expect(await whatsAppTrouble("org_1")).toBe(r.headline);
   });
@@ -123,7 +127,7 @@ describe("a recipient-level failure is not dressed up as a renewal", () => {
     ];
     const r = await assessWhatsAppRenewal("org_1");
     expect(r.status).toBe("attention");
-    expect(r.headline).toContain("1 WhatsApp message failed");
+    expect(r.headline).toContain("1 WhatsApp message did not arrive");
     expect(r.headline).not.toContain("Meta");
   });
 
@@ -171,8 +175,30 @@ describe("a number that is not connected (133010) is said, not hidden", () => {
     const alone = { ...refused(6, "API_ERROR_131047"), lastError: "(#131047) Re-engagement message" };
     outboxRows = [went(1), refused(5), alone];
     const r = await assessWhatsAppRenewal("org_1");
-    expect(r.headline).toContain("1 WhatsApp message failed");
-    expect(r.sampleError).toContain("131047");
+    expect(r.headline).toContain("1 WhatsApp message did not arrive");
+    expect(r.failures).toBe(1);
+  });
+
+  it("names the client and says why in plain words, not Meta's code", async () => {
+    const undelivered = (to: string, hoursAgo: number, extra: Partial<FakeRow> = {}): FakeRow => ({
+      status: "SENT", lastErrorCode: null, lastError: null, lastAttemptAt: when(hoursAgo), sentAt: when(hoursAgo), metaTemplateName: "payment_reminder_upcoming_v1",
+      providerDeliveryStatus: "failed", providerDeliveryErrorCode: "131026", providerDeliveryError: '{"code":131026,"title":"Message undeliverable"}', to, ...extra,
+    });
+    const client = { fullName: "Kenneth N", phone: "+256 700 000 111" };
+    outboxRows = [undelivered("0700000111", 1, { invoice: { client } })];
+    const r = await assessWhatsAppRenewal("org_1");
+    expect(r.headline).toBe("1 WhatsApp message did not arrive");
+    expect(r.notReached).toEqual([{ who: "Kenneth N, 0700000111", why: expect.stringContaining("may not be on WhatsApp") }]);
+    expect(r.sampleError).toBeNull();
+    // A message about a job that went to staff is not put down to the client.
+    outboxRows = [undelivered("0700000222", 1, { job: { client } })];
+    expect((await assessWhatsAppRenewal("org_1")).notReached[0].who).toBe("0700000222");
+    // The same client twice is one line, three are named, and it leaves after three days.
+    outboxRows = [1, 1, 2, 3, 4].map((n) => undelivered(`070000033${n}`, n));
+    const many = await assessWhatsAppRenewal("org_1");
+    expect([many.failures, many.notReached.length]).toEqual([5, 3]);
+    outboxRows = [undelivered("0700000111", 73)];
+    expect((await assessWhatsAppRenewal("org_1")).status).toBe("ok");
   });
 
   it("keeps a refused card up while only free replies go", async () => {
