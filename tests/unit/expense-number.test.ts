@@ -13,7 +13,7 @@ describe("composeUniversalNumber", () => {
   });
 
   it("works for another company's code", () => {
-    expect(composeUniversalNumber("IMC", "JOB", new Date("2027-03-02T12:00:00.000Z"), 1)).toBe("IMC-JOB-2703-001");
+    expect(composeUniversalNumber("ABC", "JOB", new Date("2027-03-02T12:00:00.000Z"), 1)).toBe("ABC-JOB-2703-001");
   });
 
   it("honours a larger org pad with a floor of 3", () => {

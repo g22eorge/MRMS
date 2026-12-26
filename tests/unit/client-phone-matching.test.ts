@@ -6,13 +6,13 @@ import { normalizePhoneForStorage } from "../../lib/phone";
  * The write paths that create a client from a repair (jobs/new and the intake
  * conversion) look a customer up by BOTH the canonical number and the literal
  * one they were given. These cover the canonicalisation half of that rule —
- * the pairs below are real splits found in care's production data.
+ * the pairs below have the shapes of splits found on a live site.
  */
 describe("phone canonicalisation collapses the forms that split clients", () => {
   const cases: Array<[string, string]> = [
-    ["+256742904153", "+256 742 904153"],   // a space
+    ["+256700000153", "+256 700 000153"],   // a space
     ["+256772006344", "0772006344"],        // country code vs leading zero
-    ["+256779383078", "0779383078"],
+    ["+256700000178", "0700000178"],
     ["+256701100001", "701100001"],         // bare 9-digit
     ["+256701100001", "+256-701-100-001"],  // punctuation
   ];

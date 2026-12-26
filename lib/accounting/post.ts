@@ -722,7 +722,7 @@ export const TAX_WITHHELD_ACCOUNT = "1110";
 
 /**
  * Tax a client withheld from an invoice (owner 2026-12-22): Uganda's 6%
- * withholding tax, which a client such as New Vision pays to URA in place of
+ * withholding tax, which a large client pays to URA in place of
  * paying it to us. No money came in, so no cash account moves. The amount is
  * still earned, and it comes back as a credit against our own tax, so it is
  * kept as a receivable in Other Receivables (1110) until it is claimed.

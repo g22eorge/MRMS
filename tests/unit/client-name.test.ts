@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { clientContactName, clientDisplayName, clientFullLabel, saleCustomerName } from "@/lib/client-name";
 
-const corporate = { fullName: "Saaka Noah", organization: "C-Care IHK" };
+const corporate = { fullName: "Amina Nakato", organization: "Example Hospital" };
 const individual = { fullName: "Grace Apio", organization: null };
 
 describe("clientDisplayName", () => {
   it("leads with the organisation when the account has one", () => {
-    expect(clientDisplayName(corporate)).toBe("C-Care IHK");
+    expect(clientDisplayName(corporate)).toBe("Example Hospital");
   });
 
   it("falls back to the person when there is no organisation", () => {
@@ -27,7 +27,7 @@ describe("clientDisplayName", () => {
 
 describe("clientContactName", () => {
   it("names the person behind the organisation", () => {
-    expect(clientContactName(corporate)).toBe("Saaka Noah");
+    expect(clientContactName(corporate)).toBe("Amina Nakato");
   });
 
   it("stays quiet for an individual, so the label is not printed twice", () => {
@@ -36,13 +36,13 @@ describe("clientContactName", () => {
   });
 
   it("stays quiet when the organisation has no named contact", () => {
-    expect(clientContactName({ fullName: "", organization: "C-Care IHK" })).toBeNull();
+    expect(clientContactName({ fullName: "", organization: "Example Hospital" })).toBeNull();
   });
 });
 
 describe("clientFullLabel", () => {
   it("carries the contact in brackets for a corporate account", () => {
-    expect(clientFullLabel(corporate)).toBe("C-Care IHK (Saaka Noah)");
+    expect(clientFullLabel(corporate)).toBe("Example Hospital (Amina Nakato)");
   });
 
   it("is just the name for an individual", () => {
@@ -56,7 +56,7 @@ describe("saleCustomerName", () => {
   });
 
   it("lets a linked client win, because the account is authoritative", () => {
-    expect(saleCustomerName({ name: "Counter 2", client: corporate })).toBe("C-Care IHK");
+    expect(saleCustomerName({ name: "Counter 2", client: corporate })).toBe("Example Hospital");
     expect(saleCustomerName({ name: "Counter 2", client: individual })).toBe("Grace Apio");
   });
 

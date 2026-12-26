@@ -6,12 +6,12 @@ import { tidyCompanyName, tidyLeadNames, tidyPersonName } from "@/lib/leads/tidy
 
 describe("a person's name", () => {
   test("starts each word with a capital, however it was typed", () => {
-    expect(tidyPersonName("ROBERT")).toBe("Robert");
-    expect(tidyPersonName("sabati")).toBe("Sabati");
-    expect(tidyPersonName("Hope muhozi")).toBe("Hope Muhozi");
-    expect(tidyPersonName("  mohammed   edres abdalwahid ")).toBe("Mohammed Edres Abdalwahid");
-    expect(tidyPersonName("mr denis")).toBe("Mr Denis");
-    expect(tidyPersonName("DR AISHA")).toBe("Dr Aisha");
+    expect(tidyPersonName("PETER")).toBe("Peter");
+    expect(tidyPersonName("nabirye")).toBe("Nabirye");
+    expect(tidyPersonName("Jane okello")).toBe("Jane Okello");
+    expect(tidyPersonName("  joseph   kato ssali ")).toBe("Joseph Kato Ssali");
+    expect(tidyPersonName("mr kato")).toBe("Mr Kato");
+    expect(tidyPersonName("DR NAMPA")).toBe("Dr Nampa");
   });
 
   test("keeps capitals typed on purpose", () => {
@@ -25,15 +25,15 @@ describe("a company's name", () => {
   test("tidies a line typed in capitals but keeps the initials", () => {
     expect(tidyCompanyName("SAVE THE CHILDREN UGANDA")).toBe("Save the Children Uganda");
     expect(tidyCompanyName("UNDP UGANDA")).toBe("UNDP Uganda");
-    expect(tidyCompanyName("PROEDGE IT LTD")).toBe("Proedge IT Ltd");
-    expect(tidyCompanyName("H.TUBMAN SOLUTIONS")).toBe("H.Tubman Solutions");
+    expect(tidyCompanyName("SAMPLE IT LTD")).toBe("Sample IT Ltd");
+    expect(tidyCompanyName("J.SAMPLE SOLUTIONS")).toBe("J.Sample Solutions");
     expect(tidyCompanyName("AVSI")).toBe("AVSI");
     expect(tidyCompanyName("UHRC")).toBe("UHRC");
   });
 
   test("tidies lower case, and leaves capitals in mixed text alone", () => {
     expect(tidyCompanyName("sms construction company ltd")).toBe("SMS Construction Company Ltd");
-    expect(tidyCompanyName("Bio 7 information centre")).toBe("Bio 7 Information Centre");
+    expect(tidyCompanyName("Lab 9 information centre")).toBe("Lab 9 Information Centre");
     expect(tidyCompanyName("Kampala ICT hub")).toBe("Kampala ICT Hub");
   });
 
@@ -45,15 +45,15 @@ describe("a company's name", () => {
 
 describe("a lead's two names together", () => {
   test("drop a company that only repeats the name, keeping its spelling", () => {
-    expect(tidyLeadNames({ fullName: "Tami", organization: "Tami" })).toEqual({ fullName: "Tami", organization: null });
-    expect(tidyLeadNames({ fullName: "Gmt consults", organization: "GMT CONSULTS" })).toEqual({
-      fullName: "GMT Consults",
+    expect(tidyLeadNames({ fullName: "Nabo", organization: "Nabo" })).toEqual({ fullName: "Nabo", organization: null });
+    expect(tidyLeadNames({ fullName: "Bkt consults", organization: "BKT CONSULTS" })).toEqual({
+      fullName: "BKT Consults",
       organization: null,
     });
   });
 
   test("a tidy lead is left as it is", () => {
-    const lead = { fullName: "Rukundo Robert", organization: "Windle International" };
+    const lead = { fullName: "Okello Peter", organization: "Example International" };
     expect(tidyLeadNames(lead)).toEqual(lead);
   });
 });

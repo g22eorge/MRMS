@@ -64,7 +64,7 @@ type SendRow = {
 
 type Failure = { code: string | null; error: string | null; at: Date | null; who: string | null };
 
-/** "Kenneth, 0772741700". A message about a job can go to staff, so the name is used only with its own number. */
+/** "Peter, 0700000123". A message about a job can go to staff, so the name is used only with its own number. */
 function whoFor(row: SendRow): string | null {
   if (!row.to) return null;
   const key = whatsappKey(row.to);

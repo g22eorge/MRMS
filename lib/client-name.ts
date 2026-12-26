@@ -3,12 +3,12 @@
  *
  * A `Client` row holds two names: `organization` (the business being billed)
  * and `fullName` (the person you actually deal with there). Corporate accounts
- * fill both — C-Care IHK's contact is Saaka — while walk-in customers fill only
+ * fill both — Example Hospital's contact is Amina — while walk-in customers fill only
  * the name.
  *
  * Everything customer-facing was showing `fullName`, so a corporate account
- * appeared under its contact's personal name: an invoice addressed to "Saaka"
- * rather than "C-Care IHK", and a client list you could not scan by company.
+ * appeared under its contact's personal name: an invoice addressed to "Amina"
+ * rather than "Example Hospital", and a client list you could not scan by company.
  * The organisation is the account, so it leads wherever a single label is shown.
  */
 
@@ -74,7 +74,7 @@ export function clientContactName(client: NameableClient): string | null {
 }
 
 /**
- * Both names in one string, e.g. "C-Care IHK (Saaka)".
+ * Both names in one string, e.g. "Example Hospital (Amina)".
  *
  * For places with a single line and room to spare — search results, pickers,
  * audit summaries — where knowing the contact saves opening the record.

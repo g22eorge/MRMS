@@ -7,7 +7,7 @@ server.** The rest of this document is the record of how it got there; the
 steps below are done unless listed under "Still open".
 
 - `care.eagleinfosolutions.com` and `app.eagleinfosolutions.com` resolve to
-  `141.136.44.99` and are served by this stack behind the shared nginx. One
+  `SERVER_IP` and are served by this stack behind the shared nginx. One
   process answers both hosts; the `app-commercial` profile is not running.
 - `feat/postgres-docker-migration` was merged into `main` on 2026-11-22
   (`dba82817`). `.github/workflows/deploy.yml` triggers on `main` (and still on
@@ -43,7 +43,7 @@ steps below are done unless listed under "Still open".
 
 The Docker stack is live on the shared Eagle Stays VPS. Today's dump is in
 Postgres. **Users still hit Vercel + Turso.** Do not treat
-`http://141.136.44.99:3010` as production.
+`http://SERVER_IP:3010` as production.
 
 ### Done
 
@@ -64,7 +64,7 @@ mismatches are the newer dump, not a failed import.
 
 ### What remains (do in this order)
 
-1. **Smoke the VPS** at `http://141.136.44.99:3010` with a production login:
+1. **Smoke the VPS** at `http://SERVER_IP:3010` with a production login:
    open a job and change status (Messages tab); record a payment; open an
    invoice PDF; search a client in lowercase; `/api/admin/db-health` in sync.
    Vercel is still source of truth — do not run the shop on :3010 yet.
@@ -84,9 +84,9 @@ mismatches are the newer dump, not a failed import.
 4. **The window.** Freeze Vercel writes; final Turso dump; re-import with
    `--truncate`; verify. Set `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` to
    `https://care.eagleinfosolutions.com` in `ENV_CI` and redeploy — from here
-   login over `http://141.136.44.99:3010` stops working (Secure cookie), which
+   login over `http://SERVER_IP:3010` stops working (Secure cookie), which
    is expected. Lower the `care` TTL to 300 in Netlify an hour before. Then in
-   Netlify DNS replace the `care` CNAME with `A 141.136.44.99`. Keep Vercel
+   Netlify DNS replace the `care` CNAME with `A SERVER_IP`. Keep Vercel
    frozen until the nginx access log shows the traffic has moved.
 
 5. **After the switch.** Restore `upgrade-insecure-requests` in the CSP;
@@ -101,7 +101,7 @@ mismatches are the newer dump, not a failed import.
    second process, `app-commercial` (same image, port 3011), because mode is
    fixed per process: `app` carries care's URL and is single-tenant for every
    host (`lib/deployment-context.ts`). Its switch is the same delete-and-add in
-   Netlify (`app` CNAME -> `A 141.136.44.99`); certbot covers both hostnames.
+   Netlify (`app` CNAME -> `A SERVER_IP`); certbot covers both hostnames.
    `mrms-apga` deploys production from `main`, so do not merge to `main` until
    its git deploys are off.
 
@@ -135,7 +135,7 @@ Properties to rely on:
 - Expect care's https to fail for about 1–2 minutes after the DNS flip, until
   the server's resolver sees the new record and the certificate lands.
 - The app port (3010) is published on the docker0 address only (`APP_BIND`,
-  set by `deploy.yml`), so `http://141.136.44.99:3010` is closed to the
+  set by `deploy.yml`), so `http://SERVER_IP:3010` is closed to the
   internet; nginx reaches it through `host.docker.internal`.
 - Every eaglestays deploy runs `compose down && up`, which briefly takes care
   down too. Shared front door, shared restarts.
@@ -144,7 +144,7 @@ Check it:
 
 ```bash
 $DOCKER compose logs --tail 20 certbot          # "DNS does not point here yet" until the flip
-curl -sI --resolve care.eagleinfosolutions.com:443:141.136.44.99 https://care.eagleinfosolutions.com/api/health
+curl -sI --resolve care.eagleinfosolutions.com:443:SERVER_IP https://care.eagleinfosolutions.com/api/health
 ```
 
 Command detail for dump/import/DNS is still below (steps 5–14 of the original). Skip 1–4 of

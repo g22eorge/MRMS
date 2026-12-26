@@ -31,13 +31,12 @@ import { prisma } from "@/lib/prisma";
  * invoices, 6.3m outstanding, of which 5.1m is still inside terms and 2.8m
  * sits on a single client holding ten separate invoices. So:
  *
- *   - This is preventive, not recovery. Eighty-two per cent of the book is
- *     still inside its terms, which is exactly what a ladder can protect. It
+ *   - This is preventive, not recovery. Most of the book is still
+ *     inside its terms, which is exactly what a ladder can protect. It
  *     will not collect an old debt, and pretending otherwise would be the
  *     wrong promise to build against.
  *   - A client holding several unpaid invoices gets one statement, not one
- *     message per invoice. C-Care IHK holds ten — nearly half the book by
- *     value. Ten messages in a morning is how a reminder system turns into a
+ *     message per invoice. One company can hold ten. Ten messages in a morning is how a reminder system turns into a
  *     reason to block the number.
  *   - A large balance is never chased by template. Above `manualReviewAbove`
  *     the ladder stops and a person is asked to call, because a substantial

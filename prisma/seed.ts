@@ -359,7 +359,7 @@ async function main() {
   });
 
   const ops = await ensureUser({
-    name: "Kakande Ops",
+    name: "Second Ops",
     email: "ops@eagle.test",
     role: "OPS",
     password: defaultPassword,
@@ -413,7 +413,7 @@ async function main() {
   // in authz-smoke.spec.ts and external-tech-privacy.spec.ts.
   await ensureUser({
     name: "Abdulrahman Ssemwanga",
-    email: "abdu@eagle.tech",
+    email: "abdu@eagle.test",
     role: "TECHNICIAN_EXTERNAL",
     password: "Admin123!",
     phone: "+256772200001",
@@ -421,7 +421,7 @@ async function main() {
 
   await ensureUser({
     name: "Ryan Ochieng",
-    email: "ryan@eagle.tech",
+    email: "ryan@eagle.test",
     role: "TECHNICIAN_EXTERNAL",
     password: "Admin123!",
     phone: "+256772200002",
@@ -429,7 +429,7 @@ async function main() {
 
   await ensureUser({
     name: "Daniel Tumwebaze",
-    email: "dan@eagle.tech",
+    email: "dan@eagle.test",
     role: "TECHNICIAN_EXTERNAL",
     password: "Admin123!",
     phone: "+256772200003",

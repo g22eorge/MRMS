@@ -6,7 +6,7 @@ process.env.DATABASE_URL = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_
 
 const prisma = new PrismaClient();
 
-const externalTechEmails = (process.env.E2E_EXTERNAL_TECH_EMAILS ?? "abdu@eagle.tech,ryan@eagle.tech,dan@eagle.tech")
+const externalTechEmails = (process.env.E2E_EXTERNAL_TECH_EMAILS ?? "abdu@eagle.test,ryan@eagle.test,dan@eagle.test")
   .split(",")
   .map((email) => email.trim())
   .filter(Boolean);

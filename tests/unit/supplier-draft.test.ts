@@ -3,8 +3,8 @@ import { describe, expect, it } from "bun:test";
 import { chooseSupplier } from "@/lib/inventory/supplier-draft";
 
 const listed = [
-  { id: "s1", name: "Plus IT" },
-  { id: "s2", name: "Dalausi Lubega" },
+  { id: "s1", name: "Sample IT" },
+  { id: "s2", name: "Example Supplier" },
 ];
 
 describe("chooseSupplier", () => {
@@ -21,7 +21,7 @@ describe("chooseSupplier", () => {
   });
 
   it("uses a listed supplier of the same name rather than adding it twice", () => {
-    expect(chooseSupplier("", "dalausi  lubega", listed)).toEqual({ kind: "picked", id: "s2" });
+    expect(chooseSupplier("", "example  supplier", listed)).toEqual({ kind: "picked", id: "s2" });
   });
 
   it("prefers the typed name over an earlier pick", () => {

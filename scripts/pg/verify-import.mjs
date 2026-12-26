@@ -7,7 +7,7 @@
  * this also compares the sum of every numeric column and the min/max of every
  * timestamp column, which is what the baseline records.
  *
- *   node scripts/pg/verify-import.mjs docs/pg-migration/baseline.mrms-prod.json
+ *   node scripts/pg/verify-import.mjs <baseline.json>
  *
  * Differences that the import intended are declared in the baseline's
  * `expectedDeltas`, so a deliberate change reads as accounted-for rather than as
@@ -21,9 +21,9 @@ import path from "node:path";
 import { toEpochMs } from "./coerce.mjs";
 
 const args = process.argv.slice(2);
-const baselinePath = args.find((a) => !a.startsWith("--")) ?? "docs/pg-migration/baseline.mrms-prod.json";
-if (!existsSync(baselinePath)) {
-  console.error(`verify: no such baseline: ${baselinePath}`);
+const baselinePath = args.find((a) => !a.startsWith("--"));
+if (!baselinePath || !existsSync(baselinePath)) {
+  console.error(baselinePath ? `verify: no such baseline: ${baselinePath}` : "verify: pass the baseline taken from the source dump (scripts/pg/baseline.mjs makes one)");
   process.exit(2);
 }
 if (!process.env.DATABASE_URL) {

@@ -90,7 +90,7 @@ Dashboard Communications card: "**43 messages failed** — Fix". Outbox shows **
 
 ### UX-8. Client phone display inconsistency (P2)
 
-Clients table mixes `0774006655` and `+256776193606` in the same column. Live counterpart of code finding 10 (three phone normalizer variants). Normalize on save and format consistently on display via one `lib/phone.ts`.
+Clients table mixes `0700000155` and `+256700000106` in the same column. Live counterpart of code finding 10 (three phone normalizer variants). Normalize on save and format consistently on display via one `lib/phone.ts`.
 
 ### UX-9. Smaller observations (P3)
 

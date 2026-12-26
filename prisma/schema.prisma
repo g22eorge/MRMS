@@ -4110,7 +4110,7 @@ model PortalUser {
 /**
  * Extra client accounts a portal login may act for, beyond its primary
  * `PortalUser.clientId`. Lets one corporate employee manage several sibling
- * accounts (e.g. C-Care IHK and C-Care IMC) and switch between them in the
+ * accounts (e.g. a hospital and its clinic) and switch between them in the
  * portal. The primary client is always accessible; rows here add the rest.
  */
 model PortalUserClient {

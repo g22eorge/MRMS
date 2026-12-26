@@ -411,7 +411,7 @@ export default async function JobDetailPage({
   const ta = "mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-[0.8125rem] text-[var(--ink)] outline-none focus:border-[var(--accent)]/50";
 
   // ADMIN/OPS can move this job to a different client account (e.g. sort a
-  // C-Care job that belongs to IMC but was booked under IHK).
+  // job for a hospital's clinic that was booked under the hospital).
   const canMoveJob = ["ADMIN", "OPS"].includes(user.role);
   const moveCandidates = canMoveJob
     ? await prisma.client.findMany({

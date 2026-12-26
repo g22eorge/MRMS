@@ -11,8 +11,8 @@ type Candidate = { id: string; fullName: string; phone: string; organization: st
 
 /**
  * Move this job to a different client account — for sorting jobs booked under the
- * wrong company account (e.g. a C-Care job that belongs to IMC but was captured
- * under IHK). Its quotations/invoice/receipts move with it.
+ * wrong company account (e.g. a job for a hospital's clinic that was captured
+ * under the hospital). Its quotations/invoice/receipts move with it.
  */
 export function MoveJobPanel({
   jobId,

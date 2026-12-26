@@ -1,7 +1,7 @@
 /**
  * People's names and company names written the same way, however they were typed
- * or imported: "ROBERT", "sabati" and "Hope muhozi" become "Robert", "Sabati"
- * and "Hope Muhozi"; "SAVE THE CHILDREN UGANDA" becomes "Save the Children
+ * or imported: "PETER", "nabirye" and "Jane okello" become "Peter", "Nabirye"
+ * and "Jane Okello"; "SAVE THE CHILDREN UGANDA" becomes "Save the Children
  * Uganda" while "UNDP" and "SMS" stay in capitals.
  *
  * Used when a lead, client, supplier or staff member is saved, and by the
@@ -56,7 +56,7 @@ function tidyWords(text: string, kind: "person" | "company"): string {
       if (hasDeliberateCapitals(word)) return word;
       if (kind === "company") {
         // In a line typed in capitals, a short word with no vowel is a set of
-        // initials (SMS, GMT). In mixed text a word in capitals was meant so.
+        // initials (SMS, BKT). In mixed text a word in capitals was meant so.
         if (shouting && letters.length >= 2 && !/[AEIOUY]/.test(letters)) return word;
         if (shouting && words.length === 1 && letters.length <= 5) return word;
         if (!shouting && word === word.toUpperCase() && letters.length >= 2) return word;
@@ -108,15 +108,15 @@ export type PersonAndCompany = { fullName: string; organization: string | null }
 
 /**
  * A person's name and their company together, as on a lead or a client. A
- * company that only repeats the person's name ("Tami", company "Tami") is
+ * company that only repeats the person's name ("Bea", company "Bea") is
  * dropped: it says nothing the name does not.
  */
 export function tidyPersonAndCompany(names: { fullName: string; organization?: string | null }): PersonAndCompany {
   const fullName = tidyPersonName(names.fullName);
   const company = tidyCompanyName(names.organization);
   if (company && company.toLowerCase() === fullName.toLowerCase()) {
-    // The company's own spelling is the better one: "Gmt consults" with
-    // company "GMT CONSULTS" is GMT Consults.
+    // The company's own spelling is the better one: "Xyz consults" with
+    // company "XYZ CONSULTS" is XYZ Consults.
     return { fullName: company, organization: null };
   }
   return { fullName, organization: company };

@@ -183,6 +183,6 @@ describe("never chase the business on its own line", () => {
   });
 
   it("still tells a real customer apart from the shop", () => {
-    expect(normalizePhoneForStorage("+256756844448")).not.toBe(normalizePhoneForStorage("0772006344"));
+    expect(normalizePhoneForStorage("+256700000148")).not.toBe(normalizePhoneForStorage("0772006344"));
   });
 });

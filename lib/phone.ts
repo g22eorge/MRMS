@@ -132,7 +132,7 @@ export type CallableNumber = { display: string; href: string };
 
 /**
  * The numbers in a phone field that can be dialled, each with its tel: link.
- * One field sometimes holds two ("0785343564 or 0785199945"), and some hold
+ * One field sometimes holds two ("0700000101 or 0700000102"), and some hold
  * something too short to be a number ("345"); those get no link, so a tap
  * never dials a number that is not there.
  */

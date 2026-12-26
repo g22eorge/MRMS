@@ -313,7 +313,7 @@ describe("an email address is not a username", () => {
   const SRC = readFileSync("app/api/admin/sms-health/route.ts", "utf8");
 
   /**
-   * Found on the live system: the stored username was g22eorge@gmail.com — the
+   * Found on the live system: the stored username was owner@example.test — the
    * address used to sign in to the dashboard, not the account username beside
    * it. Africa's Talking answers that with a bare 401 naming no field, and the
    * key length of 77 showed the key itself was plausible, so the fault was

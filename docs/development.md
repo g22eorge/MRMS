@@ -31,7 +31,7 @@ finance@eagle.test sales@eagle.test
 ```
 
 Note the TLD. These are `.test` demo accounts. A database carrying imported
-production data has different users entirely, on `@eagle.tech`, with production
+production data has different users entirely, with production
 password hashes — see below.
 
 The seeding is `scripts/dev-bootstrap.mjs` and it is deliberately timid. It runs
@@ -87,8 +87,13 @@ sweeps free text for the same, resets every password, and then **reads back the
 file it wrote** and fails if anything survived. The source database is never
 touched.
 
-What a new developer ends up with is the real shape of the data — 101 jobs, 95
-clients, 103 invoices, payments totalling 58,846,362 — belonging to nobody:
+The last step (`scripts/pg/practice-data.mjs`) then replaces every word a person
+typed, every record id and every amount with made up ones, and stops if it meets
+a column nobody has decided about.
+
+What a new developer ends up with is the real shape of the data (101 jobs, 95
+clients, 103 invoices, and totals that add up or fail to exactly where they did)
+with none of the business in it:
 
 ```
 admin1@eagle.test  admin2@eagle.test  admin3@eagle.test  ops1@eagle.test
@@ -100,12 +105,10 @@ Regenerate it whenever the development database gains something worth having,
 and commit the result. Everything else under `db/init/` is gitignored: a
 hand-made dump dropped there is one nobody has checked.
 
-**What it does not cover.** A colleague's first name that is also an ordinary
-word — Mark, Grace, Hope — is left out of the free-text sweep, because sweeping
-it would turn "marked as paid" into "[redacted]ed as paid". Those can survive
-inside an expense description. Customer identities cannot; that is the line the
-script enforces. The full reasoning is in the header of
-`scripts/pg/anonymise.mjs`.
+**What stays real.** How many records there are, how they link, their dates,
+statuses and document numbers, and the shop's own printed name and address. The
+reasoning is in the headers of `scripts/pg/anonymise.mjs` and
+`scripts/pg/practice-data.mjs`.
 
 ## Working with production data
 
@@ -124,8 +127,8 @@ variable set by hand:
 ```bash
 bun run dev:import mrms-prod-2.db --check                            # validate, write nothing
 bun run dev:import mrms-prod-2.db --truncate --resolve-duplicates --resolve-orphans
-bun run dev:verify docs/pg-migration/baseline.mrms-prod-2.json       # counts
-bun run dev:verify-business                                          # money, keys, enums, dates
+bun run dev:verify baseline.json             # counts
+bun run dev:verify-business baseline.json    # money, keys, enums, dates
 ```
 
 `--check` reports the two known data problems and refuses to write until you

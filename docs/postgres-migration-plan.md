@@ -238,9 +238,11 @@ migration is postponed.
 | 0.7 | `bun run pg:up / pg:down / pg:reset / pg:drift / pg:baseline` | done |
 | — | A fresh production dump script was **dropped**: the owner supplies the latest export at cutover, and every tool takes a SQLite file path as input | n/a |
 
-Captured artefacts, committed for later comparison:
+Captured artefacts. The two taken from the live database hold its money totals,
+so they are kept with the owner and not in this repository (`baseline.mjs`
+makes a new one from any dump):
 
-- `docs/pg-migration/baseline.mrms-prod.json` — 113 tables, **2,778 rows**, 47 non-empty
+- the live baselines — 113 tables, **2,778 rows**, 47 non-empty at first capture
 - `docs/pg-migration/baseline.dev.json` — 112 tables, 369 rows, 26 non-empty
 - `docs/pg-migration/numeric-classification.json` — 98 fields, 92 to `Decimal`
 - `docs/pg-migration/local-postgres.md` — connection strings and usage
@@ -249,10 +251,10 @@ Sample control totals the import must reproduce exactly (from the prod snapshot)
 
 | Measure | Value |
 | --- | --- |
-| `SUM(Payment.amount)` | 20,348,100 |
-| `SUM(Invoice.totalAmount)` / `paidAmount` | 18,160,000 / 16,630,000 |
-| `SUM(Sale.totalAmount)` | 4,814,400 |
-| `SUM(Job.finalCost)` (`clientBill`) | 20,910,000 |
+| `SUM(Payment.amount)` | kept with the owner |
+| `SUM(Invoice.totalAmount)` / `paidAmount` | kept with the owner |
+| `SUM(Sale.totalAmount)` | kept with the owner |
+| `SUM(Job.finalCost)` (`clientBill`) | kept with the owner |
 | `Payment.createdAt` range | 2026-06-01 → 2026-07-09 |
 
 **Notable finding from running the tooling:** all 51 schema-only columns are
@@ -470,7 +472,7 @@ Everything containerised, database included, on one VPS. Full runbook in
 | 5.3 | Migrations on release | A one-shot `migrate` service; `app` depends on `service_completed_successfully`, so a failed migration leaves the previous container serving instead of starting a new one against a schema it does not match. Prisma's own advisory lock serialises concurrent replicas |
 | 5.4 | Redis + worker | `redis:7-alpine` with append-only persistence so a restart does not lose queued jobs |
 | 5.5 | **Replacing Vercel Cron** | `scripts/scheduler.mjs` — the same four jobs, same schedules, calling each route with `Authorization: Bearer $CRON_SECRET`. Its cron matcher is unit-tested against all four expressions, and all four routes were confirmed returning 200 with the secret and 403 without |
-| 5.6 | Backups + restore drill | `pg_dump -Fc` on a schedule; written to a `.partial` name and moved on success, so an interrupted dump cannot be mistaken for a usable one. **Drill run:** dump → restore into a scratch database → 75 jobs and 20,348,100.00 in payments in both |
+| 5.6 | Backups + restore drill | `pg_dump -Fc` on a schedule; written to a `.partial` name and moved on success, so an interrupted dump cannot be mistaken for a usable one. **Drill run:** dump → restore into a scratch database → the same job count and payment total in both |
 | 5.7 | `.dockerignore`, `.env.docker.example` | Compose fails fast on missing required values rather than starting half-configured. `docs/pg-migration` is deliberately *not* ignored — `import-map.json` is operational input the migrator image runs |
 | 5.8 | `AGENTS.md` rewritten | Its Prisma/Turso runbook, error table, build instructions and troubleshooting steps all described a database that no longer exists |
 | — | `vercel.json` and `render.yaml` deleted | The former held only the crons the scheduler now owns; the latter deployed SQLite on a mounted disk |
@@ -532,9 +534,7 @@ Verified against this export:
 - `verify-import` — 119 tables, row counts, **every numeric sum and every
   timestamp range match**
 - `verify-business` — **24/24 assertions pass**, including money totals to the
-  shilling: `SUM(Payment.amount)` 50,141,362, `SUM(Invoice.totalAmount)`
-  65,977,536, `SUM(Invoice.paidAmount)` 43,743,262, `SUM(Job.finalCost)`
-  26,282,200
+  shilling, for payments, invoice totals, paid amounts and job bills
 - Repeated **inside the container stack** with the dump mounted read-only, same
   results
 - The application serves it: logged in through the container and fetched
@@ -557,7 +557,7 @@ if the export is produced by whatever tool made this one, it is not needed.
 | # | Task | Status |
 | --- | --- | --- |
 | 7.1 | `Float` → `Decimal` for money | **Done in Phase 2**, not deferred. 93 columns, with the boundary described in section 2.1 |
-| 7.2 | Case-insensitive search | **Done — and it was a correctness fix, not an enhancement.** SQLite's `LIKE` is case-insensitive for ASCII; Postgres's is not, so all 171 `contains`/`startsWith` filters silently became case-sensitive. Searching "ibra" stopped finding "Ibra". Fixed and verified against the imported data |
+| 7.2 | Case-insensitive search | **Done — and it was a correctness fix, not an enhancement.** SQLite's `LIKE` is case-insensitive for ASCII; Postgres's is not, so all 171 `contains`/`startsWith` filters silently became case-sensitive. Searching "grace" stopped finding "Grace". Fixed and verified against the imported data |
 | 7.3 | Trigram indexes for search at scale | **Not done.** `ILIKE '%x%'` cannot use a btree index. Irrelevant at 2,777 rows; when client or job counts reach the tens of thousands, add `pg_trgm` and GIN indexes on the searched columns |
 | 7.4 | Connection pooling | **Not needed yet.** One app container with Prisma's default pool is appropriate. Add pgbouncer if the app is scaled to several replicas, and set `connection_limit` in `DATABASE_URL` |
 | 7.5 | Remaining raw SQL | 47 call sites remain, down from 393. They are legitimate — aggregates, the rate-limiter's atomic upsert, `information_schema` introspection — not schema-probing guards |

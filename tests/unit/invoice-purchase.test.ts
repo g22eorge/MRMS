@@ -23,7 +23,7 @@ beforeAll(async () => {
   db = await setupTestDb();
   orgId = (await createOrg(db, "inv-buy")).id;
   userId = (await createUser(db, orgId, { role: "ADMIN" })).id;
-  supplierId = (await db.supplier.create({ data: { orgId, name: "Van Computers" } })).id;
+  supplierId = (await db.supplier.create({ data: { orgId, name: "Sample Computers" } })).id;
 });
 afterAll(teardownTestDb);
 
@@ -72,7 +72,7 @@ test("with nothing known yet, the purchase is written and waits for its cost", a
   expect((await cost(done.poId, 60, null)).complete).toBe(false);
   expect((await lineOf(s.lineId)).costAtSale).toBe(60);
   expect((await partNamed("Dell Tower")).unitCost).toBe(60);
-  expect(await cost(done.poId, null)).toMatchObject({ complete: true, supplierName: "Van Computers", total: 600 });
+  expect(await cost(done.poId, null)).toMatchObject({ complete: true, supplierName: "Sample Computers", total: 600 });
   const after = await db.purchaseOrder.findUniqueOrThrow({ where: { id: done.poId }, include: { goodsReceivedNotes: { include: { items: true } } } });
   expect([after.supplierId, after.goodsReceivedNotes[0].supplierId, after.goodsReceivedNotes[0].items[0].unitCost]).toEqual([supplierId, supplierId, 60]);
   expect(await waiting(done.poId)).toBe(0);
@@ -207,5 +207,5 @@ test("the stand-in supplier is left out of supplier lists, and known again whate
   await db.supplier.updateMany({ where: { orgId, name: "Supplier not known" }, data: { name: "Supplier Not Known" } });
   const { poId } = await add(await sale("Case 2"), "Case 2", { unitCost: 5 });
   expect(await waiting(poId)).toBe(1);
-  expect((await db.supplier.findMany({ where: { orgId, ...realSuppliers } })).map((s) => s.name)).toEqual(["Van Computers"]);
+  expect((await db.supplier.findMany({ where: { orgId, ...realSuppliers } })).map((s) => s.name)).toEqual(["Sample Computers"]);
 });

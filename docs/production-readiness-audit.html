@@ -146,8 +146,8 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.875em;background:var(--sun
        longer be created; the three that exist are left for you to judge, since two names on one
        number may be two people.</p>
     <p>Since the first pass, care's P&amp;L has also been corrected. Fourteen expenses recorded before
-       cash-basis posting existed were absent from the ledger, so the report understated costs by
-       <strong>UGX 2,246,000</strong>. They are now posted, dated to the day each was spent, and the
+       cash-basis posting existed were absent from the ledger, so the report understated costs.
+       They are now posted, dated to the day each was spent, and the
        ledger reconciles to the shilling.</p>
   </div>
 
@@ -375,10 +375,10 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.875em;background:var(--sun
         <div class="ttl">The same customer could be recorded twice, by phone format alone</div></div>
       <dl>
         <dt>What it was</dt><dd>Found while looking at something else, and the most consequential thing in this pass after the overlays. <code>Client</code> is unique on <code>(phone, orgId)</code> over the <em>stored string</em>, and <code>normalizePhoneForStorage</code> — which exists — was called by exactly one page. Both paths that create a customer from a repair matched on the raw text, so <code>+256772006344</code> and <code>0772006344</code> were two different people.</dd>
-        <dt>Already happening</dt><dd>Not a hypothetical. In care today <strong>55 of 93</strong> client phones are stored in a non-canonical form, and three customers are already split across two rows: <code>Medrine</code> (<code>+256 742 904153</code> against <code>+256742904153</code> — one space), <code>Nangoli Robert</code> against <code>Robert Nangoli</code>, and <code>George Bwambale</code> against <code>Brian Kasirye</code> on one number. A split customer has a split job history, a split statement and split receivables, so the shop under-reports what it is owed by the real person.</dd>
+        <dt>Already happening</dt><dd>Not a hypothetical. In care today more than half of the client phones are stored in a non-canonical form, and three customers are already split across two rows: one by a single space in the number, one by the order of the names, and one where two names share a number. A split customer has a split job history, a split statement and split receivables, so the shop under-reports what it is owed by the real person.</dd>
         <dt>Second fault, same lines</dt><dd>The intake conversion also <em>overwrote</em> the shop's own record from whatever an inbound web request said. A customer submitting as "amina" would rename a client recorded as "Amina Yusuf"; a wrong email would replace a known one.</dd>
-        <dt>Fixed</dt><dd>Both paths now look a customer up by the canonical number <em>and</em> the literal one they were handed, so legacy rows still match what they hold and no new second row appears for anyone we can find. New records store canonically. The intake conversion fills only fields the client record does not already have. Ten tests cover the canonicalisation, built from the real pairs above.</dd>
-        <dt>Left for you</dt><dd>The three existing splits are untouched. Merging them is a judgement about your customers, not a cleanup to run from here — George Bwambale and Brian Kasirye may simply share a phone. Say which are genuinely one person and they can be merged.</dd>
+        <dt>Fixed</dt><dd>Both paths now look a customer up by the canonical number <em>and</em> the literal one they were handed, so legacy rows still match what they hold and no new second row appears for anyone we can find. New records store canonically. The intake conversion fills only fields the client record does not already have. Ten tests cover the canonicalisation, built from the shapes above.</dd>
+        <dt>Left for you</dt><dd>The three existing splits are untouched. Merging them is a judgement about your customers, not a cleanup to run from here — two people may simply share a phone. Say which are genuinely one person and they can be merged.</dd>
       </dl>
     </div>
 

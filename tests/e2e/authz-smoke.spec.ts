@@ -3,7 +3,7 @@ import { expect, test, type Cookie, type Page } from "@playwright/test";
 const adminEmail = process.env.E2E_ADMIN_EMAIL ?? "admin@eagle.local";
 const password = process.env.E2E_PASSWORD ?? process.env.SEED_PASSWORD ?? "Admin123!";
 const baseUrl = process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173";
-const externalTechEmail = process.env.E2E_EXTERNAL_TECH_EMAIL ?? "abdu@eagle.tech";
+const externalTechEmail = process.env.E2E_EXTERNAL_TECH_EMAIL ?? "abdu@eagle.test";
 
 function parseSetCookie(setCookie: string, origin: URL): Cookie {
   const [nameValue, ...attributes] = setCookie.split(";").map((value) => value.trim());

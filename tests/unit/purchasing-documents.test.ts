@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 // The four purchasing documents as house-style PDFs (review item X11).
 
 const branding = { companyName: "Sample Repairs", companyAddressLine1: "Plot 1", companyAddressLine2: "", companyContacts: "0700 000000" };
-const supplier = { name: "WeTech Supplies", contactName: "Agnes", email: null, phone: "+256 772 000 111", address: null };
+const supplier = { name: "Sample Supplies", contactName: "Agnes", email: null, phone: "+256 772 000 111", address: null };
 const day = new Date("2026-12-05T08:00:00Z");
 const items = [
   { description: "Laptop battery", quantity: 2, cost: 180_000 },
@@ -60,7 +60,7 @@ describe("each purchasing document from sample data", () => {
     test(`${kind} carries its number and supplier, and no placeholder`, () => {
       expect(body.number).toMatch(/^(PR|PO|GRN|BILL)-/);
       const text = JSON.stringify(body);
-      expect(text).toContain("WeTech Supplies");
+      expect(text).toContain("Sample Supplies");
       expect(text).not.toContain("N/A");
       expect(text).not.toContain("undefined");
     });
@@ -135,7 +135,7 @@ beforeAll(async () => {
   await prisma.branch.create({ data: { id: northId, orgId, name: "North", isDefault: true } });
   await prisma.branch.create({ data: { id: southId, orgId, name: "South" } });
   await prisma.user.create({ data: { id: userId, name: "Staff", email: `${orgId}@example.test`, orgId, role: "ADMIN" } });
-  await prisma.supplier.create({ data: { id: supplierId, orgId, name: "WeTech Supplies" } });
+  await prisma.supplier.create({ data: { id: supplierId, orgId, name: "Sample Supplies" } });
   await prisma.stockLocation.create({ data: { id: locationId, orgId, branchId: southId, name: "South store" } });
   // Every record on the South branch.
   await prisma.purchaseRequest.create({ data: { id: ids["purchase-request"], orgId, branchId: southId, requestNumber: `T-PR-${stamp}`, requestedById: userId, supplierId } });

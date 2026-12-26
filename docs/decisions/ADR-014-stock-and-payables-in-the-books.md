@@ -11,7 +11,7 @@ the ledger as it was. The ledger counted a supplier payment as cost of sales
 the day it was paid, VAT inside, and never booked a cost when goods were sold.
 So the ledger lines under the Profit & Loss headline, the trial balance and the
 balance sheet told a different story from the headline: on the care data for
-September 2026 the headline net profit was 2,617,300 and the ledger's 8,982,400.
+September 2026 the ledger's net profit was more than three times the headline.
 The balance sheet had no stock, no money owed to suppliers and no purchase VAT.
 
 ## Decision

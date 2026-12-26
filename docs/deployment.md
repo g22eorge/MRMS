@@ -112,8 +112,8 @@ docker compose run --rm --no-deps \
   migrate node scripts/pg/import.mjs mrms-prod.db --truncate --resolve-duplicates --resolve-orphans
 
 docker compose run --rm --no-deps migrate \
-  node scripts/pg/verify-import.mjs docs/pg-migration/baseline.mrms-prod-2.json
-docker compose run --rm --no-deps migrate bun scripts/pg/verify-business.ts
+  node scripts/pg/verify-import.mjs baseline.json
+docker compose run --rm --no-deps migrate bun scripts/pg/verify-business.ts baseline.json
 ```
 
 The importer refuses to write into a database that already holds rows unless
@@ -480,7 +480,7 @@ docker compose exec postgres psql -U mrms -d postgres -c 'DROP DATABASE restore_
 ```
 
 Compare against the live database. This exact drill was run during the migration:
-75 jobs and a payment total of 20,348,100.00 in both.
+the job count and the payment total were the same in both.
 
 ### Full restore
 

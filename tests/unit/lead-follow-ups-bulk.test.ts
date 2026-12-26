@@ -55,7 +55,7 @@ beforeAll(async () => {
   await prisma.user.createMany({
     data: [
       { id: adminId, name: "Admin", email: `${adminId}@example.test`, orgId, role: "ADMIN" },
-      { id: salesId, name: "Jeilo", email: `${salesId}@example.test`, orgId, role: "SALES" },
+      { id: salesId, name: "Agnes", email: `${salesId}@example.test`, orgId, role: "SALES" },
       { id: southSalesId, name: "South Seller", email: `${southSalesId}@example.test`, orgId, role: "SALES", branchId: southId },
     ] as never,
   });
@@ -124,7 +124,7 @@ describe("spread follow ups", () => {
     expect(await followUpOf(ids("won")[0])).toBeNull();
     expect(await followUpOf(ids("other")[0])).toBeNull();
     const notes = await prisma.leadActivity.findMany({ where: { leadId: ids("d")[0] }, select: { note: true } });
-    expect(notes.map((n) => n.note).join(" | ")).toContain("given to Jeilo");
+    expect(notes.map((n) => n.note).join(" | ")).toContain("given to Agnes");
   });
 
   test("a lead given to someone limited to another branch moves there", async () => {

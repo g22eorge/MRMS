@@ -140,7 +140,7 @@ function fakeDb(
 }
 
 const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
-const LEAD = { id: "lead_1", fullName: "UHRC, Stephen", status: "NEW" };
+const LEAD = { id: "lead_1", fullName: "Example Trust, Peter", status: "NEW" };
 
 describe("set_lead_status", () => {
   test("refuses a missing id or an unknown status before reading anything", async () => {
@@ -201,8 +201,8 @@ describe("set_lead_follow_ups", () => {
   const NOW = new Date("2026-12-20T10:00:00Z"); // a Sunday
   const ctx = (db: Db, orgId = "org_eis_01") => ({ orgId, db, now: NOW });
   const OTHERS = [
-    { id: "lead_2", fullName: "Walimu", status: "CONTACTED" },
-    { id: "lead_3", fullName: "AWYAD", status: "STALE" },
+    { id: "lead_2", fullName: "Example School", status: "CONTACTED" },
+    { id: "lead_3", fullName: "Example Clinic", status: "STALE" },
     { id: "lead_won", fullName: "Done Deal", status: "WON" },
   ];
 
@@ -241,7 +241,7 @@ describe("set_lead_follow_ups", () => {
       { items: [{ id: "lead_1", date: "05/01/2027" }, { id: "lead_2", date: "2026-12-01" }, { id: "lead_3", date: "soon" }] },
       ctx(db),
     )) as { set: Array<{ id: string; followUpOn: string }>; skipped: Array<{ id: string; reason: string }> };
-    expect(out.set).toEqual([{ id: "lead_1", name: "UHRC, Stephen", followUpOn: "2027-01-05" }]);
+    expect(out.set).toEqual([{ id: "lead_1", name: "Example Trust, Peter", followUpOn: "2027-01-05" }]);
     expect(out.skipped).toEqual([
       { id: "lead_2", reason: "The date has passed." },
       { id: "lead_3", reason: "The date is not a date." },

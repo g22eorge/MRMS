@@ -9,22 +9,22 @@ const read = (path: string) => readFileSync(join(import.meta.dir, "..", "..", pa
 
 describe("the numbers a lead can be called on", () => {
   test("a Ugandan number in any usual shape becomes one call link", () => {
-    expect(callableNumbers("0700311263")).toEqual([{ display: "+256 700 311 263", href: "tel:+256700311263" }]);
+    expect(callableNumbers("0700000263")).toEqual([{ display: "+256 700 000 263", href: "tel:+256700000263" }]);
     expect(callableNumbers("+256 772 006 344")[0].href).toBe("tel:+256772006344");
   });
 
   test("a field holding two numbers gives two links", () => {
-    expect(callableNumbers("0785343564 or 0785199945").map((n) => n.href)).toEqual([
-      "tel:+256785343564",
-      "tel:+256785199945",
+    expect(callableNumbers("0700000101 or 0700000102").map((n) => n.href)).toEqual([
+      "tel:+256700000101",
+      "tel:+256700000102",
     ]);
-    expect(callableNumbers("+256414533963 / 0758506297")).toHaveLength(2);
+    expect(callableNumbers("+256414000000 / 0700000103")).toHaveLength(2);
   });
 
   test("something too short or malformed to dial gives none", () => {
     expect(callableNumbers("345")).toEqual([]);
     expect(callableNumbers("45666")).toEqual([]);
-    expect(callableNumbers("07865664282")).toEqual([]);
+    expect(callableNumbers("07000001042")).toEqual([]);
     expect(callableNumbers("")).toEqual([]);
     expect(callableNumbers(null)).toEqual([]);
   });

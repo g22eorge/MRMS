@@ -12,8 +12,8 @@ import { writeSystemAuditEvent } from "@/lib/commercial/audit";
 
 /**
  * Move a single job to a different client account. Used to sort jobs that were
- * booked under the wrong company account (e.g. a C-Care job that belongs to IMC
- * but was captured under IHK). Reassigns the job AND the records that carry a
+ * booked under the wrong company account (e.g. a job for a hospital's clinic
+ * that was captured under the hospital). Reassigns the job AND the records that carry a
  * redundant client reference of their own — quotations, the invoice, that
  * invoice's receipts, and any linked repair request — so nothing points back at
  * the old account. Job-scoped rows without a client (photos, messages, status

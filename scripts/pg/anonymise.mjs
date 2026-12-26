@@ -32,21 +32,22 @@
  * staff names, a company domain and a branch phone number, because they were in
  * free text nothing had queried. Any leak deletes the file and fails the run.
  *
- * What this guarantees: no customer name, phone number, address or mailbox, no
- * session token, no audit trail, no message body.
+ * The last step, `scripts/pg/practice-data.mjs`, then replaces everything a
+ * person typed, every record id and every amount with made up ones. The sweep
+ * below is no longer what keeps the file clean; it is a second pair of eyes.
  *
- * What it does not: a colleague's first name that is also an ordinary English
- * word ("Mark", "Grace", "Hope") is excluded from the free-text sweep, because
- * sweeping it turns "marked as paid" into "[redacted]ed as paid". Those names
- * can therefore survive inside an expense description or a journal memo. Staff
- * first names among themselves are a different order of exposure from customer
- * contact details, and the trade is made deliberately — but it is a trade, and
- * this file is not a substitute for judgement about who gets the repository.
+ * What this guarantees: nothing a person typed, no customer name, phone number,
+ * address or mailbox, no session token, no audit trail, no message body, no real
+ * amount. What stays real: how many records there are, how they link, their
+ * dates, statuses and document numbers, and the shop's own printed name and
+ * address.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+import { madeUpWords, makePracticeData } from "./practice-data.mjs";
 
 const DEV = { container: "mrms-postgres-dev", db: "mrms" };
 const WORK = { container: "mrms-postgres-scratch", db: "mrms_anon", port: 5434 };
@@ -373,6 +374,21 @@ if (dump.status !== 0) {
   process.exit(1);
 }
 
+// ── Then keep only the shapes ───────────────────────────────────────────────
+// What is above takes out the names it knows. A client's company name, a serial
+// number, a sentence naming a hospital and every amount still came through. So
+// the file is rewritten the other way round: all wording, ids and money are made
+// up, and a column nobody has decided about stops the run. No file is left
+// behind if it does.
+try {
+  writeFileSync(OUT, makePracticeData(readFileSync(OUT, "utf8")));
+} catch (error) {
+  rmSync(OUT, { force: true });
+  console.error(`\n  ${error.message}\n`);
+  process.exit(1);
+}
+console.log("  wording, ids and amounts replaced with made up ones");
+
 // ── Verify the file, not the database ───────────────────────────────────────
 // The first version of this script checked its work in SQL and passed, while
 // the file it wrote still carried three staff names, a company domain and a
@@ -389,6 +405,8 @@ if (dump.status !== 0) {
   // Word-start only, no closing boundary. "Edgars facilitation" survived a
   // version of this that required one: the name ends, the word does not.
   for (const token of realNames) {
+    // A client called "Laptops cash sale" is not a leak of the word "laptops".
+    if (madeUpWords.some((word) => word.startsWith(token))) continue;
     const n = (text.match(new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "gi")) ?? []).length;
     if (n) found.push(`real name "${token}" × ${n}`);
   }

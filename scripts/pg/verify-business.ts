@@ -10,14 +10,18 @@
  * Expected figures are read from the baseline fingerprint rather than hardcoded,
  * so this does not have to be edited for each new dump.
  *
- *   DATABASE_URL=... bun scripts/pg/verify-business.ts [baseline.json]
+ *   DATABASE_URL=... bun scripts/pg/verify-business.ts <baseline.json>
  */
 
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@/lib/prisma";
 
-const baselinePath = process.argv[2] ?? "docs/pg-migration/baseline.mrms-prod-2.json";
+const baselinePath = process.argv[2];
+if (!baselinePath) {
+  console.error("verify-business: pass the baseline taken from the source dump (scripts/pg/baseline.mjs makes one).");
+  process.exit(2);
+}
 const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as {
   tables: Record<string, { rows: number; sums?: Record<string, { sum: number | null; nonNull: number }> }>;
 };

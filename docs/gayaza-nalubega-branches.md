@@ -9,9 +9,9 @@ three stock locations:
 
 | Location | Stock on hand | Note |
 | --- | --- | --- |
-| Nalubega | 68 parts, 3,733 units | the default location; the shop address on the public page is Nalubega Complex |
+| Nalubega | all of it | the default location; the shop address on the public page is Nalubega Complex |
 | Gayaza | none | |
-| QA Test Store | 1 part, 2 units | a test leftover in live data |
+| QA Test Store | a little | a test leftover in live data |
 
 A **branch** is a shop: jobs, sales, quotations, invoices, payments, expenses,
 leads, tills, stock counts and staff belong to one, and a person on a branch
@@ -28,7 +28,7 @@ figure, list and target mixes the two.
 4. Settings > Users: put each Gayaza staff member on Gayaza and each Nalubega
    one on Nalubega. Administrators stay on no branch and see both, with a
    branch picker on the dashboard, Finance and Reports.
-5. QA Test Store: move its 2 units to Nalubega (or write them off), then switch
+5. QA Test Store: move its stock to Nalubega (or write them off), then switch
    it off.
 
 From then on, new records follow the person who makes them, Reports and
@@ -40,6 +40,6 @@ Targets can be read per shop, and each shop can have its own branch target.
   counted as Nalubega's? (The other way is to keep a neutral name.)
 - Which staff work at Gayaza, and which at Nalubega?
 - Does anyone work at both? They stay on no branch and see everything.
-- QA Test Store's 2 units: move to Nalubega, or write off?
+- QA Test Store's stock: move to Nalubega, or write off?
 - Should Gayaza stock its own parts now, or keep receiving everything at
   Nalubega and transfer it?

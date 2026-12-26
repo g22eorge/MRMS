@@ -68,7 +68,7 @@ const PORTAL_USER_SELECT = {
   orgId: true,
   clientId: true,
   client: { select: CLIENT_ACCOUNT_SELECT },
-  // Additional accounts this login may act for (e.g. C-Care IHK + IMC).
+  // Additional accounts this login may act for (e.g. a hospital and its clinic).
   linkedClients: { select: { client: { select: CLIENT_ACCOUNT_SELECT } } },
   org: { select: { id: true, name: true, slug: true, baseCurrency: true, isActive: true } },
 } as const;
